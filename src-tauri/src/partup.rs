@@ -171,7 +171,8 @@ impl PartUp {
         if id.is_empty() && e.is_empty() && !(self.sh.cancel)() { return Ok(None); }
         let p = &self.sh.plan;
         let r = if !e.is_empty() { Err(e) } else if (self.sh.cancel)() { Err("Upload cancelled".to_string()) } else {
-            ec_call(&p.api, "POST", "/upload/done", &p.token, Some(serde_json::json!({ "id": id, "parts": parts }))).and_then(|j| {
+            let req = serde_json::json!({ "id": id, "parts": parts });
+            ask_again(&|| ec_call(&p.api, "POST", "/upload/done", &p.token, Some(req.clone())), &|d| nap(d, &*self.sh.cancel)).and_then(|j| {
                 if j["size"].as_u64() == Some(size) { Ok(()) } else { Err(format!("{size} bytes sent, Echo Cloud has {}", j["size"])) }
             })
         };
@@ -180,6 +181,28 @@ impl PartUp {
             Err(e) => { abort(p, &id); Err(e) }
         }
     }
+}
+
+/// Everything is up and only the last answer is missing: asks again when it got lost (no connection, the server stumbled). The
+/// whole clip was sent a second time for it, though it was already there (23 Dec 2026). An answer that says no is the answer.
+fn ask_again(ask: &dyn Fn() -> Result<serde_json::Value, String>, wait: &dyn Fn(Duration) -> bool) -> Result<serde_json::Value, String> {
+    // the last one is the server's own sentence for an error of its own (cloud/src/trouble.js)
+    let lost = |e: &String| [r"Couldn't reach Echo Cloud", r"Echo Cloud answered 5", r"Echo Cloud had a problem"].iter().any(|w| e.starts_with(w));
+    let mut r = ask();
+    for t in 1..TRIES {
+        if !r.as_ref().is_err_and(lost) || !wait(Duration::from_secs(2 * t as u64)) { break; }
+        r = ask();
+    }
+    r
+}
+/// false = the upload was cancelled meanwhile
+fn nap(d: Duration, cancel: &dyn Fn() -> bool) -> bool {
+    let t = std::time::Instant::now();
+    while t.elapsed() < d {
+        if cancel() { return false; }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    true
 }
 
 /// Not finished = not wanted after all (cancelled, the encoder failed, the copy saves too little).
@@ -313,6 +336,23 @@ fn read_at(f: &fs::File, buf: &mut [u8], at: u64) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_lost_answer_is_asked_for_again_and_a_no_isnt() {
+        let ask = |answers: &[&str]| {
+            let (n, waited) = (std::cell::Cell::new(0usize), std::cell::Cell::new(0u64));
+            let r = ask_again(&|| {
+                n.set(n.get() + 1);
+                match answers[(n.get() - 1).min(answers.len() - 1)] { "" => Ok(serde_json::json!({ "size": 5 })), e => Err(e.to_string()) }
+            }, &|d| { waited.set(waited.get() + d.as_secs()); waited.get() < 100 });
+            (r.is_ok(), n.get(), waited.get())
+        };
+        assert_eq!(ask(&["Couldn't reach Echo Cloud. Check your internet.", "Echo Cloud answered 502", ""]), (true, 3, 6));
+        assert_eq!(ask(&["Echo Cloud had a problem - try again", ""]), (true, 2, 2), "the server's own error");
+        assert!(!nap(Duration::from_secs(9), &|| true), "cancelled");
+        assert_eq!(ask(&["That upload is gone"]), (false, 1, 0), "a no stays a no");
+        assert_eq!(ask(&["Couldn't reach Echo Cloud. Check your internet."]), (false, TRIES as usize, 20));
+    }
 
     fn run(part: u64, limit: u64, steps: &[(u64, u64, f32)]) -> Vec<(u64, u64)> {
         let mut st = St { next: 2, ..Default::default() };

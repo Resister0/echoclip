@@ -12,7 +12,7 @@ const PUTS_PER_HOUR = 1200;   // a PC with many old backups fills them in over a
 const now = () => Math.floor(Date.now() / 1000);
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const fail = (msg, status = 400) => json({ error: msg }, status);
-const r2Key = (userId, id) => `cthumbs/${userId}/${id}.jpg`;
+export const r2Key = (userId, id) => `cthumbs/${userId}/${id}.jpg`;
 
 export const CLIP_THUMB_TABLES = [
   "CREATE TABLE IF NOT EXISTS clip_thumbs (key TEXT PRIMARY KEY, user_id TEXT NOT NULL, id TEXT NOT NULL, hash TEXT NOT NULL, dur REAL, updated INTEGER NOT NULL)",

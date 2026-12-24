@@ -10,6 +10,8 @@ use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
 pub const ASK_EVERY: Duration = Duration::from_secs(60);
+/// a list older than this may look quite different: it isn't shown first and swapped then
+const STALE: Duration = Duration::from_secs(600);
 
 pub const FRONT: &str = "front";
 pub const ME: &str = "me";
@@ -219,6 +221,15 @@ impl State {
         Some((p, url, page))
     }
 
+    /// the open page's clips aren't here yet, or are so old that it may look different in a moment: the page before it stays that long
+    pub fn waits(&self) -> bool {
+        let Some(o) = self.stack.last() else { return false };
+        match path(o) {
+            Some(p) => !self.failed(&p) && self.lists.get(&p).is_none_or(|k| k.at.is_none_or(|t| t.elapsed() > STALE)),
+            None => matches!(o.what, What::Week | What::Games) && self.front.is_none() && !self.failed(FRONT),
+        }
+    }
+
     /// what the search found for these words, when that was a moment ago
     pub fn found(&self, q: &str) -> Option<&Listing> {
         self.lists.get(&find_path(q)).filter(|k| k.at.is_some_and(|t| t.elapsed() < ASK_EVERY)).map(|k| &k.l)
@@ -278,7 +289,7 @@ impl State {
             What::Follow | What::News if signed && self.mine.is_none() => None,
             What::Follow => Some(pages::follow(self.mine.as_ref(), signed, games, &self.mem)),
             What::Games => front.as_ref().map(|f| pages::games(f, own, o.tab, &self.find)),
-            What::Game(n) => list.map(|l| pages::game(n, &l, o.tab)),
+            What::Game(n) => list.map(|l| pages::game(n, &l, o.tab, games)),
             What::Find(q) => list.map(|l| pages::found(q, &l)),
             What::News => Some(pages::news(self.mine.as_ref(), signed, o.tab, self.news_seen, midnight())),
             What::Clip(_) => None,
@@ -300,7 +311,7 @@ impl State {
             What::New => View { secs: vec![], ..pages::new(&Listing { more: true, ..Default::default() }, 0) },
             What::Top => View { secs: vec![], ..pages::top(&Listing::default(), o.tab) },
             What::Games => View { secs: vec![], ..pages::games(&Front::default(), &[], o.tab, "") },
-            What::Game(n) => View { secs: vec![], game_sub: String::new(), ..pages::game(n, &Listing { game: games.iter().find(|g| g.name == *n).cloned(), ..Default::default() }, o.tab) },
+            What::Game(n) => View { secs: vec![], game_sub: String::new(), ..pages::game(n, &Listing { game: games.iter().find(|g| g.name == *n).cloned(), ..Default::default() }, o.tab, &[]) },
             What::Find(q) => View { title: format!("“{q}”"), ..Default::default() },
             What::Follow => pages::follow(None, true, games, &self.mem),
             What::News => pages::news(None, true, 0, 0, 0),
@@ -528,5 +539,25 @@ mod tests {
         s.forget();
         assert!(!s.on && s.stack.is_empty() && s.lists.is_empty() && s.front.is_none() && s.due());
         assert_eq!(s.mem.save(), seen);
+    }
+
+    #[test]
+    fn a_page_waits_for_its_clips_only_when_they_arent_here() {
+        let mut s = State { on: true, ..Default::default() };
+        assert!(!s.waits(), "nothing is open");
+        s.push(What::Game("FiveM".into()), 0.0, true);
+        let (p, _, n) = s.wants(false).unwrap();
+        assert!(s.waits());
+        s.got(p.clone(), n, page(&["a"], false));
+        assert!(!s.waits());
+        s.lists.get_mut(&p).unwrap().at = Instant::now().checked_sub(Duration::from_secs(90));
+        assert!(!s.waits(), "a minute and a half old: shown at once, asked again behind it");
+        s.lists.get_mut(&p).unwrap().at = Instant::now().checked_sub(STALE + Duration::from_secs(1));
+        assert!(s.waits());
+        let (p, _, n) = s.wants(false).unwrap();
+        s.got(p, n, None);
+        assert!(!s.waits(), "no answer: the page opens and says so");
+        s.push(What::Clip("abc".into()), 0.0, false);
+        assert!(!s.waits(), "a clip's page has its own way of loading");
     }
 }

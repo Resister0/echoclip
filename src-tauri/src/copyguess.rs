@@ -17,7 +17,11 @@ use super::*;
 /// Every picture of the smaller copy keeps its own time. A recording's times are uneven, and ffmpeg rounds them to one
 /// step of the frame rate it guesses: a 62 fps clip it took for 58 had 196 of its 2160 pictures at the same moment as
 /// another one, and looked choppy on its share page (Dec 2026). 1/90000 s is the step the recordings have.
-pub const KEEP_TIMES: [&str; 4] = ["-fps_mode", "passthrough", "-enc_time_base", "1:90000"];
+pub fn keep_times() -> [&'static str; 4] { times_for(save::ffmpeg_major()) }
+/// `-fps_mode` came with ffmpeg 5.1. With an older one (Ubuntu 22.04 has 4.4) every smaller copy failed and the whole clip went up.
+fn times_for(major: u32) -> [&'static str; 4] {
+    [if (1..=5).contains(&major) { "-vsync" } else { "-fps_mode" }, "passthrough", "-enc_time_base", "1:90000"]
+}
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc};
@@ -55,6 +59,10 @@ pub(super) fn guess_mark(sig: &str) -> String { format!("{sig} guess") }
 const SPOTS: usize = 5;
 /// The copy has to go on at least this long (seconds) for the spots to be worth their time
 const WORTH: f64 = 8.0;
+
+/// Enough of the copy is there to look closer: 8 % of it, on a long clip 30 seconds. 8 % of a recording of 68 minutes took 277 s to make, and
+/// the copy would have been twice as big (24 Dec 2026)
+fn started(f: f64, dur: f64) -> bool { f >= 0.08 || f * dur >= 30.0 }
 
 /// (start, length) of the spots in a clip of `dur` seconds
 fn spots(dur: f64) -> Vec<(f64, f64)> {
@@ -144,7 +152,7 @@ impl Guess {
             }
             return self.saves.get().is_some_and(|s| stops(s, left, self.send));
         }
-        if self.asked.get() || f < 0.08 || left < WORTH {
+        if self.asked.get() || !started(f, self.dur) || left < WORTH {
             return false;
         }
         // far below the clip's size: nothing to look into, so the clip isn't read a second time for it
@@ -204,6 +212,12 @@ fn held(bytes: u64, most: Option<f64>) -> u64 { most.map_or(bytes, |m| bytes.min
 mod tests {
     use super::*;
 
+    #[test]
+    fn an_older_ffmpeg_gets_the_option_it_knows() {
+        assert!(times_for(4)[0] == "-vsync" && times_for(5)[0] == "-vsync");
+        assert!(times_for(6)[0] == "-fps_mode" && times_for(99)[0] == "-fps_mode" && times_for(0)[0] == "-fps_mode");
+    }
+
     /// Real ffmpeg (skipped without one): uneven times come out as they went in
     #[test]
     fn a_smaller_copy_keeps_every_picture_s_own_time() {
@@ -211,7 +225,7 @@ mod tests {
         let _ = std::fs::create_dir_all(&d);
         let (src, copy) = (d.join("src.mp4"), d.join("copy.mp4"));
         let x264 = ["-c:v", "libx264", "-preset", "ultrafast"];
-        let ff = |a: &[&str], out: &Path| Command::new("ffmpeg").args(["-v", "error", "-nostdin", "-y"]).args(a).args(KEEP_TIMES).args(x264).arg(out).output().is_ok_and(|o| o.status.success());
+        let ff = |a: &[&str], out: &Path| Command::new("ffmpeg").args(["-v", "error", "-nostdin", "-y"]).args(a).args(keep_times()).args(x264).arg(out).output().is_ok_and(|o| o.status.success());
         let times = |p: &Path| -> Vec<i64> {
             let o = Command::new("ffprobe").args(["-v", "error", "-select_streams", "v", "-show_entries", "packet=pts_time", "-of", "csv=p=0"]).arg(p).output();
             let text = o.map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
@@ -230,6 +244,13 @@ mod tests {
         assert_eq!(a.len(), 120);
         assert!(a.len() == b.len() && a.iter().zip(&b).all(|(x, y)| (x - y).abs() <= 1), "{a:?}\n{b:?}");
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_long_clip_is_looked_into_after_half_a_minute_of_it() {
+        assert!(started(31.0 / 4084.0, 4084.0) && !started(20.0 / 4084.0, 4084.0));
+        // up to six minutes as before
+        assert!(started(0.08, 60.0) && !started(0.07, 60.0) && !started(0.079, 360.0));
     }
 
     #[test]

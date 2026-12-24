@@ -25,10 +25,11 @@ export async function frontClips(env, { fresh = 30, rest = 12 } = {}) {
   return { span, best, ranked: best.length > 2, rest: spread(newest.filter((r) => !top.has(r.id))).slice(0, rest), newest };
 }
 
-/// who makes clips: this week, or lately (90 days) when fewer than three people did. `week` = which of the two it is, `now` = this week's, however few
+/// who makes clips: this week, or lately (90 days) when fewer than three people did. `week` = which of the two it is, `now` = this week's, however few.
+/// Nobody when it's fewer than three people even then: with one or two the list only says the names that already stand under the clips
 export async function frontPeople(env, game = "") {
   const week = await activeWeek(env, { game });
   if (week.length >= ENOUGH_PEOPLE) return { week: true, people: week };
   const late = await activeWeek(env, { game, days: 90 });
-  return late.length > week.length ? { week: false, people: late, now: week } : { week: true, people: week };
+  return late.length >= ENOUGH_PEOPLE ? { week: false, people: late, now: week } : { week: true, people: [] };
 }

@@ -98,7 +98,8 @@ pub fn auto_elevate(game: &str, pid: u32, record: bool) -> Auto {
     let elevated = echo_elevated();
     let leaving = LEAVING.load(Ordering::Relaxed);
     let declined = *DECLINED.lock().unwrap_or_else(|e| e.into_inner());
-    if elevated || leaving || record || declined == Some(pid) {
+    // an open edit would be gone with this copy, and nobody sees a question behind the game
+    if elevated || leaving || record || declined == Some(pid) || echo_core::recorder::editor_open() {
         return Auto::Idle;
     }
     if !auto_allowed(elevated, admin_held_back(), leaving, record, declined, pid) {
@@ -129,6 +130,7 @@ fn keep_waiting(old_runs: bool, secs: u64) -> bool {
 /// lock instead of showing the old window and quitting.
 #[cfg(windows)]
 pub fn wait_for_old() {
+    crate::updrun::wait_for_old(); // started by an update instead
     use echo_core::{recorder::log_line, winutil::pid_alive};
     let args: Vec<String> = std::env::args().collect();
     let Some(pid) = wait_pid(&args) else { return };
@@ -223,6 +225,11 @@ pub fn apply(on: bool, with_windows: bool) -> bool {
         };
         if want || ok {
             log_line(&format!("admin: start-with-Windows task {}", if want { if ok { "made" } else { "couldn't be made" } } else { "removed" }));
+        }
+        if want && !ok {
+            // the normal start entry stays (it was taken away, and Echo no longer started with Windows at all). Tried again with the next
+            // change of a setting
+            return false;
         }
         *done = Some(want);
     }

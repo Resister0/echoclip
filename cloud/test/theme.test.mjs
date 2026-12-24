@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { cleanTheme, columnFill, nameLook, pageColours, presetsNow, themeOf, themeColumns, themeCss, DEFAULT, PRESETS, SCHEMA } from "../src/theme.js";
+import { cleanTheme, columnFill, nameLook, pageColours, seasonInk, presetsNow, themeOf, themeColumns, themeCss, DEFAULT, PRESETS, SCHEMA } from "../src/theme.js";
 import { appLook, frameOf } from "../src/applook.js";
 import { SIZES } from "../src/parts.js";
 
@@ -82,7 +82,8 @@ test("every preset is a clean theme and its CSS only has checked values", () => 
   for (const [k, p] of Object.entries(PRESETS)) {
     const t = cleanTheme(p.t);
     assert.deepEqual(cleanTheme(t), t, k);
-    const css = themeCss(t, d);
+    // the Frost frame's own drawing is the one address allowed in there
+    const css = themeCss(t, d).replace(/url\("data:image\/svg\+xml,[\w%.()-]+"\)/, "");
     assert.doesNotMatch(css, /url\(|expression|<|javascript/i, k);
   }
 });
@@ -206,4 +207,14 @@ test("a page's two colours are its look's, else the profile's own", () => {
   assert.deepEqual(of({ btn: { bg: "#c81e2e" } }), { main: "#c81e2e", second: "" }, "only the buttons were coloured");
   assert.equal(of({ head: { c1: "#0a0a0a" } }).main, "#2fa8e0", "one too dark to see is passed over");
   assert.deepEqual(pageColours({ color: "red;}", theme: "{broken" }, true), { main: "#7c5cff", second: "" });
+});
+
+test("the Frost frame has its own colours until some are picked, and an Echo without it draws a ring in them", () => {
+  const t = cleanTheme({ av: { frame: "frost" } }), css = themeCss(t, d);
+  assert.ok(css.includes("#d4f1ff") && css.includes("dashes") && css.includes("data:image/svg+xml,"));
+  assert.deepEqual([seasonInk(t.av).c1, t.av.c1], ["#d4f1ff", ""], "what's saved stays empty: another frame has the page's colour again");
+  assert.equal(seasonInk({ frame: "frost", c1: "#ff0000", c2: "" }).c1, "#ff0000");
+  assert.equal(seasonInk({ frame: "ring", c1: "", c2: "" }).c1, "");
+  assert.deepEqual([frameOf(t.av, "#7c5cff", "", true).kind, frameOf(t.av, "#7c5cff", "", true).stops[0]], ["frost", "#d4f1ff"]);
+  assert.ok(!themeCss(t, { ...d, pro: false }).includes("svg"), "with Echo Premium only");
 });

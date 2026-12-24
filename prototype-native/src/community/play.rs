@@ -24,8 +24,8 @@ pub enum Do {
     /// 0 to 100
     Volume(f64),
     Speed(f64),
-    /// how many real pixels wide the picture is on screen
-    Wide(u32),
+    /// how many real pixels wide the picture is on screen, and how round its corners are there
+    Wide(u32, u32),
     /// over and over without its sound (under the mouse in a list); before Load
     Loop,
     Stop,
@@ -196,6 +196,7 @@ fn run(rx: Receiver<Msg>, tx: Sender<Msg>, s: Arc<Shared>, tell: impl Fn()) {
         m.set(k, v);
     }
     let (mut wh, mut loaded, mut failed) = (size(960), false, false);
+    let mut round = 0;
     let mut drag = Drag::default();
     // what's loaded, whether the person paused it, where it stood last and from where it has played since it was loaded
     let (mut url, mut held, mut stood, mut from) = (String::new(), false, 0.0, 0.0);
@@ -264,9 +265,10 @@ fn run(rx: Receiver<Msg>, tx: Sender<Msg>, s: Arc<Shared>, tell: impl Fn()) {
                 }
                 Msg::Do(Do::Volume(v)) => m.set("volume", &format!("{:.0}", v.clamp(0.0, 100.0))),
                 Msg::Do(Do::Speed(v)) => m.set("speed", &format!("{v:.2}")),
-                Msg::Do(Do::Wide(w)) => {
-                    again = size(w) != wh;
-                    wh = size(w);
+                Msg::Do(Do::Wide(w, r)) => {
+                    let r = (r as f32 * size(w).0 as f32 / w.max(1) as f32).round() as usize;
+                    again = (size(w), r) != (wh, round);
+                    (wh, round) = (size(w), r);
                 }
             }
         }
@@ -277,7 +279,7 @@ fn run(rx: Receiver<Msg>, tx: Sender<Msg>, s: Arc<Shared>, tell: impl Fn()) {
             m.command_async(&["seek", &format!("{t:.3}"), if exact { "absolute+exact" } else { "absolute+keyframes" }]);
         }
         let new = frame && m.update() & UPDATE_FRAME != 0;
-        let pic = if loaded && (new || again) { draw(&m, wh) } else { None };
+        let pic = if loaded && (new || again) { draw(&m, wh, round) } else { None };
         if let Some(t) = again_at.next(Instant::now()) {
             (drag.want, drag.near, from, opening) = (None, None, t, true);
             m.set("start", &format!("{t:.3}"));
@@ -326,7 +328,7 @@ fn run(rx: Receiver<Msg>, tx: Sender<Msg>, s: Arc<Shared>, tell: impl Fn()) {
     }
 }
 
-fn draw(m: &Mpv, (w, h): (i32, i32)) -> Option<Frame> {
+fn draw(m: &Mpv, (w, h): (i32, i32), round: usize) -> Option<Frame> {
     let mut buf = Frame::new(w as u32, h as u32);
     let bytes = buf.make_mut_bytes();
     if !m.render_sw(w, h, w as usize * 4, bytes) {
@@ -335,7 +337,23 @@ fn draw(m: &Mpv, (w, h): (i32, i32)) -> Option<Frame> {
     for px in bytes.chunks_exact_mut(4) {
         px[3] = 255;
     }
+    corners(bytes, w as usize, h as usize, round);
     Some(buf)
+}
+
+/// Rounds the picture's corners in the picture itself (24 Dec 2026). The window did it before, with `clip` around the whole player: everything
+/// in it was cut out again for each picture, about a quarter of the page's drawing. On a PC with slow graphics a clip came at 15 a second.
+fn corners(px: &mut [u8], w: usize, h: usize, r: usize) {
+    let r = r.min(w / 2).min(h / 2);
+    for y in 0..r {
+        for x in 0..r {
+            let far = (r as f32 - x as f32 - 0.5).hypot(r as f32 - y as f32 - 0.5);
+            let a = ((r as f32 + 0.5 - far).clamp(0.0, 1.0) * 255.0).round() as u8;
+            for (x, y) in [(x, y), (w - 1 - x, y), (x, h - 1 - y), (w - 1 - x, h - 1 - y)] {
+                px[(y * w + x) * 4 + 3] = a;
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -381,6 +399,25 @@ mod tests {
         assert_eq!(d.next(true, t + REST / 2), None);
         assert_eq!(d.next(true, t + REST * 2), Some((5.0, true)));
         assert_eq!(d.next(true, t + REST * 9), None);
+    }
+
+    #[test]
+    fn the_corners_are_round_and_the_rest_is_whole() {
+        let (w, h) = (96, 54);
+        let mut px = vec![255u8; w * h * 4];
+        corners(&mut px, w, h, 20);
+        let a = |x: usize, y: usize| px[(y * w + x) * 4 + 3];
+        for (x, y) in [(0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1), (5, 5)] {
+            assert_eq!(a(x, y), 0, "{x} {y}");
+        }
+        for (x, y) in [(20, 0), (0, 20), (48, 27), (w - 21, h - 1), (6, 6)] {
+            assert!(a(x, y) >= 128, "{x} {y}: {}", a(x, y));
+        }
+        assert_eq!(px.chunks_exact(4).filter(|p| p[..3] != [255; 3]).count(), 0, "only how see-through they are changes");
+        let whole = px.clone();
+        corners(&mut px, w, h, 0);
+        assert_eq!(px, whole);
+        corners(&mut px, w, h, 500); // more than fits
     }
 
     #[test]

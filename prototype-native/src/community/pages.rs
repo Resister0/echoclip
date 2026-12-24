@@ -226,10 +226,15 @@ pub fn top(l: &Listing, tab: usize) -> View {
     View { title: tr("Most watched"), tabs: vec![tr("This month"), tr("All time")], tab, secs: places(l), more: l.more, ..Default::default() }
 }
 
-pub fn game(name: &str, l: &Listing, tab: usize) -> View {
+/// `others` = all games there are: a page with too few people for a list of who clips ends with a few of those
+pub fn game(name: &str, l: &Listing, tab: usize, others: &[Game]) -> View {
     let g = l.game.clone().unwrap_or(Game { name: name.into(), ..Default::default() });
     let mut secs = if tab == 0 { places(l) } else { vec![Sec { cells: if l.more { plain(l.clips.clone()) } else { free(plain(l.clips.clone())) }, ..sec(Kind::Grid, String::new()) }] };
     secs.extend(two(&l.talk, &l.who, l.lately));
+    let more: Vec<Game> = others.iter().filter(|o| o.name != g.name).take(4).cloned().collect();
+    if l.who.is_empty() && !l.more && !more.is_empty() {
+        secs.push(Sec { tiles: more, ..sec(Kind::Tiles, tr("Other games")) });
+    }
     let game_sub = [counted(g.n, "{} clip", "{} clips"), counted(g.people, "{} person", "{} people")].join(" · ");
     View { up: tr("Games"), up_do: "games".into(), tabs: vec![tr("Most watched"), tr("New")], tab, game: Some(g), game_sub, secs, more: l.more, ..Default::default() }
 }
@@ -413,7 +418,13 @@ mod tests {
         let v = top(&Listing { clips: cs(1), ..Default::default() }, 0);
         assert_eq!((v.secs.len(), free_in(&v.secs[0])), (1, 1));
         // a game's New has no places
-        assert_eq!(game("Dota 2", &Listing { clips: cs(3), ..Default::default() }, 1).secs[0].cells[0], Cell::Clip(c("0"), 0));
+        assert_eq!(game("Dota 2", &Listing { clips: cs(3), ..Default::default() }, 1, &[]).secs[0].cells[0], Cell::Clip(c("0"), 0));
+        // few people: the other games end the page, never this one again
+        let all: Vec<Game> = ["Dota 2", "A", "B", "C", "D", "E"].map(|n| Game { name: n.into(), ..Default::default() }).into();
+        let end = |l: Listing| game("Dota 2", &l, 0, &all).secs.last().map(|s| (s.k, s.tiles.iter().map(|g| g.name.clone()).collect::<Vec<_>>())).unwrap();
+        assert_eq!(end(Listing { clips: cs(1), ..Default::default() }), (Kind::Tiles, ["A", "B", "C", "D"].map(String::from).to_vec()));
+        assert_eq!(end(Listing { clips: cs(1), who: vec![Who::default(); 3], ..Default::default() }).0, Kind::Two);
+        assert_ne!(end(Listing { clips: cs(5), more: true, ..Default::default() }).0, Kind::Tiles, "more clips come here");
     }
 
     #[test]

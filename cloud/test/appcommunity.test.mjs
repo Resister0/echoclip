@@ -193,3 +193,17 @@ test("a tester's looks are drawn without a plan", async () => {
   // a server without these tables: nobody, and no error
   assert.equal((await lookFree({ DB: { prepare: () => ({ all: async () => { throw new Error("no such table"); } }) } })).size, 0);
 });
+
+test("without an account everything can be looked at and nothing written; with one, a comment also needs a profile and the age", async () => {
+  const s = site(), id = s.db.prepare("SELECT id FROM shares WHERE public = 1 AND user_id != 'u2' LIMIT 1").get().id;
+  const send = async (p, body, auth) => { const r = await s.get(p, { method: "POST", headers: { "content-type": "application/json", ...(auth ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body) }); return { status: r.status, v: await r.json() }; };
+  const rows = () => ["comments", "likes", "follows"].map((x) => s.db.prepare(`SELECT COUNT(*) AS n FROM ${x}`).get().n), before = rows();
+  for (const p of ["/app/community", "/app/community/clips?list=new", `/app/clip?id=${id}`, `/s/${id}/talk`]) assert.equal((await s.json(p)).status, 200, p);
+  for (const [p, b] of [[`/s/${id}/comment`, { text: "nice" }], [`/s/${id}/like`, { on: true }], ["/follow", { handle: "nova", on: true }], ["/my/age", {}]]) assert.ok([401, 404].includes((await send(p, b)).status), p);
+  assert.deepEqual(rows(), before);
+  // an account that never made a profile
+  s.db.exec("DELETE FROM profiles WHERE user_id = 'u2'");
+  const no = await send(`/s/${id}/comment`, { text: "nice" }, true);
+  assert.deepEqual([no.status, no.v.need], [403, "profile"]);
+  assert.equal(s.db.prepare("SELECT COUNT(*) AS n FROM comments WHERE user_id = 'u2' AND text = 'nice'").get().n, 0);
+});

@@ -220,6 +220,11 @@ pub struct Moment {
 const LONGEST: f64 = 60.0;
 fn longest(before: f64, buffer: f64) -> f64 { (buffer - before - 2.0).clamp(10.0, LONGEST) }
 
+/// How long after a hit its clip may wait for more. The clip reaches back to `from` with `before` in front: waiting longer than the
+/// buffer holds lost the start (with 30 s of buffer the first kill of a long row was gone).
+/// With a "before" as long as the buffer that one gets shorter, not the `after` of a hit: every kill became a clip of its own.
+fn room(h: &Hit, before: f64, after: f64, buffer: f64) -> f64 { (h.from + buffer - before.min(buffer - after - 2.0).max(0.0) - 2.0 - h.at).max(3.0) }
+
 /// Hits that come close together are one moment: a 5-kill round is one clip and not five.
 #[derive(Default)]
 pub struct Group { now: Vec<Moment> }
@@ -263,6 +268,12 @@ impl Group {
             due,
             marks: vec![Mark { t: h.at, kind, label: h.label, rank: h.rank }],
         });
+    }
+    /// Nothing more comes for this game's moment: it ends `after` seconds from now, or when it would have
+    pub fn end(&mut self, src: Src, now: f64, after: f64) {
+        for m in self.now.iter_mut().filter(|m| m.src == src) {
+            m.due = m.due.min(now + after);
+        }
     }
     /// The moments that are over.
     pub fn done(&mut self, now: f64) -> Vec<Moment> {
@@ -355,11 +366,15 @@ fn set_status(src: Src, t: &str) {
 }
 
 /// Called by a source.
-fn hit(src: Src, h: Hit) {
+fn hit(src: Src, mut h: Hit) {
     let (after, longest) = {
         let c = CONF.lock().unwrap_or_else(|e| e.into_inner());
         match c.as_ref() {
-            Some(c) if c.src.contains(&src) && c.keys.contains(&h.key) => (c.after.max(c.gap), longest(c.before, crate::rec_core::buffer_secs())),
+            Some(c) if c.src.contains(&src) && c.keys.contains(&h.key) => {
+                let (b, most) = (crate::rec_core::buffer_secs(), room(&h, c.before, c.after.max(c.gap), crate::rec_core::buffer_secs()));
+                h.wait = h.wait.min(most);
+                (c.after.max(c.gap).min(most), longest(c.before, b))
+            }
             _ => return,
         }
     };
@@ -370,6 +385,12 @@ fn hit(src: Src, h: Hit) {
     }
     log_line(&format!("auto-clips: {src:?}: {}", h.label));
     GROUP.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(Group::default).add(src, h, after, longest);
+}
+
+/// Called by a source that knows its round is over: the clip doesn't wait for another kill.
+fn no_more(src: Src) {
+    let Some(after) = CONF.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|c| c.after.max(c.gap)) else { return };
+    if let Some(g) = GROUP.lock().unwrap_or_else(|e| e.into_inner()).as_mut() { g.end(src, now_secs(), after); }
 }
 
 /// A source's thread runs until this says so.
@@ -628,6 +649,23 @@ mod tests {
         assert_eq!(d[0].seconds(117.0, 15.0, 180), 32);
         // never more than the buffer has
         assert_eq!(d[0].seconds(117.0, 15.0, 30), 30);
+    }
+    #[test]
+    fn a_round_thats_over_closes_the_clip_early() {
+        let mut g = Group::default();
+        g.add(Src::Cs2, h("3K", 3, 0.0, 10.0), 5.0, LONGEST);
+        g.end(Src::Steam, 11.0, 1.0);
+        g.end(Src::Cs2, 11.0, 5.0);
+        g.end(Src::Cs2, 13.0, 5.0); // told again: no later
+        assert!(g.done(15.9).is_empty());
+        assert_eq!(g.done(16.0).len(), 1);
+    }
+    #[test]
+    fn a_short_buffer_doesnt_wait_until_the_first_kill_is_gone() {
+        // 180 s of buffer: as long as it likes. 30 s, 15 in front of a kill 6 s ago: 7 s are left
+        assert_eq!((room(&h("3K", 3, 0.0, 6.0), 15.0, 5.0, 180.0), room(&h("3K", 3, 0.0, 6.0), 15.0, 5.0, 30.0)), (157.0, 7.0));
+        assert_eq!(room(&h("5K", 5, 0.0, 40.0), 15.0, 5.0, 30.0), 3.0);
+        assert_eq!(room(&h("1K", 1, 50.0, 50.0), 30.0, 10.0, 30.0), 10.0, "a before as long as the buffer");
     }
     #[test]
     fn a_late_one_is_its_own_and_other_games_dont_mix() {

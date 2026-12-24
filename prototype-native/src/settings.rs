@@ -30,7 +30,7 @@ fn defaults() -> Value {
         "max_storage_gb": 0, "start_with_windows": false, "run_as_admin": false, "auto_elevate": false, "start_minimized": false, "close_to_tray": true,
         "discord_presence": true, "discord_game_only": false, "discord_details": true,
         "sound_on_save": true, "sound_on_fail": true, "sound_volume": 0.6,
-        "name_by_game": true, "game_folders": true, "caption_model": "base", "voice_clip": false,
+        "name_by_game": true, "game_folders": true, "caption_model": "base", "caption_lang": "auto", "voice_clip": false,
         "screenshot_key": if cfg!(target_os = "linux") { "Alt+F12" } else { "Shift+F10" },
         "bookmark_key": "Shift+F9", "show_overlay": true, "on_this_day": true, "idle_pause_min": 10,
         "copy_default": "full", "fit_res": 0, "fit_fps": 0, "discord_free_mb": 20.0, "discord_basic_mb": 50.0, "discord_nitro_mb": 1000.0, "discord_custom_mb": 100.0,
@@ -110,6 +110,7 @@ impl Store {
             v.insert("cloud_download".into(), Value::Bool(false));
             v.insert("dl_v".into(), Value::from(1));
         }
+        crate::pcstart::offer(&mut v);
         if let Value::Object(d) = defaults() {
             for (k, dv) in d {
                 v.entry(k).or_insert(dv);
@@ -159,6 +160,10 @@ impl Store {
         let mut disk = read_file(&self.file).unwrap_or_default();
         for (k, val) in keys {
             disk.insert(k.to_string(), val.clone());
+            // picked by hand, so a new default leaves it alone
+            for (key, picked) in [(crate::pcstart::KEY, crate::pcstart::PICKED), ("copy_default", crate::copy_home::PICKED)] {
+                if *k == key { disk.insert(picked.into(), Value::Bool(true)); }
+            }
         }
         if let Some(d) = self.file.parent() {
             std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
@@ -192,6 +197,10 @@ impl Store {
                 let avg = num(val)?;
                 let max = (avg / self.smart_pct()).round().clamp(4.0, 80.0);
                 self.write(&[("bitrate_mbps", json!(max as u64))])
+            }
+            k if k.starts_with(crate::autopick::PRE) => {
+                let w = crate::autopick::write(&k[crate::autopick::PRE.len()..], val == "true", |k| self.b(k))?;
+                self.write(&w)
             }
             "rec_when" => self.write(&[("only_while_game", json!(val != "all")), ("record_discord_calls", json!(val == "calls"))]),
             // switching smart bitrate keeps the average where it was
@@ -291,17 +300,6 @@ impl Store {
                     return Some("Couldn't make that folder. Check the drive and the name.".into());
                 }
                 self.write(&[("clips_dir", json!(p))])
-            }
-            // Settings > Games: "remove" = this isn't a game (Echo's not_games), its rule goes too
-            "not_game" => {
-                let mut not = self.v.get("not_games").and_then(|x| x.as_array()).cloned().unwrap_or_default();
-                if !not.iter().any(|x| x.as_str().is_some_and(|x| x.eq_ignore_ascii_case(val))) {
-                    not.push(json!(val));
-                }
-                let mut g = self.v.get("games").and_then(|x| x.as_array()).cloned().unwrap_or_default();
-                g.retain(|r| !r.get("name").and_then(|n| n.as_str()).is_some_and(|n| n.eq_ignore_ascii_case(val)));
-                self.games.retain(|n| !n.eq_ignore_ascii_case(val));
-                self.write(&[("not_games", Value::Array(not)), ("games", Value::Array(g))])
             }
             "theme" => {
                 let mut k = vec![("theme", json!(val))];
@@ -452,7 +450,7 @@ impl Store {
     fn smart_on(&self) -> bool {
         self.b("smart_bitrate") && !cfg!(target_os = "linux")
     }
-    fn smart_pct(&self) -> f64 {
+    pub(super) fn smart_pct(&self) -> f64 {
         if self.smart_on() {
             Self::pct_of(self.n("smart_quality"))
         } else {
@@ -486,7 +484,8 @@ impl Store {
         // 21 Dec 2026: smart bitrate records at constant quality under a ceiling, so a calm screen (a web page, the
         // desktop) takes a fraction of the average - 10 min of browser came out at 24 MB a minute against "≈ 94 MB".
         // The number is what a busy game comes to: "up to" says so.
-        let about = |bytes: f64, up: bool| if up { format!("up to ≈ {}", crate::library::fmt_size(bytes as u64)) } else { format!("≈ {}", crate::library::fmt_size(bytes as u64)) };
+        // Linux too: the bitrate is all it may use, and a calm screen came out at 2 to 3 Mbps of 30 (23 Dec 2026)
+        let about = |bytes: f64, up: bool| if up || cfg!(target_os = "linux") { format!("up to ≈ {}", crate::library::fmt_size(bytes as u64)) } else { format!("≈ {}", crate::library::fmt_size(bytes as u64)) };
         if rec {
             // the Recording tab's own rate control
             let rc = self.s("rec_rc");
@@ -721,6 +720,13 @@ impl Store {
     fn sel(&self, key: &str, label: &str, sub: &str, opts: Vec<(String, String, String)>) -> R {
         R { kind: "select", key: key.into(), label: label.into(), sub: sub.into(), value: self.s(key), opts, ..Default::default() }
     }
+    /// the language captions are written in: Auto, Echo's own languages, and a few more whisper knows
+    fn caption_lang(&self) -> R {
+        const MORE: [(&str, &str); 8] = [("fi", r"Suomi"), ("et", r"Eesti"), ("sk", r"Slovenčina"), ("sl", r"Slovenščina"), ("hr", r"Hrvatski"), ("bg", r"Български"), ("ca", r"Català"), ("id", r"Bahasa Indonesia")];
+        let names = crate::i18n::LANGS.iter().chain(&MORE).map(|(c, n)| (c.to_string(), n.to_string(), String::new()));
+        let opts = std::iter::once(("auto".into(), "Auto".into(), String::new())).chain(names).collect();
+        self.sel("caption_lang", "Language", "Auto can hear the wrong language when a clip is short or loud.", opts)
+    }
     /// segmented buttons, hint of the picked option under the label (Echo's select.segsrc)
     fn seg(&self, key: &str, label: &str, opts: Vec<(String, String, String)>) -> R {
         let value = self.s(key);
@@ -926,6 +932,10 @@ impl Store {
                     hk.act.clear();
                     hk.sub = "Press it in a game to save what just happened. Click it to pick another key. You can add more keys and lengths in Settings › Capture Hotkeys.".into();
                     let mut keys = vec![hk];
+                    // once Echo records: press it here, and the line turns green (firstday.rs)
+                    if let Some((on, sub)) = crate::firstday::try_row(self.hotkeys().first().and_then(|h| h["keys"].as_str()).unwrap_or("")) {
+                        keys.push(R { kind: "try", sub, on, ..Default::default() });
+                    }
                     // a second key for another length
                     if let Some(mut k2) = find("hotkeys", &|r| r.key == "hk:1") {
                         k2.label = "Second save key".into();
@@ -934,8 +944,12 @@ impl Store {
                     } else {
                         keys.push(self.button("Second save key", SECOND_KEY, "Add key", "hkadd"));
                     }
+                    // the controller's keys are save keys too: here instead of a step of their own, so the list fits the smallest window
+                    keys.extend(find("hotkeys", &|r| r.act == "padset"));
                     out.push(bx("Save key", keys));
                 }
+                // on for new installs since 23 Dec 2026 (pcstart.rs), so it comes early and isn't one of the optional steps
+                out.push(bx("Start with PC", vec![self.sw("start_with_windows", if cfg!(windows) { "Start with Windows" } else { "Start with your PC" }, "")]));
                 let mut mic = vec![];
                 // the switch on its own row, then the mic to use (greyed out while the switch is off)
                 mic.push(self.sw("mic", "Record my mic", "When off, your voice isn't in clips."));
@@ -952,6 +966,7 @@ impl Store {
                     t.sub = self.mic_test.clone();
                 }
                 mic.push(t);
+                mic.extend(self.sound_test_row());
                 out.push(bx("Microphone", mic));
                 // the setup's own list (ui/setup.slint QualityRow): one row per preset - what it suits, what it records,
                 // about how big a 30 s clip gets (Mbps x 30 / 8; with Smart bitrate that's the average, busy moments more)
@@ -988,15 +1003,7 @@ impl Store {
                 // 10 Dec 2026: Record whole games is offered here too (also Settings > Quality > Recording and the Record button's menu)
                 q.push(self.sw("auto_record", "Record whole games", "Records each game as one long video from when it opens until it closes. Your save key keeps working."));
                 out.push(bx("Quality", q));
-                // 10 Dec 2026: starting with the PC is asked, never switched on for you (stays off unless turned on here or in App Settings)
-                // Start minimized (stays in the tray) as in Settings > App Settings, greyed out while starting with the PC is off
-                let mut tray = self.sw("start_minimized", "Start minimized", "Echo stays in the tray when it starts with your PC. Opening it yourself always shows the window.");
-                tray.dep = !self.b("start_with_windows");
-                tray.why = if tray.dep { "Needs Start with your PC".into() } else { String::new() };
-                out.push(bx("Start with PC", vec![self.sw("start_with_windows", if cfg!(windows) { "Start with Windows" } else { "Start with your PC" }, "Echo starts when you sign in."), tray]));
-                if let Some(p) = find("hotkeys", &|r| r.act == "padset") {
-                    out.push(bx("Controller", vec![p]));
-                }
+                out.push(bx("Auto-clips", self.auto_pick_rows()));
                 // the same rows as Settings > Clips & Storage: shrink (when + switch), AV1 when the card can, limit, auto-delete
                 let disk: Vec<R> = ["shrink_days", "shrink_av1", "max_storage_gb", "cleanup_days"]
                     .iter()
@@ -1008,10 +1015,6 @@ impl Store {
                     })
                     .collect();
                 out.push(bx("Disk space", disk));
-                // Echo's step "6 · Test it" (setupTest): only the problems in red, or one green line
-                let mut test = self.button("", "Play some sound and say something while it runs.", "Run self-test", "selftest");
-                self_test_row(&mut test, true);
-                out.push(bx("Test it", vec![test]));
                 // Echo's drawSetupImport: the text, the apps found, then "Somewhere else?" / "Nothing found
                 // automatically." + [Choose folder…] [Remind me later]
                 let mut imp: Vec<R> = vec![R {
@@ -1030,7 +1033,7 @@ impl Store {
                 more.act2 = "impremind".into();
                 imp.push(more);
                 // bringing old clips along matters to most people moving over, so it comes right after the basics
-                let at = out.iter().position(|b| b.title == "Quality").map_or(out.len(), |i| i + 1);
+                let at = out.iter().position(|b| b.title == "Auto-clips").map_or(out.len(), |i| i + 1);
                 out.insert(at, bx("Old clips", imp));
                 if crate::community::mode::offered() || crate::community::mode::on() {
                     let note = R { kind: "qnote", sub: "You can switch it on or off any time in Settings › Community.".into(), ..Default::default() };
@@ -1193,14 +1196,7 @@ impl Store {
                         ));
                     }
                 }
-                let mut mons = vec![opt("", "Main monitor")];
-                for (id, name) in &self.monitors {
-                    mons.push(opt(id, name));
-                }
-                let curmon = self.s("monitor");
-                if !curmon.is_empty() && !mons.iter().any(|m| m.0 == curmon) {
-                    mons.push(opt(&curmon, &format!("{curmon} (not connected)")));
-                }
+                let mons = crate::monlist::choices(&self.monitors, &self.s("monitor")).iter().map(|(id, name)| opt(id, name)).collect();
                 let mut cap = vec![self.sel("monitor", "Monitor", "HDR monitors are converted to normal colours automatically.", mons)];
                 let gpus: Vec<_> = echo_core::encgpu::options(&echo_core::encgpu::cards()).into_iter().map(|(k, l)| opt(&k, &l)).collect();
                 if gpus.len() > 2 { cap.push(self.sel("encoder_gpu", "Recording GPU", "Which graphics card encodes your clips. Auto is the fastest. Another card can help in games that need all of the first one.", gpus)); }
@@ -1462,9 +1458,7 @@ impl Store {
                 let mut boxes = vec![];
                 for s in crate::autoclip::SOURCES.iter().filter(|s| crate::autoclip::shown(s)) {
                     let here = on && self.b(s.key);
-                    let st = if here { crate::autoclip::status(s.src) } else { String::new() };
-                    let sub = if st.is_empty() { crate::i18n::tr(s.sub) } else { format!("{} · {}", crate::i18n::tr(&st), crate::i18n::tr(s.sub)) };
-                    games.push(dim(R { icon: game_icon_file(s.name), ..self.sw(s.key, s.name, &sub) }, !on, why));
+                    games.push(dim(R { icon: game_icon_file(s.name), ..self.sw(s.key, s.name, &rows::source_sub(s, here)) }, !on, why));
                     if here {
                         let mut rows: Vec<R> = if s.events.len() > 1 { s.events.iter().map(|e| self.sw(e.0, e.1, "")).collect() } else { vec![] };
                         rows.push(self.sel(&format!("{}_do", s.key), "In this game", "", vec![opt("", "As set above"), opt("clip", "Save a clip"), opt("mark", "Only mark it")]));
@@ -1668,9 +1662,10 @@ impl Store {
                         if let Some((t, sub)) = crate::cloud::plan_end_note() {
                             rows.push(self.button(&t, &sub, "Download all", "ecdlall"));
                         }
+                        rows.push(self.button("Deleted clips", "Clips you delete from Echo Cloud can be restored for up to 14 days", "Open", "ecbin"));
                         if crate::cloud_live::has_invites() {
-                            rows.push(self.button("Invite a friend", "Once your friend really uses Echo, you both get 1 GB more in Echo Cloud, up to 10 GB each", "Get your link", "ecinvite"));
-                            rows.extend(crate::cloud_live::has_friend_badges().then(|| R { kind: "invsteps", ..Default::default() }));
+                            let row = self.button("Invite a friend", &crate::cloud_live::invites::about(), crate::cloud_live::invites::button(), "ecinvite");
+                            rows.push(R { key: "invites".into(), ..row });
                         }
                         if crate::cloud_live::can_be_invited() {
                             rows.push(self.button("Did a friend invite you?", "Adds their invite to your account, so you both get the extra space", "Add the invite", "ecinvite"));
@@ -1791,7 +1786,7 @@ impl Store {
                     self.sw(
                         "share_watermark",
                         "Watermark on share links",
-                        "Shows the Echo logo over the video on the share page and on the preview picture in Discord. Pick its style under Clips & Storage.",
+                        "Shows the Echo logo over the video on the share page and on the preview picture in Discord. Pick its style and size under Clips & Storage.",
                     ),
                     self.sw("auto_copy_link", "Copy the link after uploading", "Copies the share link when you upload a clip yourself"),
                     self.sel(
@@ -1950,7 +1945,7 @@ impl Store {
                         kind: "switch",
                         key: "send_perf".into(),
                         label: "Send anonymous performance numbers".into(),
-                        sub: "Sent with the update check: Echo's CPU and memory use, your PC's model names (processor, graphics card, RAM, system), your recording settings and a random install number. If something serious fails, a short error message without file names is added. Nothing about you is sent.".into(),
+                        sub: "Sent with the update check: Echo's CPU and memory use, your PC's model names (processor, graphics card, RAM, system), your recording settings, how many clips were saved, whether Community is on and whether Echo starts with your PC, and a random install number. If something serious fails, a short error message without file names is added. Nothing about you is sent.".into(),
                         on: crate::perf::enabled(),
                         ..Default::default()
                     },
@@ -1980,7 +1975,7 @@ impl Store {
                 let mut min = self.sw("start_minimized", "Start minimized", "Echo stays in the tray when it starts with your PC. Opening it yourself always shows the window.");
                 min.dep = !self.b("start_with_windows");
                 let start = vec![
-                    self.sw("start_with_windows", if cfg!(windows) { "Start with Windows" } else { "Start with your PC" }, "Echo starts when you sign in and is ready to clip"),
+                    self.sw("start_with_windows", if cfg!(windows) { "Start with Windows" } else { "Start with your PC" }, crate::pcstart::sub(self.b("start_with_windows") && !self.b("run_as_admin") && crate::pcstart::blocked())),
                     min,
                     self.sw("close_to_tray", "Close to tray", "The X button hides Echo and recording goes on. To quit, use the tray icon."),
                     R { kind: "switch", key: "open_maximized".into(), label: "Open maximized".into(), sub: "Echo fills the screen each time it opens. When off, it opens as a window you can resize.".into(), on: crate::winopen::enabled(), ..Default::default() }, // winopen.rs, native_ui.json
@@ -2032,16 +2027,19 @@ impl Store {
                     "Speech model",
                     "Runs offline on your PC. Downloaded the first time you use Captions in the editor.",
                     vec![opt("base", "Fast (~150 MB)"), opt("small", "Accurate (~470 MB)")],
-                )];
+                ), self.caption_lang()];
                 // Echo's #stres - the results under the row instead of a dialog
                 let mut test = self.button("Self-test", "Records about 6 seconds and checks the video and every audio track. Play some sound and say something while it runs.", "Run self-test", "selftest");
                 self_test_row(&mut test, false);
-                let help = vec![
+                let mut help = vec![
                     self.button("New to Echo?", "A quick tour of the most useful buttons.", "Show me around", "tour"),
                     self.button("Report a problem or share an idea", "Your message goes straight to the person who makes Echo. Attaching Echo's log makes problems easier to find.", "Send feedback", "feedback"),
-                    self.button("Home tips", "Shows the \"Get started\" line on Home and the Echo Profile box in the sidebar again if you hid them.", "Show again", "hometips"),
                     self.button("Welcome setup", "The quick setup shown on the first start", "Show again", "welcome"),
                 ];
+                // with Community on that box is never in the sidebar
+                if !crate::community::mode::shows("row") {
+                    help.insert(2, self.button("Echo Profile box", "Shows the Echo Profile box in the sidebar again if you hid it.", "Show again", "hometips"));
+                }
                 let mut tr = vec![
                     self.button("Restart recorder", "", "Restart", "restartrec"),
                     test,
@@ -2238,8 +2236,6 @@ pub struct Palette {
     /// 11 Nov 2026: text / icons drawn ON the accent or its gradient (Save clip, Done, switches, chips): near-black
     /// on a light accent, white on a dark one
     pub on_accent: Color,
-    /// the same for things filled with the highlight colour
-    pub on_hi: Color,
     /// the highlight used AS text / icon on the panels (selected chips, active buttons): the highlight itself when it
     /// reads well there, else moved toward the text colour until it has 3:1 (#613849 on #1a1a1e was only 1.8:1)
     pub hi_text: Color,
@@ -2464,7 +2460,6 @@ pub fn theme_vars(id: &str, accent: &str, bg: &str, hi_c: &str) -> Palette {
         hi: col(&hi),
         grad: [col(&g[0]), col(&g[1]), col(&g[2])],
         on_accent: col(on_colour(&a)),
-        on_hi: col(on_colour(&hi)),
         hi_text: col(&readable(&hi, &panel, text)),
         accent_text: col(&readable(&a2, &panel, text)),
         accent_hex: a,
@@ -2559,22 +2554,13 @@ pub fn combo(text: &str, ctrl: bool, alt: bool, shift: bool, meta: bool, single:
 }
 
 /// Windows: the monitors (device name, label) - Echo's own list_monitors (gpucap, the list the recorder picks
-/// from): "Monitor 1 · 2560×1440 · main · HDR"
+/// from): "Monitor 1 · 2560×1440 · main · HDR". Linux: monlist.rs
 #[cfg(windows)]
 pub fn monitors() -> Vec<(String, String)> {
     echo_core::gpucap::list_monitors()
         .into_iter()
         .enumerate()
         .map(|(i, m)| (m.name, format!("Monitor {} · {}×{}{}{}", i + 1, m.width, m.height, if m.primary { " · main" } else { "" }, if m.hdr { " · HDR" } else { "" })))
-        .collect()
-}
-/// Linux: gpu-screen-recorder's monitors (linuxmon.rs), labelled the same way; the Flatpak has none (the portal asks)
-#[cfg(target_os = "linux")]
-pub fn monitors() -> Vec<(String, String)> {
-    echo_core::linuxmon::list()
-        .into_iter()
-        .enumerate()
-        .map(|(i, m)| (m.name, format!("Monitor {} · {}×{}{}", i + 1, m.w, m.h, if m.main { " · main" } else { "" })))
         .collect()
 }
 #[cfg(not(any(windows, target_os = "linux")))]

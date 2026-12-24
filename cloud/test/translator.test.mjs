@@ -4,13 +4,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { BADGE_TABLES, badgeSet, badgesOf } from "../src/badges.js";
-import { COIN_TABLES } from "../src/coinpay.js";
 import { TIP_TABLES } from "../src/tip.js";
 
 function env() {
   const sql = new DatabaseSync(":memory:");
   const P = (q, a = []) => ({ bind: (...b) => P(q, b), first: async () => sql.prepare(q).get(...a) || null, all: async () => ({ results: sql.prepare(q).all(...a) }), run: async () => sql.prepare(q).run(...a) });
-  for (const t of [...BADGE_TABLES, ...COIN_TABLES, ...TIP_TABLES]) sql.exec(t);
+  for (const t of [...BADGE_TABLES, ...TIP_TABLES]) sql.exec(t);
   sql.exec("CREATE TABLE profiles (user_id TEXT, handle TEXT)");
   sql.exec("INSERT INTO profiles VALUES ('u1', 'ann')");
   return { DB: { prepare: (q) => P(q) } };

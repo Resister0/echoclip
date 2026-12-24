@@ -162,7 +162,7 @@ window.echoOnAccount = window.echoOnAccount || ((fn) => { if (window.echoAccount
       console.log("wall", r.status || "", r.no);
     };
     const talk = echoTalk({ el: wall, call, token, post: path, hash: "#wall", title: "Wall", ownerWord: "owner", sendWord: "Post",
-      hint: "Write something on the wall", where: "on the wall", emptyText: "Nothing here yet. Say hi.", offText: "The wall is closed.",
+      hint: "Write something on the wall", where: "on the wall", emptyText: "Nothing here yet. Say hi.", bareText: "Nothing here yet.", offText: "The wall is closed.",
       closedText: `Only people @${wall.dataset.h} follows can write here.`, reload: load });
     echoOnAccount((e) => talk.setMe(e.detail.me));
     load();

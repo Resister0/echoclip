@@ -927,6 +927,7 @@ impl Recorder {
         let held = super::statelock::hold();
         let mut st = self.cloud_state();
         st.files = files.clone();
+        st.seen = now_unix();
         self.save_cloud_state(&st);
         drop(held);
         Ok(files)
@@ -967,6 +968,10 @@ impl Recorder {
             self.save_cloud_state(&st);
         }
         drop(held);
+        // asked last: it can be opened while the cloud answers
+        if super::autodel::is_edited(path) {
+            return Err("This clip is open in the editor".into());
+        }
         fs::remove_file(path).map_err(err)?;
         self.remove_if_empty(Path::new(path).parent());
         let held = super::statelock::hold();
@@ -1017,23 +1022,6 @@ impl Recorder {
         drop(held);
         log_line(&format!("cloud: deleted {rel}"));
         Ok(())
-    }
-
-    /// A local clip was deleted from this PC only: don't download it again from the cloud.
-    pub fn cloud_forget_local(&self, path: &str) {
-        if let Some(rel) = self.rel_of(path) {
-            let held = super::statelock::hold();
-            let mut st = self.cloud_state();
-            if st.files.iter().any(|f| f.rel == rel) {
-                let so = st.share_only.contains(&rel);
-                st.keep_remote.insert(rel.clone());
-                self.save_cloud_state(&st);
-                drop(held); // not across ec_keep's network call
-                // cloud-savings: uploaded only for a share link, and now its only copy - Echo Cloud must keep it
-                // (if this fails, the next sync tries again: it keeps share-link uploads that aren't on this PC)
-                if so { if let Err(e) = self.ec_keep(std::slice::from_ref(&rel)) { log_line(&format!("echo cloud: couldn't keep {rel} yet: {e}")); } }
-            }
-        }
     }
 
     /// Keep the cloud copy in step when a clip is renamed / moved on this PC.
@@ -1238,6 +1226,7 @@ impl Recorder {
 
     pub fn cloud_sync(&self) -> bool {
         if !self.cloud_on() {
+            uphold::none();
             return false;
         }
         let Ok(_one) = self.cloud_lock.try_lock() else { return false };
@@ -1249,11 +1238,15 @@ impl Recorder {
         }
         let cfg = self.settings();
         let mut changed = false;
-        let Ok(files) = self.cloud_refresh() else { return false };
+        let files = self.cloud_refresh();
+        if self.cloud_on() { uphold::listed(files.is_ok(), self.cloud_state().seen, now_unix()); }
+        let Ok(files) = files else { return false };
         self.tidy_cloud_folders(&cfg);
         // expired own-cloud links take their share copies with them
         self.sweep_own_share_copies();
         let in_cloud: std::collections::HashSet<String> = files.iter().map(|f| f.rel.clone()).collect();
+        changed |= self.free_waiting(cfg.cloud_free_after, &in_cloud);
+        { let root = self.clips_dir(); uphold::keep(|rel| cfg.cloud_upload != "off" && !in_cloud.contains(rel) && root.join(rel).exists()); }
         // 1) uploads
         if cfg.cloud_upload != "off" {
             let favs = self.favorites();
@@ -1281,28 +1274,33 @@ impl Recorder {
                     // the same clip twice on this PC: Echo Cloud has it once, as the other name
                     && !st0.dups.get(&rel).map_or(false, |o| in_cloud.contains(o))
                     && !UP_SKIPPED.lock().unwrap().contains(&rel) // cancelled by hand: not again on its own
+                    && !uphold::waits(&rel, ec_space_left()) // couldn't go up a while ago
                     && !up_busy(&rel) // a share link is sending it right now (it'll be in the cloud after that)
                     && !no_up.contains(&rel) // its cloud copy was deleted on purpose (cloud space manager)
                     && now_unix().saturating_sub(c.modified) > 20 // not still being written
             }).collect();
+            let mut round = uphold::Round::default();
             for (i, c) in todo.iter().enumerate() {
+                if round.too_big(fs::metadata(&c.path).map_or(0, |m| m.len())) { continue; }
                 // a share link started on it meanwhile: that one sends it (the next sync sees it in the cloud)
                 if up_busy(&rel_of(c)) { continue; }
                 self.set_busy(&format!("Uploading {} of {}…", i + 1, todo.len()));
                 { let mut p = UP_PROGRESS.lock().unwrap(); p.idx = i as u32 + 1; p.count = todo.len() as u32; }
-                match self.upload_inner(&c.path, false, false) {
-                    Ok(None) => {}
+                match save::quietly(|| self.upload_inner(&c.path, false, false)) {
+                    Ok(None) => round.sent(),
                     // the same clip is already in Echo Cloud under its other name: skip this one, go on with the rest
-                    Ok(Some(_)) => continue,
-                    Err(_) => {
-                        let mut p = UP_PROGRESS.lock().unwrap(); p.idx = 0; p.count = 0;
-                        break;
+                    Ok(Some(_)) => { round.sent(); continue }
+                    Err(e) if round.failed(&rel_of(c), &e, ec_space_left()) => {
+                        log_line(&format!("cloud: {} didn't go up ({e}), on with the next clip", rel_of(c)));
+                        continue;
                     }
+                    Err(_) => break,
                 }
-                if cfg.cloud_free_after && self.cloud_remove_local(&c.path).is_ok() {
-                    changed = true;
-                }
+                if cfg.cloud_free_after { changed |= self.free_or_later(&rel_of(c), &c.path); }
             }
+            round.end();
+            // however it ended: "2 of 3" stood at the next upload by hand
+            { let mut p = UP_PROGRESS.lock().unwrap(); p.idx = 0; p.count = 0; }
         }
         // 2) downloads from other PCs
         if cfg.cloud_download {

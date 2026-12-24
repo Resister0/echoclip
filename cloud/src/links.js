@@ -20,13 +20,13 @@ export const LINK_INDEX = "CREATE UNIQUE INDEX IF NOT EXISTS shares_slug ON shar
 export const SHARE_NAME = "[a-z0-9][a-z0-9-]{1,39}";
 
 const hex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
-const random = () => hex(crypto.getRandomValues(new Uint8Array(16)));
-const sha = async (t) => hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)));
-async function hashPw(pw, salt) {
+export const random = () => hex(crypto.getRandomValues(new Uint8Array(16)));
+export const sha = async (t) => hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)));
+export async function hashPw(pw, salt) {
   const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(pw), "PBKDF2", false, ["deriveBits"]);
   return `${salt}:${hex(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: new TextEncoder().encode(salt), iterations: 60000 }, k, 256))}`;
 }
-const same = (a, b) => { let d = a.length ^ b.length; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i % (b.length || 1)); return d === 0; };
+export const same = (a, b) => { let d = a.length ^ b.length; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i % (b.length || 1)); return d === 0; };
 
 // ----- getting in -----
 const cookieOf = (id) => `es_${id}`;

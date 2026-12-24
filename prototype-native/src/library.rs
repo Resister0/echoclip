@@ -446,7 +446,7 @@ pub fn ago(t: SystemTime) -> String {
     } else if d < 7 * 86400 {
         dt.format("%A").to_string()
     } else {
-        dt.format("%-d %b %Y").to_string()
+        crate::badge_when::brief(&dt, true)
     }
 }
 
@@ -517,10 +517,16 @@ pub fn natural_cmp(a: &str, b: &str) -> std::cmp::Ordering {
     }
 }
 
+/// the place of the only `true`
+fn only(hits: impl Iterator<Item = bool>) -> Option<usize> {
+    let mut at = hits.enumerate().filter(|h| h.1).map(|h| h.0);
+    at.next().filter(|_| at.next().is_none())
+}
+
 /// write a small JSON file the way Echo can't half-read it: temp file + rename
-fn write_atomic(path: &Path, text: &str) -> Result<(), String> {
+pub(crate) fn write_atomic(path: &Path, text: &str) -> Result<(), String> {
     let tmp = path.with_extension("json.proto-tmp");
-    std::fs::write(&tmp, text).map_err(|e| e.to_string())?;
+    std::fs::write(&tmp, text).inspect_err(|_| drop(std::fs::remove_file(&tmp))).map_err(|e| e.to_string())?;
     // Windows: rename over an existing file can fail for a moment while Echo reads it - retry briefly
     let mut last = String::new();
     for _ in 0..20 {
@@ -591,7 +597,7 @@ fn recycle(p: &Path) -> Result<(), String> {
             return Err(why.into());
         }
         // pFrom must end with two NULs
-        let mut from: Vec<u16> = p.as_os_str().to_string_lossy().encode_utf16().collect();
+        let mut from: Vec<u16> = p.as_os_str().to_string_lossy().replace('/', "\\").encode_utf16().collect(); // it takes no "/"
         from.extend([0, 0]);
         for k in 0..2 {
             let mut op = SHFILEOPSTRUCTW {
@@ -989,6 +995,10 @@ impl LibModel {
     pub fn index_of_path(&self, p: &Path) -> Option<usize> {
         self.all.borrow().iter().position(|c| c.path == p && !c.gone.get())
     }
+    /// a clip that was moved to another folder: the only one with that file name
+    pub fn index_moved(&self, p: &Path) -> Option<usize> {
+        self.index_of_path(p).or_else(|| only(self.all.borrow().iter().map(|c| c.path.file_name() == p.file_name() && !c.gone.get())))
+    }
     /// files deleted / added outside Echo (file manager, another app): the library follows. True = something changed.
     pub fn sync_disk(&self, root: &Path) -> bool {
         let scan = disk_scan(root, self.known_paths());
@@ -1142,8 +1152,8 @@ impl LibModel {
         self.thumbs_dir.join("meta.json")
     }
     pub fn load_favs_meta(&self) {
-        let f: Vec<String> = std::fs::read_to_string(self.favs_path()).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
-        *self.favs.borrow_mut() = f.into_iter().collect();
+        // can't be read just now: what was read before stays
+        if let Some(f) = echo_core::recorder::read_favs(&self.favs_path()) { *self.favs.borrow_mut() = f.into_iter().collect(); }
         let v: serde_json::Map<String, serde_json::Value> =
             std::fs::read_to_string(self.meta_path()).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
         let mut m = HashMap::new();
@@ -1165,10 +1175,15 @@ impl LibModel {
         *self.meta.borrow_mut() = m;
     }
 
+    /// The favourites can be read, so clips may be deleted by a rule
+    pub fn favs_sure(&self) -> bool {
+        echo_core::recorder::read_favs(&self.favs_path()).is_some()
+    }
+
     /// star / unstar clips (Echo's set_favorite: by name, list order = when starred)
     pub fn set_favs(&self, names: &[String], on: bool) -> Result<(), String> {
         // read the file again: Echo may have changed it since
-        let mut f: Vec<String> = std::fs::read_to_string(self.favs_path()).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+        let mut f = echo_core::recorder::favs_to_change(&self.favs_path(), self.favs.borrow().iter().cloned().collect())?;
         f.retain(|x| !names.contains(x));
         if on {
             f.extend(names.iter().cloned());
@@ -1306,6 +1321,7 @@ impl LibModel {
 
     /// recompute the view (nav + filter panel + search + sort) and the rows
     pub fn refresh(&self) {
+        crate::uistall::mark("list refresh");
         let d0 = day_start();
         let nav = self.nav.borrow().clone();
         let q = self.search.borrow().to_lowercase();
@@ -1469,37 +1485,6 @@ impl LibModel {
             *self.home.borrow_mut() = v;
             self.home_notify.reset();
         }
-    }
-    /// px for tag / note lines under the recent cards' names (all cards in the row line up, like the grid)
-    pub fn home_extra(&self) -> i32 {
-        let (mut tags, mut note) = (false, false);
-        let meta = self.meta.borrow();
-        let all = self.all.borrow();
-        for &ci in self.home.borrow().iter().skip(1) {
-            if let Some(e) = meta.get(&all[ci].name) {
-                tags |= !e.tags.is_empty();
-                note |= !e.note.trim().is_empty();
-            }
-        }
-        (if tags { 24 } else { 0 }) + if note { 18 } else { 0 }
-    }
-    /// Echo's drawStrip: clips this week, total, bytes on this PC, games, clips per week for the last 6 weeks (oldest first)
-    pub fn home_stats(&self) -> (usize, usize, u64, usize, [usize; 6]) {
-        let now = SystemTime::now();
-        let age = |c: &Clip| now.duration_since(c.mtime).map(|d| d.as_secs()).unwrap_or(0);
-        let wk = 7 * 86400;
-        let all = self.all();
-        let week = all.iter().filter(|c| age(c) < wk).count();
-        let bytes = all.iter().map(|c| c.size).sum();
-        let games: HashSet<String> = all.iter().filter(|c| !c.game.is_empty()).map(|c| c.game.split('/').next().unwrap_or("").to_string()).collect();
-        let mut bars = [0usize; 6];
-        for c in all.iter() {
-            let w = (age(c) / wk) as usize;
-            if w < 6 {
-                bars[5 - w] += 1;
-            }
-        }
-        (week, all.len(), bytes, games.len(), bars)
     }
     pub fn view_len(&self) -> usize {
         self.view.borrow().len()
@@ -2142,6 +2127,7 @@ impl LibModel {
     /// the file rename (it waits up to ~4 s on a locked file) on a worker;
     /// `done` on the UI thread with the shown name or the error
     pub fn rename_clip_bg(self: &Rc<Self>, idx: usize, name: &str, done: impl FnOnce(Result<String, String>) + 'static) {
+        crate::uistall::mark("rename");
         let prep = match self.rename_prep(idx, name) {
             Err(e) => return done(Err(e)),
             Ok(Err(shown)) => return done(Ok(shown)),
@@ -2277,6 +2263,7 @@ impl LibModel {
     /// the files go on a worker (`delete_clips_bg`, a clip at a time: Recycle Bin / Trash can wait
     /// on a locked file); `each(done, total)` after every clip and `done(deleted, first error)` run on the UI thread.
     pub fn delete_clips_bg(self: &Rc<Self>, ids: &[usize], mut each: impl FnMut(usize, usize) + 'static, done: impl FnOnce(usize, Option<String>) + 'static) {
+        crate::uistall::mark("delete");
         let jobs = self.delete_plan(ids);
         let total = jobs.len();
         let (root, thumbs) = (self.root(), self.thumbs_dir.clone());
@@ -2422,6 +2409,7 @@ impl LibModel {
                     continue;
                 }
             }
+            crate::uistall::mark("reading a game's icon");
             let img = Image::load_from_path(&p).ok().filter(|i| i.size().width > 0);
             cache.insert(p, (t, img.clone()));
             if img.is_some() {
@@ -2664,6 +2652,7 @@ impl LibModel {
     }
     pub fn resume(&self) {
         if self.suspended.replace(false) {
+            crate::uistall::mark("thumbnails reload");
             self.notify.reset();
             self.home_notify.reset();
         }

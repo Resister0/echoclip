@@ -5,10 +5,6 @@
 #   flatpak run link.echoclip.Echo
 # Full steps + test checklist: flatpak/README.md
 #
-# For the Flathub submission the "echo" module's `type: dir` source is swapped for the public repo
-# (type: git, url https://github.com/Resister0/echoclip.git, tag + commit) - see README.md.
-
-#
 # 10 Nov 2026 (2.0.0): Echo is the native app now (prototype-native: Slint + mpv, Echo's recorder via echo-core),
 # not the Tauri/WebKit one. The video player library (libmpv + libplacebo) is built below from our own ffmpeg.
 
@@ -31,7 +27,6 @@ finish-args:
   - --filesystem=xdg-run/pipewire-0 # screen capture stream from the ScreenCast portal (gpu-screen-recorder -w portal)
   - --talk-name=org.freedesktop.secrets            # cloud logins in the keyring (KWallet / GNOME Keyring)
   - --talk-name=org.kde.StatusNotifierWatcher      # tray icon (native app: ksni, no well-known D-Bus name in the sandbox)
-  - --filesystem=xdg-run/tray-icon:create         # the tray icon picture (the old Tauri app wrote it there; kept for now)
   - --talk-name=org.freedesktop.Notifications      # "Clip saved" popups (notify-send)
   - --talk-name=org.freedesktop.ScreenSaver        # idle time (pause recording when away)
   - --talk-name=org.gnome.Mutter.IdleMonitor       # the same on GNOME (its ScreenSaver doesn't give idle time)
@@ -40,9 +35,6 @@ finish-args:
   - --filesystem=xdg-run/discord-ipc-0             # Discord status ("Playing Echo"), Settings > App
   - --filesystem=xdg-run/app/com.discordapp.Discord     # same, for Flatpak Discord
   - --filesystem=xdg-run/app/dev.vencord.Vesktop        # same, for Flatpak Vesktop
-  # window stopped redrawing after Alt+Tab (WebKitGTK's dma-buf swap chain in the sandbox): keep the GPU
-  # compositor, hand finished frames over through shared memory. Test without: flatpak run --unset-env=WEBKIT_DMABUF_RENDERER_FORCE_SHM link.echoclip.Echo
-  - --env=WEBKIT_DMABUF_RENDERER_FORCE_SHM=1
   # VAAPI drivers: the GL extension's Mesa drivers (+ the Intel driver path), same list as Flathub's GPU Screen Recorder
   - --env=LIBVA_DRIVERS_PATH=/usr/lib/x86_64-linux-gnu/dri:/usr/lib/x86_64-linux-gnu/dri/intel-vaapi-driver:/usr/lib/x86_64-linux-gnu/dri/nvidia-vaapi-driver:/usr/lib/x86_64-linux-gnu/GL/lib/dri:/usr/lib/aarch64-linux-gnu/dri:/usr/lib/aarch64-linux-gnu/dri/nvidia-vaapi-driver:/usr/lib/aarch64-linux-gnu/GL/lib/dri:/app/lib/dri
 
@@ -56,9 +48,6 @@ cleanup:
   - /share/gtk-doc
 
 modules:
-  # (the old Tauri app's tray library libayatana-appindicator3-0.1.yml isn't needed: the native app's tray talks D-Bus
-  #  itself - ksni)
-
   # ---- clipboard: "Copy" puts the clip file on the clipboard (wl-copy --type text/uri-list) ----
   - name: wl-clipboard
     buildsystem: meson

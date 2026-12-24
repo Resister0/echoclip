@@ -301,6 +301,23 @@ pub fn side(games: &[Game], m: &Memory, now: i64) -> Vec<Row> {
     own.into_iter().chain(rest).take(SIDE).map(|g| Row { new: m.news(&g.name, &g.at), popular: mine(g).is_none(), game: g.clone() }).collect()
 }
 
+/// The rows as they already stand there (`stay`: name, with a flame or not), new ones at the end. A click never moves a game or takes
+/// its flame: that happens on the way back to Home, which empties `stay`. With two games opened about as often every click made
+/// them change places under the mouse.
+pub fn in_place(mut rows: Vec<Row>, stay: &mut Vec<(String, bool)>) -> Vec<Row> {
+    // nothing loaded yet or the games switched off: the order isn't forgotten over that
+    if rows.is_empty() {
+        return rows;
+    }
+    let at = |r: &Row| stay.iter().position(|n| n.0 == r.game.name);
+    rows.sort_by_key(|r| at(r).unwrap_or(usize::MAX));
+    for r in &mut rows {
+        r.popular = at(r).map_or(r.popular, |i| stay[i].1);
+    }
+    *stay = rows.iter().map(|r| (r.game.name.clone(), r.popular)).collect();
+    rows
+}
+
 /// The Games page: the ones I clip first (`mine` = the Library's game folders), then the others, busiest first or by name.
 pub fn all_games(games: &[Game], mine: &[String], by_name: bool, find: &str) -> (Vec<Game>, Vec<Game>) {
     let low = |s: &str| s.trim().to_lowercase();
@@ -384,6 +401,29 @@ mod tests {
         assert_eq!(names(&side(&games[..2], &m, NOW)), ["A", "B"]);
         assert!(side(&games, &m, NOW + 40 * DAY).iter().all(|x| x.popular));
         assert!(side(&[], &m, NOW).is_empty());
+    }
+
+    #[test]
+    fn a_click_on_a_game_never_moves_the_games() {
+        let games: Vec<Game> = ["A", "B", "C", "D", "E", "F"].iter().map(|n| g(n, &[])).collect();
+        let (mut m, mut stay) = (Memory::default(), vec![]);
+        for n in ["B", "A", "B"] {
+            m.open(n, NOW - 100);
+        }
+        assert_eq!(names(&in_place(side(&games, &m, NOW), &mut stay)), ["B", "A", "C", "D", "E"], "the start: opened most first");
+        for (i, n) in ["A", "A", "C", "C", "C", "C"].iter().enumerate() {
+            m.open(n, NOW - 50 + i as i64);
+            let r = in_place(side(&games, &m, NOW), &mut stay);
+            assert_eq!(names(&r), ["B", "A", "C", "D", "E"]);
+            assert!(r[2].popular, "the flame stays with it as long");
+        }
+        assert!(in_place(vec![], &mut stay).is_empty() && stay.len() == 5, "nothing loaded for a moment");
+        // one from the Games page comes in at the end, the others stay
+        m.open("F", NOW);
+        assert_eq!(names(&in_place(side(&games, &m, NOW), &mut stay)), ["B", "A", "C", "D", "F"]);
+        let r = in_place(side(&games, &m, NOW), &mut vec![]);
+        assert_eq!(names(&r), ["C", "A", "B", "F", "D"], "back on Home: sorted anew");
+        assert!(!r[0].popular);
     }
 
     #[test]

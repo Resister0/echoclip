@@ -134,7 +134,10 @@ fn shared_lib() -> Result<std::sync::Arc<libloading::Library>, String> {
     if let Some(l) = k.as_ref() {
         return Ok(l.clone());
     }
-    let l = std::sync::Arc::new(open_lib().inspect_err(|e| crate::errsend::tell("player", e))?);
+    let l = std::sync::Arc::new(open_lib().map_err(|(text, tried)| {
+        crate::errsend::tell_parts("player", &load_report(&text, &tried));
+        text
+    })?);
     *k = Some(l.clone());
     Ok(l)
 }
@@ -196,8 +199,25 @@ fn load_api() -> Result<Api, String> {
     }
 }
 
-/// Finds and loads libmpv (next to the exe first, then the system's)
-fn open_lib() -> Result<libloading::Library, String> {
+/// The error report about a libmpv that didn't load. The text for the person is long, and the report was cut before the part that says why.
+/// First come the files that are there and didn't load: the AppImage's own names the library it misses. A report without such a line
+/// means there was none, as in the plain .tar.gz. Then what the system said to each name.
+fn load_report(text: &str, tried: &[String]) -> Vec<String> {
+    let what = text.split(" - ").next().unwrap_or(text).to_string();
+    let (mut there, mut gone) = (vec![], vec![]);
+    for t in tried {
+        let (name, why) = t.split_once(": ").unwrap_or((t.as_str(), ""));
+        match name.rsplit_once(['/', '\\']) {
+            Some((_, file)) => there.push(format!("{file} is there: {why}")), // English for everybody
+            // "libmpv.so.2: libmpv.so.2: cannot open shared object file"
+            None => gone.push(if why.starts_with(name) { why.to_string() } else { t.clone() }),
+        }
+    }
+    std::iter::once(what).chain(there).chain(gone).collect()
+}
+
+/// Finds and loads libmpv (next to the exe first, then the system's). Err = the text for the person, and each file tried with its error
+fn open_lib() -> Result<libloading::Library, (String, Vec<String>)> {
     let names: &[&str] = if cfg!(windows) { &["libmpv-2.dll", "mpv-2.dll", "mpv-1.dll"] } else { &["libmpv.so.2", "libmpv.so.1", "libmpv.so"] };
     let mut dirs: Vec<std::path::PathBuf> = vec![];
     if let Some(d) = std::env::current_exe().ok().and_then(|p| p.parent().map(|p| p.to_path_buf())) {
@@ -276,7 +296,7 @@ fn open_lib() -> Result<libloading::Library, String> {
     } else {
         "libmpv not found"
     };
-    lib.ok_or_else(|| format!("{what}{hint} ({})", tried.join("; ")))
+    lib.ok_or_else(|| (format!("{what}{hint} ({})", tried.join("; ")), tried))
 }
 
 /// Linux: what to do when libmpv didn't load. 21 Dec 2026: Bazzite / Silverblue / SteamOS don't install packages the
@@ -639,9 +659,9 @@ impl Mpv {
             }
         }
         let Some(v) = self.watch.get(k) else { return self.get(k) };
-        // now and then (never during a seek, when asking would wait) a steady value is compared with mpv's own answer
+        // now and then (never during a seek or before the file plays, when asking would wait) a steady value is compared with mpv's own answer
         let seeking = self.watch.get("seeking").flatten().as_deref() == Some("yes");
-        if crate::mpv_watch::STEADY.contains(&k) && self.seek_shown.get() && !seeking && !crate::pl_seek::any_busy() && !self.opening() {
+        if crate::mpv_watch::STEADY.contains(&k) && self.seek_shown.get() && !seeking && !crate::pl_seek::any_busy() && self.restarted.get() {
             let n = self.reads.get().wrapping_add(1);
             self.reads.set(n);
             if n.is_multiple_of(crate::mpv_watch::CHECK_EVERY) {
@@ -657,6 +677,11 @@ impl Mpv {
             }
         }
         v
+    }
+
+    /// What mpv sent for this one, and nothing else: no question to mpv, also when it hasn't sent any yet (then None)
+    pub fn sent(&self, k: &str) -> Option<String> {
+        self.watch.get(k).flatten()
     }
 
     pub fn val_f64(&self, k: &str) -> Option<f64> {
@@ -947,7 +972,10 @@ impl Mpv {
         let mut size: [c_int; 2] = [w, h];
         let fmt = cs("rgb0");
         let mut stride = stride;
+        // 24 Dec 2026: mpv held this thread until the picture's moment had come (8 ms of a 120 FPS clip, 1 without): the window shows it when it can anyway
+        let mut block: c_int = 0;
         let mut params = [
+            RenderParam { kind: P_BLOCK_FOR_TARGET_TIME, data: &mut block as *mut c_int as *mut c_void },
             RenderParam { kind: P_SW_SIZE, data: size.as_mut_ptr() as *mut c_void },
             RenderParam { kind: P_SW_FORMAT, data: fmt.as_ptr() as *mut c_void },
             RenderParam { kind: P_SW_STRIDE, data: &mut stride as *mut usize as *mut c_void },
@@ -1074,5 +1102,24 @@ mod hint_tests {
         assert!(super::linux_hint(true).contains("Flatpak"));
         assert!(!super::linux_hint(true).contains("mpv-libs"), "no package they can't install");
         assert!(super::linux_hint(false).contains("mpv-libs"));
+    }
+
+    #[test]
+    fn the_report_names_the_library_that_is_missing() {
+        let gone = |n: &str| format!("{n}: {n}: cannot open shared object file: No such file or directory");
+        let text = |t: &[String]| format!("libmpv not found{} ({})", super::linux_hint(false), t.join("; "));
+        // the AppImage on a small Debian: its own file is there and needs one the system lacks
+        let tried = [gone("libmpv.so.2"), "/tmp/.mount_EchoAb12/usr/lib/libmpv.so.1: libva-wayland.so.2: cannot open shared object file: No such file or directory".to_string(), gone("libmpv.so")];
+        assert_eq!(super::load_report(&text(&tried), &tried), ["libmpv not found",
+            "libmpv.so.1 is there: libva-wayland.so.2: cannot open shared object file: No such file or directory",
+            "libmpv.so.2: cannot open shared object file: No such file or directory", "libmpv.so: cannot open shared object file: No such file or directory"]);
+        // the .tar.gz has none
+        let tried = [gone("libmpv.so.2"), gone("libmpv.so.1")];
+        let r = super::load_report(&text(&tried), &tried);
+        assert!(r.len() == 3 && !r.iter().any(|l| l.contains("is there")), "{r:?}");
+        // one that crashes
+        let tried = [gone("libmpv.so.2"), "/tmp/.mount_EchoAb12/usr/lib/libmpv.so.1: crashes with this graphics driver".to_string()];
+        let r = super::load_report("the video player library inside Echo doesn't work with this graphics driver - install mpv (...)", &tried);
+        assert_eq!(r[..2], ["the video player library inside Echo doesn't work with this graphics driver", "libmpv.so.1 is there: crashes with this graphics driver"]);
     }
 }

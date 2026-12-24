@@ -7,6 +7,7 @@ import { EdgeLight } from "edgelight.slint";
 import { T, Btn, Icon, Ic } from "theme.slint";
 import { S, SBox, SRow, RowView } from "settings.slint";
 import { ChoicePair } from "community_choice.slint";
+import { PageBar } from "siderow.slint";
 import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
 
 export struct SuStep {
@@ -30,6 +31,7 @@ export global Su {
     in property <[SBox]> boxes;      // one per step
     in property <[SuStep]> steps;
     in-out property <int> step;
+    in-out property <int> tops;      // counts up = show the page from its top (the mouse's back button, focus.rs)
     in-out property <int> reached;   // the furthest step seen: the rail ticks everything up to it
     in property <[LangItem]> langs;  // after the search
     in property <int> lang-total;    // all languages (the search shows from 13 on)
@@ -45,6 +47,7 @@ export global Su {
 export global Tour {
     in-out property <int> step: -1;   // -1 = not running
     in property <int> count: 6;
+    in property <string> at;          // the thing in the frame (src/tour.rs)
     in property <string> title;
     in property <string> text;
     callback next();
@@ -260,6 +263,8 @@ export component SetupLayer inherits Rectangle {
         y: root.top-h;
         height: root.height - root.top-h;
     }
+    property <int> tops: Su.tops;
+    changed tops => { body.content-y = 0; }
     property <bool> lis: S.listening && Su.open;
     changed lis => {
         if (self.lis) {
@@ -289,7 +294,7 @@ export component SetupLayer inherits Rectangle {
     property <color> ground: T.panel.mix(T.bg, 0.35);
     card := Rectangle {
         width: min(880px, root.width - 40px);
-        // 10 Dec 2026: 620 (was 580) - with ten steps "Skip setup" sat right under the last one
+        // 10 Dec 2026: 620 (was 580) - with ten steps "Skip setup" sat right under the last one (nine at most since 24 Dec 2026, settings_auto_tests.rs)
         height: min(620px, root.height - root.top-h - 40px);
         x: (root.width - self.width) / 2;
         y: root.top-h + (root.height - root.top-h - self.height) / 2;
@@ -369,7 +374,7 @@ export component SetupLayer inherits Rectangle {
                     }
                     if s.optional && i > 0 && !Su.steps[i - 1].optional: Rectangle { height: 6px; }
                     st := TouchArea {
-                        // a short window (the card under 600 px): smaller rows, so "Skip setup" still fits under ten steps
+                        // a short window (the card under 600 px): smaller rows, so "Skip setup" still fits under the last step
                         height: card.height < 540px ? 28px : card.height < 600px ? 30px : 34px;
                         mouse-cursor: pointer;
                         clicked => { root.go(i); }
@@ -475,8 +480,29 @@ export component SetupLayer inherits Rectangle {
                                     wrap: word-wrap;
                                 }
                             }
+                            // the save key pressed right here (firstday.rs): green once a clip was saved
+                            if r.kind == "try": HorizontalLayout {
+                                padding-top: 12px;
+                                padding-bottom: 12px;
+                                spacing: 10px;
+                                Icon {
+                                    y: 1px;
+                                    width: 18px;
+                                    height: 18px;
+                                    commands: r.on ? Ic.check : Ic.play;
+                                    stroke: r.on ? T.ok : T.accent-text;
+                                }
+                                Text {
+                                    text: r.sub;
+                                    font-size: T.fs-m;
+                                    font-weight: 600 + T.fw;
+                                    color: r.on ? T.ok : T.text;
+                                    wrap: word-wrap;
+                                    horizontal-stretch: 1;
+                                }
+                            }
                             if r.kind == "copair": ChoicePair { yes: r.on; pick(v) => { S.set(r.key, v ? "true" : "false"); } }
-                            if r.kind != "qopt" && r.kind != "qnote" && r.kind != "copair": RowView {
+                            if r.kind != "qopt" && r.kind != "qnote" && r.kind != "copair" && r.kind != "try": RowView {
                                 r: r;
                                 last: i == Su.boxes[Su.step].rows.length - 1;
                             }
@@ -484,6 +510,8 @@ export component SetupLayer inherits Rectangle {
                     }
                 }
             }
+            // there is more below: the same slim bar as on Echo's pages
+            PageBar { x: parent.width - self.width - 5px; page: body.height; all: body.content-height; pos: -body.content-y; go(p) => { body.content-y = -p; } }
             // footer: always visible
             Rectangle {
                 y: parent.height - 68px;

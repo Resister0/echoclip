@@ -132,8 +132,8 @@ header .bar>.ac{margin-left:auto}header .bar>.top+.ac{margin-left:8px}@media(max
     if (r.x.quiet || location.pathname === "/invite") return;
     const n = document.createElement("div");
     n.className = "fnote"; n.setAttribute("role", "status");
-    n.innerHTML = r.ok ? `<span><b>${esc(r.x.by || "A friend")} invited you</b><p>${r.x.held ? "Only one friend per home counts by itself, and this one looks like it is from the same home. Is that wrong? Write to support@echoclip.link." : `Use Echo for a few days, and save a clip to Echo Cloud or share one. Then you both get ${Number(r.x.each)} GB more space.`}</p><div><a class="go" href="/invite">See how far you are</a></div></span>`
-      : `<span><b>The invite didn't count</b><p>${esc(r.x.error)}</p></span>`;
+    n.innerHTML = r.ok ? `<span><b>${esc(r.x.by || "A friend")} invited you</b><p>${r.x.held ? "We can't count friends from the same home automatically. Write to support@echoclip.link if this one should count." : `Use Echo for a few days and share a clip or save one to Echo Cloud. You both get ${Number(r.x.each)} GB after that.`}</p><div><a class="go" href="/invite">See your progress</a></div></span>`
+      : `<span><b>The invite didn't work</b><p>${esc(r.x.error)}</p></span>`;
     n.insertAdjacentHTML("beforeend", '<button type="button" class="x" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12 M18 6L6 18"/></svg></button>');
     n.querySelector(".x").onclick = () => n.remove();
     document.body.append(n);

@@ -64,6 +64,11 @@ pub fn unfinished() -> u32 {
     UNFINISHED.load(std::sync::atomic::Ordering::Relaxed)
 }
 
+/// this start is one of a row that all ended within their first minute, and it's still in that minute
+pub fn looping() -> bool {
+    unfinished() >= 2 && MINE.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// the flag name that switches a feature off on the server: "off:<feature>" (any version) - the server also knows
 /// "off:<feature>@<version>" and sends it as the plain name to that version only
 fn off_name(feature: &str) -> String {

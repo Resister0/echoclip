@@ -34,6 +34,11 @@ thread_local! {
     static NOTES: std::cell::RefCell<(PathBuf, Rc<Vec<Ev>>)> = std::cell::RefCell::new((PathBuf::new(), Rc::new(vec![])));
 }
 
+/// the editor closed: a trim in the player (Replace) or a new recording under this name has other keys, or none
+pub fn forget() {
+    NOTES.with(|n| *n.borrow_mut() = Default::default());
+}
+
 fn notes(clip: &Path) -> Rc<Vec<Ev>> {
     NOTES.with(|n| {
         let mut n = n.borrow_mut();
@@ -380,6 +385,16 @@ mod tests {
         assert_eq!(held(&ev, &seg(2.0, 4.0, 0.0, json!({"rev": true}))), vec![(0, 1.0, 2.0), (16, 1.5, 2.0)], "backwards");
         assert_eq!(held(&ev, &seg(2.2, 5.2, 0.0, json!({"freeze": true}))), vec![(0, 0.0, 3.0), (16, 0.0, 3.0)], "a freeze frame holds them");
         assert!(held(&ev, &seg(0.0, 4.0, 0.0, json!({"src": "/other.mp4"}))).is_empty(), "another file's piece has none");
+    }
+
+    #[test]
+    fn a_closed_editor_remembers_no_keys() {
+        // a trim in the player keeps the name, but the keys of before belong to other moments
+        let clip = PathBuf::from("/nowhere/trimmed.mp4");
+        NOTES.with(|n| *n.borrow_mut() = (clip.clone(), Rc::new(vec![(1.0, 0, true)])));
+        assert_eq!(notes(&clip).len(), 1);
+        forget();
+        assert!(notes(&clip).is_empty());
     }
 
     #[test]

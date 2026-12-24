@@ -1,4 +1,5 @@
 // echoclip.link/clips, the cards of public clips, and what stands next to a clip on its own page.
+import { pageGame } from "./onegame.js";
 import { clipsCard, isDiscord } from "./linkpages.js";
 import { CARD_CSS, ago, clipCard, esc, face, href, many, nm, pic, short, titleOf } from "./clipcard.js";
 import { enough, find, gameIconOf, gameSize, games, list, talked, weekSize } from "./social.js";
@@ -6,7 +7,7 @@ import { frontClips, frontPeople } from "./frontclips.js";
 import { extras, keepFor } from "./extras.js";
 import { spread } from "./ranks.js";
 import { FOOTER, HEAD, HEADER } from "./site-shell.js";
-import { STAGE_CSS, behind, board, gameIcon, gameTabs, slot, stage, tabs, tiles, top } from "./stage.js";
+import { STAGE_CSS, behind, board, gameIcon, gameTabs, lit, slot, stage, tabs, tiles, top } from "./stage.js";
 export { CARD_CSS, ago, clipCard, short };
 
 // ----- next to a clip -----
@@ -110,7 +111,7 @@ const two = (talk, who) => (talk || who ? `<section class="cl-two${talk && who ?
 export async function clipsPage(req, env) {
   const u = new URL(req.url), sort = ["new", "top", "following"].includes(u.searchParams.get("sort")) ? u.searchParams.get("sort") : "";
   const q = String(u.searchParams.get("q") || "").trim().slice(0, 60);
-  const game = String(u.searchParams.get("game") || "").slice(0, 60), page = Math.max(1, Math.min(500, Math.round(Number(u.searchParams.get("p")) || 1)));
+  const game = await pageGame(env, String(u.searchParams.get("game") || "").slice(0, 60)), page = Math.max(1, Math.min(500, Math.round(Number(u.searchParams.get("p")) || 1)));
   // the clips themselves have to be read, the page comes without the rest when it can't be
   const extra = extras("/clips"), all = await extra("games", () => games(env), []);
   const none = `<div class="cl-empty"><p>No public clips here yet.</p><p>A share link stays private to the people who have it until you post it here.</p><p><a href="/links" data-show>Post a clip</a></p></div>`;
@@ -143,7 +144,8 @@ export async function clipsPage(req, env) {
     if (game) {
       // a game is a board of its own: how big it is, its clips, what's being said about them and who clips it
       const g = all.find((x) => x.game === game), [size, who, talk] = await Promise.all([extra("the game's numbers", () => gameSize(env, game), null), extra("who clips", () => whoOf(env, game), ""), page === 1 ? extra("talked about", () => threads(env, game), "") : ""]);
-      main = board(game, g, size || {}) + gameTabs([["", "Most watched"], ["new", "New"]].map(([so, t]) => [q(1, so), t, (sort === "new") === (so === "new")])) + `<div class="cl-in">${grid}${two(talk, who)}</div>`;
+      back = lit;
+      main = board(game, g, size || {}) + gameTabs([["", "Most watched"], ["new", "New"]].map(([so, t]) => [q(1, so), t, (sort === "new") === (so === "new")])) + `<div class="cl-in">${grid}${two(talk, who)}${who || next ? "" : tiles(all.filter((x) => x.game !== game).slice(0, 4), "Other games")}</div>`;
     } else main = top(sort === "top" ? (month ? "The most watched clips of the last 30 days" : "The most watched clips of all time") : "The newest clips first") + tabs(sort)
       + (sort === "top" ? gameTabs([["/clips?sort=top", "This month", month], ["/clips?sort=top&t=all", "All time", !month]]) : "") + `<div class="cl-in">${grid}</div>`;
   }
@@ -154,7 +156,7 @@ export async function clipsPage(req, env) {
   const html = `<!doctype html>
 <html lang="en" data-type="software" data-radius="round" data-ground="sage" data-buttons="arrow" data-motion><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)} - Echo</title><meta name="description" content="${desc}"><meta name="theme-color" content="#7c5cff">${index ? `<link rel="canonical" href="${u.origin}/clips">` : '<meta name="robots" content="noindex">'}
-<meta property="og:site_name" content="Echo"><meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${desc}"><meta property="og:image" content="${u.origin}/og-card.jpg"><meta name="twitter:card" content="summary_large_image">${card}
+<meta property="og:site_name" content="Echo"><meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${desc}"><meta property="og:image" content="${u.origin}/og-card.jpg?v=3"><meta name="twitter:card" content="summary_large_image">${card}
 <link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
 ${HEAD}
 <script src="/say.js"></script>
@@ -162,7 +164,7 @@ ${HEAD}
 ${HEADER}
 <main id="top" class="cl">${back}<div class="wrap">${main}<p class="cl-note">Clips are made public by the people who recorded them. <a href="/guidelines">Guidelines</a></p></div></main>
 ${FOOTER}
-<script src="/ask.js" defer></script><script src="/clips.js" defer></script><script src="/postclip.js" defer></script><script src="/showclip.js" defer></script><script src="/namecard.js" defer></script></body></html>`;
+<script src="/ask.js" defer></script><script src="/clips.js" defer></script><script src="/sheets.js" type="module"></script><script src="/postclip.js" defer></script><script src="/showclip.js" defer></script><script src="/namecard.js" defer></script></body></html>`;
   return new Response(req.method === "HEAD" ? null : html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": keepFor(extra, "public, max-age=60"), "x-content-type-options": "nosniff",
     "content-security-policy": "default-src 'none'; script-src 'self' 'sha256-ixmgL8FRSqbaZ57vH9PG6ncXs4GVVUtMnUxtOdfhEv4='; connect-src 'self'; media-src 'self'; img-src 'self' data: blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
     "referrer-policy": "strict-origin-when-cross-origin" } });

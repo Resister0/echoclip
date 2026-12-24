@@ -153,7 +153,7 @@ def build(lang, en):
         html = put_block(html, alternates(page), "head")
         html = put_block(html, lang_row(page, code), "langs")
         html = put_block(html, lang_pick(page, code), "pick")
-        html = html.replace("<!-- seo: managed by cloud/site-src/seo.py, edit there -->",
+        html = html.replace("<!-- edited by hand -->",
                             "<!-- made by cloud/i18n/build.py from ../" + page + " - don't edit this file -->")
         os.makedirs(os.path.join(SITE, code), exist_ok=True)
         open(os.path.join(SITE, code, page), "w", encoding="utf-8").write(html)

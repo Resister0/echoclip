@@ -22,7 +22,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   windows:
-    if: github.repository == 'Resister0/echoclip'
+    if: (github.repository == 'Resister0/echoclip' || github.repository == 'sonela-app/echoclip')
     runs-on: windows-latest
     env:
       # Certum code signing (9 Nov 2026): only WHETHER it's set up - the secrets themselves go to the signing step
@@ -32,7 +32,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
         with:
-          toolchain: stable
+          toolchain: 1.100.1   # the one check.yml uses (R10): the newest one could stop a release on any day
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: |
@@ -47,6 +47,11 @@ jobs:
           sed -i 's/"version": "0.1.0"/"version": "'"$V"'"/' src-tauri/tauri.conf.json
           echo "ECHO_VERSION=$V" >> "$GITHUB_ENV"
           grep '"version"' src-tauri/tauri.conf.json
+      - name: More memory
+        continue-on-error: true
+        timeout-minutes: 5
+        shell: pwsh
+        run: ./ci/more-memory.ps1
       - name: Native app
         # 10 Nov 2026: Echo 2.0 = the native app ONLY (prototype-native: Slint + mpv, Echo's recorder via
         # echo-core). The old Tauri app is no longer built and there is no fallback to it: if this fails, the run fails.
@@ -63,12 +68,25 @@ jobs:
         shell: bash
         run: |
           mkdir -p dl
-          curl -fsSL --retry 3 -o dl/mpv.7z https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/20261107/mpv-dev-x86_64-20261107-git-9028187538.7z
+          # its maker keeps only the newest 30 builds, so this one goes some day in 2027: then our own copy of the same file
+          MPV=mpv-dev-x86_64-20261107-git-9028187538.7z
+          curl -fsSL --retry 3 -o dl/mpv.7z "https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/20261107/$MPV" \
+            || curl -fsSL --retry 3 -o dl/mpv.7z "https://flatpak.echoclip.link/deps/$MPV"
           echo "df7c433a2d481fdaf6163b201f26abbb0eff0c215c51368397088c6d8f7a001b  dl/mpv.7z" | sha256sum -c -
           7z e -y -odl dl/mpv.7z libmpv-2.dll
           echo "c91949577ae9cc2d500208da51f2c4a24cfa7a02d0ce6e130bf67ec738b450bb  dl/libmpv-2.dll" | sha256sum -c -
           cp dl/libmpv-2.dll src-tauri/libmpv-2.dll
-          (cd prototype-native && cargo build --release)
+          # 23 Dec 2026: the dev channel gets the second drawing engine with sharper text (prototype-native/src/engine.rs)
+          FEAT=""
+          if [ "$CHANNEL" = dev ]; then
+            S=$(bash ci/skia.sh windows); eval "$S"; FEAT="$SKIA_ARGS"   # S first: eval "$(...)" would go on after an error
+            # that build needs the C runtime next to it (ci/skia.sh says why): Microsoft's own copy, from this runner's Visual Studio
+            VS=$("/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe" -latest -products '*' -property installationPath | tr -d '\r')
+            CRT=$(ls -d "$(cygpath -u "$VS")"/VC/Redist/MSVC/*/x64/Microsoft.VC*.CRT | tail -1)
+            mkdir -p src-tauri/vcrt
+            cp "$CRT/vcruntime140.dll" "$CRT/vcruntime140_1.dll" "$CRT/msvcp140.dll" src-tauri/vcrt/
+          fi
+          (cd prototype-native && cargo build --release $FEAT)
           mkdir -p src-tauri/target/release
           cp prototype-native/target/release/echo-native-proto.exe src-tauri/target/release/EchoClip.exe
           ls -la src-tauri/target/release/EchoClip.exe src-tauri/libmpv-2.dll
@@ -153,8 +171,10 @@ jobs:
           # 16 Dec 2026: a fixed CLI version - 2.13.0 changed the installer's "is Echo running" check by itself and updates
           # from inside Echo began to fail ("Failed to kill Echo"). Raise it only after reading the diff of the template's
           # installer.nsi + includes/process.nsh and running .claude/skills/echo-build-test/nsis-hook-test.sh
+          CRT=""
+          if [ -d vcrt ]; then for f in vcrt/*.dll; do CRT="$CRT,\"$f\":\"$(basename "$f")\""; done; fi   # the dev channel's Skia build only
           npx --yes @tauri-apps/cli@2.13.1 bundle --bundles nsis \
-            --config '{"mainBinaryName":"EchoClip","bundle":{"active":true'"$UPD"',"licenseFile":"windows/installer-notice.txt","resources":{"tools/*":"tools/","vulkan/*":"vulkan/","libmpv-2.dll":"libmpv-2.dll"},"windows":{'"$SIGN"'"webviewInstallMode":{"type":"skip"},"nsis":{"installMode":"currentUser","installerHooks":"windows/hooks.nsh","installerIcon":"icons/icon.ico","headerImage":"windows/header.bmp","sidebarImage":"windows/sidebar.bmp"}}}}'
+            --config '{"mainBinaryName":"EchoClip","bundle":{"active":true'"$UPD"',"licenseFile":"windows/installer-notice.txt","resources":{"tools/*":"tools/","vulkan/*":"vulkan/","libmpv-2.dll":"libmpv-2.dll"'"$CRT"'},"windows":{'"$SIGN"'"webviewInstallMode":{"type":"skip"},"nsis":{"installMode":"currentUser","installerHooks":"windows/hooks.nsh","installerIcon":"icons/icon.ico","headerImage":"windows/header.bmp","sidebarImage":"windows/sidebar.bmp"}}}}'
           cp target/release/bundle/nsis/*-setup.exe ../Echo-Setup.exe
           cp target/release/bundle/nsis/*-setup.exe.sig ../Echo-Setup.exe.sig || echo "no update signature (secret TAURI_SIGNING_PRIVATE_KEY missing)"
           # the portable download (10 Nov 2026): the native app needs libmpv-2.dll (video player) next to it and its
@@ -162,6 +182,7 @@ jobs:
           rm -rf portable && mkdir -p portable/Echo
           cp target/release/EchoClip.exe libmpv-2.dll portable/Echo/
           cp -r tools vulkan portable/Echo/
+          if [ -d vcrt ]; then cp vcrt/*.dll portable/Echo/; fi
           if [ -n "$SIGN" ]; then
             # MSYS_NO_PATHCONV: Git Bash turned signtool's /fd, /pa ... into paths ("File not found: C:/Program
             # Files/Git/pa", run #50) - the portable exe stayed unsigned and verify failed although the setup IS signed
@@ -182,8 +203,60 @@ jobs:
             Echo-Setup.exe.sig
           if-no-files-found: warn
 
+  saves-windows:
+    # 23 Dec 2026: Echo's own recorder command and save on a real Windows, with the ffmpeg of the installer and made-up pictures
+    # and sound. A runner has no graphics card, so nothing here records a screen; until then these tests only ever ran on Linux.
+    # A failure doesn't stop a release yet: that comes after the first good run (then: needs + if of the release job).
+    if: (github.repository == 'Resister0/echoclip' || github.repository == 'sonela-app/echoclip')
+    runs-on: windows-latest
+    timeout-minutes: 40
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: 1.100.1   # the one check.yml uses (R10): the newest one could stop a release on any day
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: |
+            prototype-native/echo-core
+      - name: ffmpeg - the installer's, and the full one that can make AV1
+        shell: bash
+        run: |
+          mkdir -p dl/own dl/full
+          B=https://github.com/GyanD/codexffmpeg/releases/download/9.0.2
+          curl -fsSL --retry 3 -o dl/own.zip $B/ffmpeg-9.0.2-essentials_build.zip
+          curl -fsSL --retry 3 -o dl/full.7z $B/ffmpeg-9.0.2-full_build.7z
+          echo "60f467265b1e312373dbcd92200c2618a74850f98d3d078e94296bb3fa2047ba  dl/own.zip" | sha256sum -c -
+          echo "f0e46253c70dfe902bac915dfb4224f0cf1b7c6eeab9da2ccc9a5581f9a71b13  dl/full.7z" | sha256sum -c -
+          7z e -y -bso0 -bsp0 -odl/own dl/own.zip ffmpeg.exe ffprobe.exe -r
+          7z e -y -bso0 -bsp0 -odl/full dl/full.7z ffmpeg.exe -r
+          cygpath -w "$PWD/dl/own" >> "$GITHUB_PATH"
+          echo "ECHO_TEST_MAKER=$(cygpath -w "$PWD/dl/full/ffmpeg.exe")" >> "$GITHUB_ENV"
+      - name: Hard clips and broken pieces come out whole
+        shell: bash
+        env:
+          ECHO_TESTS_NEED_FFMPEG: "1"
+          CARGO_PROFILE_TEST_DEBUG: "0"
+        run: |
+          ffmpeg -version | head -1
+          cd prototype-native/echo-core
+          cargo test savecases -- --nocapture
+          cargo test brokenpiece -- --nocapture
+      - name: The recorder's other tests
+        # never run on Windows before: what fails here is a list to work through
+        if: always()
+        shell: bash
+        env:
+          CARGO_PROFILE_TEST_DEBUG: "0"
+        run: |
+          cd prototype-native/echo-core
+          cargo test --no-fail-fast > ../../all.txt 2>&1 || true
+          grep -E "^test result|^test .* FAILED|^error" ../../all.txt | tee -a "$GITHUB_STEP_SUMMARY" || true
+          tail -60 ../../all.txt
+
   linux:
-    if: github.repository == 'Resister0/echoclip'
+    if: (github.repository == 'Resister0/echoclip' || github.repository == 'sonela-app/echoclip')
     # Ubuntu 22.04 = older system libraries, so the build also runs on newer distros (Fedora / Nobara, Arch, Ubuntu 24…)
     runs-on: ubuntu-22.04
     steps:
@@ -203,7 +276,7 @@ jobs:
             libfuse2 file patchelf zsync libfontconfig1-dev libxkbcommon-dev libxkbcommon-x11-0 libmpv-dev
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
         with:
-          toolchain: stable
+          toolchain: 1.100.1   # the one check.yml uses (R10): the newest one could stop a release on any day
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: |
@@ -216,6 +289,10 @@ jobs:
           V=$(cat ci/version.txt 2>/dev/null | tr -d ' \r\n'); [ -n "$V" ] || V="1.0.0"
           echo "ECHO_VERSION=$V" >> "$GITHUB_ENV"
           echo "version $V"
+      - name: More memory
+        continue-on-error: true
+        timeout-minutes: 10
+        run: bash ci/more-memory.sh
       - name: Native app
         # 10 Nov 2026 (2.0.0): the Linux downloads ship the native Echo ONLY (prototype-native: Slint + mpv,
         # Echo's recorder via echo-core) as echo-clips, like Windows. ECHO_VERSION (Version step) goes into the binary:
@@ -227,7 +304,9 @@ jobs:
         id: native
         working-directory: prototype-native
         run: |
-          cargo build --release
+          # 23 Dec 2026: the dev channel gets the second drawing engine with sharper text (src/engine.rs)
+          FEAT=""; if [ "$CHANNEL" = dev ]; then S=$(bash ../ci/skia.sh linux); eval "$S"; FEAT="$SKIA_ARGS"; fi
+          cargo build --release $FEAT
           ls -la target/release/echo-native-proto
           ldd target/release/echo-native-proto
       # whisper-cli for captions in the AppImage / plain Linux build (Fedora's whisper-cpp package has no command-line
@@ -291,14 +370,15 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           T=$RUNNER_TEMP/appimage; rm -rf "$T" AppDir Echo-native.AppImage*; mkdir -p "$T/stage"
-          # linuxdeploy pinned + fingerprint; appimagetool = the same continuous build the update-info step uses
+          # linuxdeploy pinned + fingerprint; appimagetool and the AppImage's front part (without --runtime-file the tool fetches
+          # the newest one, unchecked) = the fixed releases Lasso ships with. The "continuous" files change under the same name:
+          # until 23 Dec 2026 the next change upstream would have stopped this build
           curl -fsSL --retry 3 -o "$T/linuxdeploy" https://github.com/linuxdeploy/linuxdeploy/releases/download/1-alpha-20251107-1/linuxdeploy-x86_64.AppImage
           echo "c20cd71e3a4e3b80c3483cef793cda3f4e990aca14014d23c544ca3ce1270b4d  $T/linuxdeploy" | sha256sum -c -
-          curl -fsSL --retry 3 -o "$T/appimagetool" https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
-          # appimagetool has no newer tagged release than 1.9.1 (Nov 2025), so the continuous build is pinned by its
-          # fingerprint (the one of 6 Nov 2026, STANDARDS C14): when upstream replaces it, this stops - read what changed,
-          # then put the new fingerprint here and in the update-info step
-          echo "e8c1169c4af66c3184d7ee110713d4be04befe671fa358e2c1591ee840553b03  $T/appimagetool" | sha256sum -c - || { echo "::error::appimagetool changed upstream - check it, then update its sha256 (twice in this file)"; exit 1; }
+          curl -fsSL --retry 3 -o "$T/appimagetool" https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
+          echo "ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0  $T/appimagetool" | sha256sum -c -
+          curl -fsSL --retry 3 -o "$T/runtime" https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
+          echo "2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d  $T/runtime" | sha256sum -c -
           chmod +x "$T/linuxdeploy" "$T/appimagetool"
           cp prototype-native/target/release/echo-native-proto "$T/stage/echo-clips"
           cp src-tauri/icons/icon.png "$T/stage/echo-clips.png"
@@ -343,7 +423,7 @@ jobs:
           print("bundled libmpv OK, client API %d.%d" % (v >> 16, v & 0xffff))
           PY
           # pack with the update information inside (AppImageHub / AppImageUpdate; Echo itself updates via the .sig)
-          ARCH=x86_64 "$T/appimagetool" --no-appstream -u "$INFO" AppDir Echo-native.AppImage
+          ARCH=x86_64 "$T/appimagetool" --no-appstream --runtime-file "$T/runtime" -u "$INFO" AppDir Echo-native.AppImage
           chmod +x Echo-native.AppImage
           # read the .upd_info section - don't RUN the AppImage: with APPIMAGE_EXTRACT_AND_RUN it starts Echo itself,
           # which panics on a runner without a display (2.0.0 run #51: "neither WAYLAND_DISPLAY nor ...")
@@ -386,11 +466,13 @@ jobs:
           case "$info" in
             gh-releases-zsync*) cp Echo-x86_64.AppImage Echo-new.AppImage ;;
             *)
-              wget -q -O appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
-              echo "e8c1169c4af66c3184d7ee110713d4be04befe671fa358e2c1591ee840553b03  appimagetool" | sha256sum -c - || { echo "::error::appimagetool changed upstream - check it, then update its sha256 (twice in this file)"; exit 1; }
+              wget -q -O appimagetool https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
+              echo "ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0  appimagetool" | sha256sum -c -
+              wget -q -O appimage-runtime https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
+              echo "2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d  appimage-runtime" | sha256sum -c -
               chmod +x appimagetool
               rm -rf squashfs-root && ./Echo-x86_64.AppImage --appimage-extract >/dev/null
-              ARCH=x86_64 ./appimagetool --no-appstream -u "$INFO" squashfs-root Echo-new.AppImage
+              ARCH=x86_64 ./appimagetool --no-appstream --runtime-file appimage-runtime -u "$INFO" squashfs-root Echo-new.AppImage
               rm -rf squashfs-root
               chmod +x Echo-new.AppImage
               # the re-packed file must start and say where its updates are
@@ -428,7 +510,7 @@ jobs:
     # Runs next to the other builds; if it fails, the normal release still goes out.
     # Stable only (17 Nov 2026): beta / dev builds don't go into the Flatpak repo. A beta (16 Dec 2026) is built too, as
     # one file of its own next to the repo (beta/echo-beta.flatpak, ci/flatpak-repo.sh) - the repo stays as it is.
-    if: github.repository == 'Resister0/echoclip' && (github.ref_name == 'main' || github.ref_name == 'beta')
+    if: (github.repository == 'Resister0/echoclip' || github.repository == 'sonela-app/echoclip') && (github.ref_name == 'main' || github.ref_name == 'beta')
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     concurrency:
@@ -482,6 +564,11 @@ jobs:
         env:
           S: ${{ secrets.ECHO_GDRIVE_SECRET }}
         run: '[ -z "$S" ] || printf %s "$S" > src-tauri/gdrive.secret.txt'
+      - name: More memory
+        if: steps.ok.outputs.go
+        continue-on-error: true
+        timeout-minutes: 10
+        run: bash ci/more-memory.sh
       - name: Build + update the repo
         if: steps.ok.outputs.go
         env:
@@ -493,19 +580,21 @@ jobs:
         run: bash ci/flatpak-repo.sh
 
   update-test:
-    # Echo installs its own updates from the tray: tried here with the installer that was just built (ci/test-update.ps1).
-    # Runs next to the release and doesn't hold it up - red = pause updates on the admin page and look.
+    # Echo installs its own updates, from the tray and by a click, and an update that can't be installed leaves the old one:
+    # tried here with the installer that was just built (ci/test-update.ps1).
+    # A red one keeps the Windows files out of the release since 24 Dec 2026: an update that leaves people without Echo can't be mended
+    # by another update.
     needs: [windows]
-    if: github.repository == 'Resister0/echoclip'
+    if: (github.repository == 'Resister0/echoclip' || github.repository == 'sonela-app/echoclip')
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: windows
           path: out
-      - name: Echo updates itself from the tray
+      - name: Echo updates itself
         shell: pwsh
         run: ./ci/test-update.ps1 out
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -519,7 +608,7 @@ jobs:
   # of the release (the release job drops its folder) - a broken or unsigned file never reaches anyone.
   smoke-windows:
     needs: [windows]
-    if: github.repository == 'Resister0/echoclip'
+    if: (github.repository == 'Resister0/echoclip' || github.repository == 'sonela-app/echoclip')
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
@@ -547,7 +636,7 @@ jobs:
 
   smoke-linux:
     needs: [linux]
-    if: github.repository == 'Resister0/echoclip'
+    if: (github.repository == 'Resister0/echoclip' || github.repository == 'sonela-app/echoclip')
     runs-on: ubuntu-22.04
     timeout-minutes: 15
     steps:
@@ -578,8 +667,8 @@ jobs:
 
   release:
     # publishes whatever built AND passed its smoke test (one OS failing doesn't block the other)
-    needs: [windows, linux, smoke-windows, smoke-linux]
-    if: always() && ((needs.windows.result == 'success' && needs.smoke-windows.result == 'success') || (needs.linux.result == 'success' && needs.smoke-linux.result == 'success'))
+    needs: [windows, linux, smoke-windows, smoke-linux, update-test]
+    if: always() && ((needs.windows.result == 'success' && needs.smoke-windows.result == 'success' && needs.update-test.result == 'success') || (needs.linux.result == 'success' && needs.smoke-linux.result == 'success'))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -589,6 +678,7 @@ jobs:
       - name: Leave out an OS whose smoke test failed
         run: |
           if [ "${{ needs.smoke-windows.result }}" != "success" ]; then echo "::warning::no Windows files in this release (smoke test: ${{ needs.smoke-windows.result }})"; rm -rf out/windows; fi
+          if [ "${{ needs.update-test.result }}" != "success" ]; then echo "::warning::no Windows files in this release (update test: ${{ needs.update-test.result }})"; rm -rf out/windows; fi
           if [ "${{ needs.smoke-linux.result }}" != "success" ]; then echo "::warning::no Linux files in this release (smoke test: ${{ needs.smoke-linux.result }})"; rm -rf out/linux; fi
       - name: Fixed copy of this version (for winget, Scoop, Chocolatey, AUR)
         # Package managers pin a file's hash, and "latest" is overwritten every release, so each Stable version also

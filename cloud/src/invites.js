@@ -1,4 +1,5 @@
-// Invite a friend (23 Dec 2026): everyone with a profile has a link, echoclip.link/i/<code>. When a friend who came with it
+// Invite a friend (23 Dec 2026): every account has a link, echoclip.link/i/<code>. With a profile the friend sees the name and
+// picture, without one only "A friend invites you": nothing else of the account is ever shown. When a friend who came with it
 // really uses Echo, both get 1 GB more in Echo Cloud, up to 10 GB each. "Uses" = signed in on 3 different days and one clip in
 // Echo Cloud or behind a link: both are things the server sees anyway, nothing new is sent.
 // It counts by itself, also when nobody comes back for it: with the friend's first call of a day, when one of the two looks at the
@@ -11,11 +12,12 @@ import { netKey } from "./newacc.js";
 import { settle } from "./planstate.js";
 import { shell, STEPS } from "./pages.js";
 import { isOff } from "./switches.js";
-import { suspension } from "./mod.js";
+import { suspendedText, suspension } from "./mod.js";
 import { EXTRA_EACH, EXTRA_MAX, extraGb } from "./extra.js";
-import { isDiscord, personCard } from "./linkpages.js";
+import { echoCard, isDiscord, personCard } from "./linkpages.js";
 import { book } from "./badgebook.js";
 import { badgeClass } from "./badges.js";
+import { noRoom } from "./nightly.js";
 
 export const NEED_DAYS = 3, NEW_DAYS = 14, OPEN_DAYS = 60, NET_DAYS = 30, NOTE_AFTER = 5;
 export const INVITE_TABLES = [
@@ -24,6 +26,8 @@ export const INVITE_TABLES = [
   // one row per invited account. days / last_day are the day counter, emptied when it counts; counted = when it did, 0 = not yet
   "CREATE TABLE IF NOT EXISTS invites (friend_id TEXT PRIMARY KEY, by_id TEXT NOT NULL, at INTEGER NOT NULL, days INTEGER NOT NULL DEFAULT 1, last_day INTEGER NOT NULL DEFAULT 0, counted INTEGER NOT NULL DEFAULT 0, net TEXT)",
   "CREATE INDEX IF NOT EXISTS invites_by ON invites (by_id)",
+  // one number, no account: the GB that deleted accounts had got, so the admin page's sum stays the whole program's
+  "CREATE TABLE IF NOT EXISTS invite_gone (k TEXT PRIMARY KEY, gb INTEGER NOT NULL)",
 ];
 /// invite_n = friends that counted (stays when one of them deletes the account), invite_own = this account came with an invite that
 /// counted, invite_wait = the last day it was seen while its invite is open (0 = none open), invite_note = saw Echo's one note
@@ -42,12 +46,12 @@ export const codeOf = (s) => (String(s || "").trim().toLowerCase().match(/^(?:.*
 const off = (env) => isOff(env, "invites");
 const changed = (r) => (r.meta || r).changes || 0;
 
-/// this account's code, made the first time it's asked for
+/// this account's code, made the first time it's asked for. Never for an account that was deleted while the call ran
 async function codeFor(env, userId, net, t) {
   const get = () => env.DB.prepare("SELECT code FROM invite_codes WHERE user_id = ?").bind(userId).first();
   let r = await get();
   for (let i = 0; !r && i < 5; i++) {
-    await env.DB.prepare("INSERT OR IGNORE INTO invite_codes (code, user_id, made) VALUES (?, ?, ?)").bind(newCode(), userId, t).run();
+    await env.DB.prepare("INSERT OR IGNORE INTO invite_codes (code, user_id, made) SELECT ?1, id, ?3 FROM users WHERE id = ?2").bind(newCode(), userId, t).run();
     r = await get();
   }
   if (r && net) await env.DB.prepare("UPDATE invite_codes SET net = ?, net_at = ? WHERE user_id = ?").bind(await netKey(env, net), t, userId).run();
@@ -78,7 +82,7 @@ export async function countReady(env, freeBytes, t = now(), who = "") {
   if (await off(env)) return 0;
   const l = (await env.DB.prepare(`SELECT friend_id, by_id FROM invites WHERE counted = 0 AND held = 0 AND clip = 1 AND days >= ?1${who ? " AND (friend_id = ?2 OR by_id = ?2)" : ""} LIMIT 300`).bind(NEED_DAYS, ...(who ? [who] : [])).all()).results || [];
   let n = 0;
-  for (const x of l) if (await close(env, x.friend_id, x.by_id, freeBytes, t)) n++;
+  for (const x of l) if (noRoom(env)) break; else if (await close(env, x.friend_id, x.by_id, freeBytes, t)) n++;
   return n;
 }
 
@@ -95,12 +99,13 @@ export async function friendBadges(env) {
   });
 }
 /// what Echo shows: whether there are invites at all, and whether its note is due (GET /app/community/me, GET /me).
-/// all = also for an account without a profile: Settings has the row for everyone, and the page says a profile comes first
+/// all = also what Settings shows: how many friends, and the badges. The note is only for people with a profile
 export async function inviteForApp(env, user, all = false, t = now()) {
   if (await off(env)) return { invites: false };
   const p = await env.DB.prepare("SELECT created FROM profiles WHERE user_id = ?").bind(user.id).first();
   // invite_ask = new enough to say who invited them: Echo then has a button that opens the page that takes it
-  return { invites: all || !!p, ...(all ? { invite: { joined: user.invite_n || 0, badges: await friendBadges(env) } } : {}), ...((await noteDue(env, user, p, t)) ? { invite_note: true } : {}), ...(canTake(user, t) ? { invite_ask: true } : {}) };
+  const w = all ? await env.DB.prepare("SELECT COUNT(*) AS n FROM invites WHERE by_id = ? AND counted = 0 AND held = 0").bind(user.id).first() : null;
+  return { invites: user.plan !== "device", ...(all ? { invite: { joined: user.invite_n || 0, waiting: (w && w.n) || 0, badges: await friendBadges(env) } } : {}), ...((await noteDue(env, user, p, t)) ? { invite_note: true } : {}), ...(canTake(user, t) ? { invite_ask: true } : {}) };
 }
 
 /// GET /my/invites: the link, how many friends, and where this account's own invite stands. Never who came.
@@ -108,13 +113,14 @@ export async function mine(env, user, net, origin, freeBytes, t = now()) {
   if (await off(env)) return { on: false };
   if (user.invite_wait) await seeClips(env, user.id);
   if (await countReady(env, freeBytes, t, user.id)) user = await env.DB.prepare("SELECT * FROM users WHERE id = ?").bind(user.id).first();
-  const p = await env.DB.prepare("SELECT handle, created FROM profiles WHERE user_id = ?").bind(user.id).first();
+  const p = await env.DB.prepare("SELECT handle, name, color, avatar, created FROM profiles WHERE user_id = ?").bind(user.id).first();
   const w = await env.DB.prepare("SELECT SUM(held = 0) AS open, SUM(held) AS held FROM invites WHERE by_id = ? AND counted = 0").bind(user.id).first();
   const own = user.invite_wait ? await env.DB.prepare("SELECT i.days, i.clip, i.held, i.counted, p.name, p.handle FROM invites i LEFT JOIN profiles p ON p.user_id = i.by_id WHERE i.friend_id = ?").bind(user.id).first() : null;
-  const code = p ? await codeFor(env, user.id, net, t) : "";
+  const paused = await suspension(env, user.id), code = paused || user.plan === "device" ? "" : await codeFor(env, user.id, net, t);
   return {
     on: true, each: EXTRA_EACH, max: EXTRA_MAX, extra: extraGb(user), joined: user.invite_n || 0, waiting: (w && w.open) || 0, held: (w && w.held) || 0,
-    ...(code ? { code, url: `${origin}/i/${code}` } : { profile: false }),
+    ...(code ? { code, url: `${origin}/i/${code}` } : {}), ...(paused ? { paused: suspendedText(paused) } : {}),
+    ...(p ? { me: { name: p.name || p.handle, color: /^#[0-9a-f]{6}$/i.test(p.color || "") ? p.color : "#7c5cff", pic: p.avatar ? `/u/${p.handle}/avatar.jpg?v=${Number(p.avatar)}` : "" } } : {}),
     ask: canTake(user, t),
     ...(own && !own.counted ? { mine: { by: own.name || own.handle || "", used: own.days >= NEED_DAYS, clip: !!own.clip, held: !!own.held } } : {}),
     note: await noteDue(env, user, p, t), badges: await friendBadges(env),
@@ -128,13 +134,13 @@ export async function take(env, user, raw, net, t = now()) {
   if (await off(env)) return no("Invites are switched off right now", 503, true);
   const code = codeOf(raw);
   const c = code && await env.DB.prepare("SELECT * FROM invite_codes WHERE code = ?").bind(code).first();
-  if (!c || (await suspension(env, c.user_id))) return no("That invite doesn't exist. Check the code, or ask your friend for the link again.", 404);
+  if (!c || (await suspension(env, c.user_id))) return no("That invite doesn't exist. Ask your friend for the link again.", 404);
   if (c.user_id === user.id) return no("That's your own invite. Send the link to a friend.", 400, true);
   // one that is held can be changed for another friend's
   const had = await env.DB.prepare("SELECT by_id, held FROM invites WHERE friend_id = ? AND counted = 0").bind(user.id).first();
   if (user.invite_own || (had && (!had.held || had.by_id === c.user_id))) return no("You already used an invite", 409, true);
   if (!isNew(user, t)) return no(`An invite only works in the first ${NEW_DAYS} days of an account`, 409, true);
-  if (await env.DB.prepare("SELECT 1 AS x FROM invites WHERE friend_id = ? AND by_id = ?").bind(c.user_id, user.id).first()) return no("You invited them, so their invite doesn't count for you", 409, true);
+  if (await env.DB.prepare("SELECT 1 AS x FROM invites WHERE friend_id = ? AND by_id = ?").bind(c.user_id, user.id).first()) return no("You can't use an invite from someone you invited", 409, true);
   const nk = await netKey(env, net);
   const held = c.net === nk || !!(await env.DB.prepare("SELECT 1 AS x FROM invites WHERE by_id = ? AND net = ? AND friend_id != ?").bind(c.user_id, nk, user.id).first());
   if (!(await start(env, user.id, c.user_id, held, nk, t, !!had))) return no("You already used an invite", 409, true);
@@ -175,7 +181,7 @@ export async function invitesDaily(env, freeBytes, t = now()) {
     env.DB.prepare("UPDATE invite_codes SET net = NULL, net_at = 0 WHERE net IS NOT NULL AND net_at < ?").bind(t - NET_DAYS * DAY),
   ]);
   const fresh = (await env.DB.prepare("SELECT friend_id, by_id FROM invites WHERE counted > ?").bind(t - 2 * DAY).all()).results || [];
-  for (const id of new Set(fresh.flatMap((r) => [r.friend_id, r.by_id]))) await settle(env, id, freeBytes, t);
+  for (const id of new Set(fresh.flatMap((r) => [r.friend_id, r.by_id]))) if (noRoom(env)) break; else await settle(env, id, freeBytes, t);
 }
 
 /// Admin: a friend's invite was a fake. Both lose what it gave; over the space then means the usual mails and days.
@@ -212,7 +218,8 @@ export async function addInvite(env, friend, from, t = now()) {
 }
 
 /// the account goes: its own row, its code, and the open or counted rows of the people it invited (they keep their GB)
-export const inviteGoes = (env, id) => [env.DB.prepare("DELETE FROM invites WHERE friend_id = ?1 OR by_id = ?1").bind(id), env.DB.prepare("DELETE FROM invite_codes WHERE user_id = ?").bind(id)];
+export const inviteGoes = (env, user) => [env.DB.prepare("DELETE FROM invites WHERE friend_id = ?1 OR by_id = ?1").bind(user.id), env.DB.prepare("DELETE FROM invite_codes WHERE user_id = ?").bind(user.id),
+  ...(extraGb(user) ? [env.DB.prepare("INSERT INTO invite_gone (k, gb) VALUES ('gb', ?1) ON CONFLICT (k) DO UPDATE SET gb = gb + ?1").bind(extraGb(user))] : [])];
 
 /// for the account's export: its code, whether it came with an invite, how many it brought
 export async function inviteData(env, user) {
@@ -221,21 +228,37 @@ export async function inviteData(env, user) {
   return { code: c ? c.code : null, friends: user.invite_n || 0, extra_gb: extraGb(user), invited: own || null };
 }
 
+/// Who brought whom, as a flat list the admin page makes a tree of: everyone who has an invite of either kind. by = the email of the
+/// person who invited them (none and own = that account is gone), n = how many of theirs counted, gb = the extra space they have, open / held = their own invite isn't done
+export const TREE_MAX = 3000;
+async function inviteTree(env) {
+  const l = ((await env.DB.prepare(`SELECT u.email AS who, p.handle AS at, b.email AS by, u.invite_n, u.invite_own, i.at AS came, i.counted, i.held
+    FROM users u LEFT JOIN profiles p ON p.user_id = u.id LEFT JOIN invites i ON i.friend_id = u.id LEFT JOIN users b ON b.id = i.by_id
+    WHERE i.friend_id IS NOT NULL OR u.invite_n > 0 OR u.invite_own > 0 OR u.id IN (SELECT by_id FROM invites) ORDER BY u.invite_n DESC, u.created LIMIT ${TREE_MAX}`).all()).results) || [];
+  return l.map(({ invite_n, invite_own, counted, held, ...r }) => ({ ...r, n: invite_n, gb: extraGb({ invite_n, invite_own }), open: !!r.by && !counted, held: !!held, own: !!invite_own }));
+}
+
 /// Admin page, Accounts > Invites: the switches, the sums, every invite that's still open (what is done, what is missing), the ones that
-/// counted last, and who brought the most
+/// counted last, and the tree of who brought whom
 export async function inviteBoard(env, t = now()) {
   const all = async (sql, ...v) => ((await env.DB.prepare(sql).bind(...v).all()).results) || [];
   const a = await env.DB.prepare("SELECT SUM(at > ?1) AS d7, SUM(at > ?2) AS d30, SUM(counted = 0) AS open, SUM(counted > 0) AS counted, SUM(counted > ?2) AS c30 FROM invites").bind(t - 7 * DAY, t - 30 * DAY).first();
   const g = await env.DB.prepare(`SELECT SUM(MIN(${EXTRA_MAX}, (invite_n + invite_own) * ${EXTRA_EACH})) AS gb FROM users WHERE invite_n > 0 OR invite_own > 0`).first();
+  const gone = await env.DB.prepare("SELECT gb FROM invite_gone WHERE k = 'gb'").first();
+  // from the site's own counts (sitepages.js): opened the invite page, copied the link, opened somebody's link
+  const seen = await all("SELECT k, SUM(n) AS d30, SUM(CASE WHEN day >= date(?1, 'unixepoch', '-6 days') THEN n ELSE 0 END) AS d7 FROM stats WHERE day >= date(?1, 'unixepoch', '-29 days') AND k IN ('view:/invite', 'click:invite', 'view:/i') GROUP BY k", t)
+    .catch((e) => (console.log("invite views:", e && e.message), []));
+  const saw = (k) => { const r = seen.find((x) => x.k === k); return [(r && r.d7) || 0, (r && r.d30) || 0]; };
+  const made = await env.DB.prepare("SELECT COUNT(*) AS n FROM invite_codes").first();
   const WHO = "f.email AS friend, fp.handle AS friend_at, b.email AS by, bp.handle AS by_at", FROM = "FROM invites i JOIN users f ON f.id = i.friend_id LEFT JOIN profiles fp ON fp.user_id = f.id LEFT JOIN users b ON b.id = i.by_id LEFT JOIN profiles bp ON bp.user_id = b.id";
   const open = await all(`SELECT ${WHO}, i.at, i.days, i.last_day, i.held, (i.clip = 1 OR ${CLIP("f.id")}) AS clip, f.created AS joined ${FROM} WHERE i.counted = 0 ORDER BY i.held DESC, i.days DESC, i.at DESC LIMIT 300`);
   return {
     on: !(await off(env)), note: !(await isOff(env, "invite_note")), need: NEED_DAYS, each: EXTRA_EACH, max: EXTRA_MAX,
-    taken_7d: a.d7 || 0, taken_30d: a.d30 || 0, waiting: a.open || 0, counted: a.counted || 0, counted_30d: a.c30 || 0, gb: (g && g.gb) || 0,
+    page: saw("view:/invite"), copied: saw("click:invite"), opened: saw("view:/i"), links: (made && made.n) || 0,
+    taken_7d: a.d7 || 0, taken_30d: a.d30 || 0, waiting: a.open || 0, counted: a.counted || 0, counted_30d: a.c30 || 0, gb: (g && g.gb) || 0, gb_gone: (gone && gone.gb) || 0,
     open: open.map(({ last_day, ...r }) => ({ ...r, days: Math.min(r.days, NEED_DAYS), clip: !!r.clip, held: !!r.held, last: last_day * DAY, ends: r.at + OPEN_DAYS * DAY })),
     done: await all(`SELECT ${WHO}, i.at, i.counted ${FROM} WHERE i.counted > 0 ORDER BY i.counted DESC LIMIT 100`),
-    top: (await all("SELECT u.email AS by, p.handle AS by_at, u.invite_n, u.invite_own, (SELECT COUNT(*) FROM invites i WHERE i.by_id = u.id AND i.counted = 0) AS open FROM users u LEFT JOIN profiles p ON p.user_id = u.id WHERE u.invite_n > 0 ORDER BY u.invite_n DESC, u.created LIMIT 50"))
-      .map(({ invite_n, invite_own, ...r }) => ({ ...r, n: invite_n, gb: extraGb({ invite_n, invite_own }) })),
+    tree: await inviteTree(env),
   };
 }
 
@@ -244,21 +267,23 @@ const CSS = `.who{display:flex;align-items:center;gap:14px;margin-bottom:24px;fo
 /// GET /i/<code>: who invites, the download, and what both get. /invited.js keeps the code in the browser until somebody signs in
 export async function invitePage(env, raw, origin, req, perks) {
   const code = codeOf(raw);
-  const c = code && !(await off(env)) && await env.DB.prepare("SELECT p.*, c.user_id FROM invite_codes c JOIN profiles p ON p.user_id = c.user_id WHERE c.code = ?").bind(code).first();
-  if (!c || (await suspension(env, c.user_id)))
-    return shell("This invite doesn't work anymore", `<div><h1>This invite doesn't work anymore</h1><p class="lead">Echo is free without one too.</p><div class="acts"><a class="btn p" href="/download">Download Echo</a><a class="btn s" href="/">See what Echo does</a></div></div>`, { status: 404 });
-  const name = c.name || c.handle, color = /^#[0-9a-f]{6}$/i.test(c.color || "") ? c.color : "#7c5cff";
-  const about = "Echo records your games in the background and saves the last moments when you press a key. Free, for Windows and Linux.";
-  const pic = c.avatar ? `<img src="/u/${esc(c.handle)}/avatar.jpg?v=${Number(c.avatar)}" alt="" width="56" height="56">` : esc([...name][0].toUpperCase());
-  const discord = req && isDiscord(req) ? await personCard(env, c, origin, { title: `${name} invites you to Echo`, line: `You both get ${EXTRA_EACH} GB more in Echo Cloud`, about, buttons: [["Take the invite", `${origin}/i/${code}`], [`${name}'s clips`, `${origin}/u/${c.handle}`]] },
-    { pro: async () => { const u = await env.DB.prepare("SELECT * FROM users WHERE id = ?").bind(c.user_id).first(); return !!u && perks(env, u); }, suspension }) : "";
-  return shell(`${name} invites you to Echo`, `<div class="two" data-code="${code}"><div><p class="who"><i style="background:${color}">${pic}</i>${esc(name)} invites you</p>
+  const c = code && !(await off(env)) && await env.DB.prepare("SELECT p.*, c.user_id AS by_id FROM invite_codes c JOIN users u ON u.id = c.user_id LEFT JOIN profiles p ON p.user_id = c.user_id WHERE c.code = ?").bind(code).first();
+  if (!c || (await suspension(env, c.by_id)))
+    return shell("This invite doesn't work anymore", `<div><h1>This invite doesn't work anymore</h1><p class="lead">You can still use Echo for free.</p><div class="acts"><a class="btn p" href="/download?via=invite">Download Echo</a><a class="btn s" href="/">See what Echo does</a></div></div>`, { status: 404, script: "/invited.js", say: true });
+  // no profile: no name, no picture and no page to lead to
+  const has = !!c.handle, name = has ? c.name || c.handle : "A friend", color = /^#[0-9a-f]{6}$/i.test(c.color || "") ? c.color : "#7c5cff";
+  const about = "Echo records your games in the background. Press a key and the last moments are saved as a clip. It's free on Windows and Linux.";
+  const pic = c.avatar ? `<img src="/u/${esc(c.handle)}/avatar.jpg?v=${Number(c.avatar)}" alt="" width="56" height="56">` : has ? esc([...name][0].toUpperCase()) : '<svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 11.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z M5 20a7 7 0 0 1 14 0"/></svg>';
+  const said = { title: `${name} invites you to Echo`, line: `You both get ${EXTRA_EACH} GB of extra Echo Cloud space`, about }, accept = ["Take the invite", `${origin}/i/${code}`];
+  const discord = !req || !isDiscord(req) ? "" : !has ? await echoCard(env, origin, { ...said, buttons: [accept] }) : await personCard(env, c, origin, { ...said, buttons: [accept, [`${name}'s clips`, `${origin}/u/${c.handle}`]] },
+    { pro: async () => { const u = await env.DB.prepare("SELECT * FROM users WHERE id = ?").bind(c.by_id).first(); return !!u && perks(env, u); }, suspension });
+  return shell(`${name} invites you to Echo`, `<div class="two" data-code="${code}"><div><p class="who"><i data-raw style="background:${color}">${pic}</i><span>${esc(name)} invites you</span></p>
 <h1>Clip your games with Echo</h1><p class="lead">${about}</p>
-<div class="acts"><a class="btn p" href="/download">Download Echo</a><a class="btn s" href="/u/${esc(c.handle)}">${esc(name)}'s clips</a></div><p class="said" id="said" role="status"></p></div>
-<div class="card"><h2>You both get ${EXTRA_EACH} GB more in Echo Cloud</h2>${STEPS(["Download Echo and sign in to Echo Cloud in its settings.", `<a href="/signin?next=%2Finvite">Sign in here too</a>, with the same account. That adds the invite.`,
-    "Use Echo for a few days, and save a clip to Echo Cloud or share one."])}
-<p class="fine">For new accounts, in their first ${NEW_DAYS} days. Your code is <span class="code">${code}</span>, for <a href="/invite">echoclip.link/invite</a> in another browser.</p></div></div>`,
-  { css: CSS, script: "/invited.js", card: { title: `${name} invites you to Echo`, about, url: `${origin}/i/${code}`, image: `${origin}/og-card.jpg?v=1`, discord } });
+<div class="acts"><a class="btn p" href="/download?via=invite">Download Echo</a>${has ? `<a class="btn s" href="/u/${esc(c.handle)}">${esc(name)}'s clips</a>` : '<a class="btn s" href="/">See what Echo does</a>'}</div><p class="said" id="said" role="status"></p></div>
+<div class="card"><h2>You both get ${EXTRA_EACH} GB of extra Echo Cloud space</h2>${STEPS(["Download Echo and sign in to Echo Cloud in the settings.", '<a href="/signin?next=%2Finvite">Sign in on this website with the same account</a>',
+    "Use Echo for a few days and share a clip or save one to Echo Cloud."])}
+<p class="fine">Your account has to be less than ${NEW_DAYS} days old.</p><p class="fine"><a href="/invite">Using another browser? Enter this code on echoclip.link/invite.</a> <span class="code">${code}</span></p></div></div>`,
+  { css: CSS, script: "/invited.js", say: true, card: { title: `${name} invites you to Echo`, about, url: `${origin}/i/${code}`, image: `${origin}/og-card.jpg?v=3`, discord } });
 }
 
 /// the signed-in calls. L = what index.js lends: body, json, fail, allow, netOf, freeBytes

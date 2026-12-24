@@ -481,21 +481,6 @@ impl Recorder {
         (ok, skipped, bad)
     }
 
-    /// The clip's sound (mix track) as <clips>/Audio/<name>.mp3 or .wav (16-bit 48 kHz, for sound effects).
-    pub fn audio_file(&self, path: &str, wav: bool) -> Result<String, String> {
-        let src = PathBuf::from(path);
-        let stem = src.file_stem().ok_or("bad clip path")?.to_string_lossy().to_string();
-        let dir = self.clips_dir().join("Audio");
-        fs::create_dir_all(&dir).map_err(err)?;
-        let out = dir.join(format!("{stem}.{}", if wav { "wav" } else { "mp3" }));
-        let enc: &[&str] = if wav { &["-c:a", "pcm_s16le", "-ar", "48000"] } else { &["-c:a", "libmp3lame", "-b:a", "192k"] };
-        let ok = ffmpeg()
-            .args(["-hide_banner", "-loglevel", "error", "-y", "-i"])
-            .arg(&src).args(["-map", "0:a:0", "-vn"]).args(enc).arg(&out)
-            .stdout(Stdio::null()).stderr(Stdio::null()).status().map_err(err)?.success();
-        if ok && out.exists() { Ok(out.to_string_lossy().to_string()) } else { Err("could not export the audio".into()) }
-    }
-
     /// Join several clips (in the given order) into "Montage <date>.mp4". Re-encodes so mixed sizes work.
     pub fn combine_clips(&self, paths: &[String]) -> Result<String, String> {
         if paths.len() < 2 {

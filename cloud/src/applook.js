@@ -1,7 +1,7 @@
 // A profile's look for Echo: the same theme the site turns into CSS (theme.js themeCss), worked out to plain colours and
 // numbers, so Echo only draws and never decides. Colours are "#rrggbb" or "#rrggbbaa", sizes px, times seconds.
 // A look field added to the site belongs here too: applook.test.mjs fails when a field changes the page's CSS and not this.
-import { BOX_KEYS, CORNER, SPEED, buttonFill, columnFill, onColour, themeOf, tint, tintOf, withA } from "./theme.js";
+import { BOX_KEYS, CORNER, SPEED, buttonFill, columnFill, onColour, seasonInk, themeOf, tint, tintOf, withA } from "./theme.js";
 import { SIZES } from "./parts.js";
 
 /// fields the site draws and Echo doesn't, each with why
@@ -21,7 +21,8 @@ function boxOver(b, from, base, pro) {
 }
 
 /// the frame around a picture. stops = its colours round the picture at 0, .35, .7, .85 and 1 turn
-export function frameOf(a, color, color2, pro) {
+export function frameOf(av, color, color2, pro) {
+  const a = seasonInk(av);
   const f1 = a.c1 || color, f2 = a.c2 || color2 || "#ffffffb0", kind = pro ? a.frame : "none";
   return { kind, stops: kind === "none" ? [] : [f1, f2, f1, `${a.c2 || f1}aa`, f1], c1: f1, c2: a.c2 || f1, turn: kind !== "none" && a.turn,
     glow: kind !== "none" && a.glow && kind !== "glow" ? { r: Math.round(a.glow * 0.4), c: withA(f1, 0.3 + a.glow / 200) } : null,

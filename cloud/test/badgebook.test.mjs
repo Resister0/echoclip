@@ -6,7 +6,6 @@ import { DatabaseSync } from "node:sqlite";
 import { BADGES, BADGE_ORDER, BADGE_TABLES, GIVEN, MOD_BADGES, autoBadges, badgeHtml, badgeSet, badgesOf, staffBadges } from "../src/badges.js";
 import { KEPT, KIND_TABLES, PIC_MAX, badgePic, badgeRoutes, book, bookOf, cleanKind, kindSet, picOf } from "../src/badgebook.js";
 import { EARNED_TABLES, reached } from "../src/earned.js";
-import { COIN_TABLES } from "../src/coinpay.js";
 import { TIP_TABLES } from "../src/tip.js";
 
 function env({ table = true } = {}) {
@@ -15,7 +14,7 @@ function env({ table = true } = {}) {
   sql.exec(`CREATE TABLE shares (id TEXT PRIMARY KEY, user_id TEXT, key TEXT, expires INTEGER DEFAULT 0, views INTEGER DEFAULT 0, kind TEXT DEFAULT 'clip', public INTEGER DEFAULT 0, public_at INTEGER DEFAULT 0, game TEXT, hidden INTEGER DEFAULT 0, gate TEXT);
     CREATE TABLE likes (share_id TEXT, user_id TEXT, at INTEGER); CREATE TABLE profiles (user_id TEXT, handle TEXT); INSERT INTO profiles VALUES ('u1', 'ann'), ('u2', 'bo');
     CREATE TABLE users (id TEXT, invite_n INTEGER DEFAULT 0); INSERT INTO users (id) VALUES ('u1'), ('u2')`);
-  for (const t of [...BADGE_TABLES, ...(table ? KIND_TABLES : []), ...EARNED_TABLES, ...COIN_TABLES, ...TIP_TABLES]) sql.exec(t);
+  for (const t of [...BADGE_TABLES, ...(table ? KIND_TABLES : []), ...EARNED_TABLES, ...TIP_TABLES]) sql.exec(t);
   return { sql, files, DB: { prepare: (q) => P(q) }, BUCKET: { put: async (k, b, o) => files.set(k, { body: b, ...o }), get: async (k) => files.get(k) || null } };
 }
 const sup = { on: false, since: 0, early: false, years: 0 };

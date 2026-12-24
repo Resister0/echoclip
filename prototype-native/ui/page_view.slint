@@ -531,7 +531,7 @@ component Featured inherits Rectangle {
         height: root.two ? root.height : self.preferred-height;
         Text { text: Tr.t("Featured").to-uppercase(); letter-spacing: 0.5px; font-size: T.fs-s; font-weight: 600 + T.fw; color: root.l.lead; }
         Rectangle { height: 8px; }
-        Text { text: root.p.clip.title; font-size: T.fs-h1; letter-spacing: -0.5px; font-weight: 500 + T.fw; color: #f5f5f7; wrap: word-wrap; EmoOver { of: parent.text; size: parent.font-size; weight: parent.font-weight; spacing: -0.5px; wide: parent.width; wraps: true; } }
+        Text { text: root.p.clip.title; font-size: T.fs-h1; letter-spacing: -0.5px; font-weight: 500 + T.fw; color: na.has-hover ? root.l.lead : #f5f5f7; na := TouchArea { width: min(parent.width, parent.preferred-width); mouse-cursor: pointer; clicked => { Pg.act("clip", root.p.clip.id); } } wrap: word-wrap; EmoOver { of: parent.text; size: parent.font-size; weight: parent.font-weight; spacing: -0.5px; wide: parent.width; wraps: true; } }
         Rectangle { height: 8px; }
         Text { text: root.p.sub; font-size: T.fs-l; color: #a3a3a3; overflow: elide; }
         if root.p.tag != "": Text { text: root.p.tag; font-family: "JetBrains Mono"; font-size: T.fs-s; letter-spacing: 0.5px; color: #8e8e98; overflow: elide; }
@@ -578,6 +578,7 @@ component Featured inherits Rectangle {
                 pic-w: min(240px, info.width * 0.46);
                 top: root.p.title;
                 top-col: root.l.lead;
+                lit: root.l.lead;
                 glow: root.l.clip-glow;
                 bw: root.l.clip-bw;
                 edge: root.l.clip-edge;
@@ -634,6 +635,7 @@ component Case inherits PgBoxFrame {
         name: root.p.k == "favgame" ? root.p.clip.game : root.p.clip.title;
         sub: root.p.sub;
         text: root.own ? root.txt : #f5f5f7;
+        lit: Pg.look.lead;
         clicked => {
             if (root.p.k == "favgame") { Pg.act("game", root.p.clip.game); Pg.jump += 1; } else { Pg.act("clip", root.p.clip.id); }
         }
@@ -979,12 +981,14 @@ export component PageView inherits Rectangle {
                         owner-word: Tr.t("owner");
                         title-size: root.l.title;
                         off: Wl.off;
-                        none: Tr.t("Nothing here yet. Say hi.");
+                        none: Wl.can-write ? Tr.t("Nothing here yet. Say hi.") : Tr.t("Nothing here yet.");
                         hint: Tr.t("Write something on the wall");
                         send: Tr.t("Post");
                         can-write: Wl.can-write;
                         why: Wl.why;
                         signed: Wl.signed;
+                        door: Wl.door;
+                        fail: Wl.fail;
                         count: Wl.count;
                         said: Wl.said;
                         answer: Wl.answer;

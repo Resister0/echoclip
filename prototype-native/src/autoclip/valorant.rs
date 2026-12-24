@@ -12,6 +12,8 @@ pub const EVENTS: &[Event] = &[
 ];
 /// this long after a kill the next one still belongs to it
 const ROW: f64 = 15.0;
+/// a kill is told on its second look: the last one of a row came just after the clip was closed, and got a clip of its own
+const LATE: f64 = 2.0;
 
 pub fn run(stop: Stop) {
     let (mut feed, mut row) = (killfeed::Feed::default(), Row::default());
@@ -75,7 +77,7 @@ impl Row {
             4 => ("auto_valorant_4", "4 kills"),
             _ => ("auto_valorant_5", "5 kills"),
         };
-        Hit { key, label: label.into(), rank: self.n.min(5), from: self.first, at, wait: ROW }
+        Hit { key, label: label.into(), rank: self.n.min(5), from: self.first, at, wait: ROW + LATE }
     }
 }
 

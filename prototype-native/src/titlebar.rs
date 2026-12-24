@@ -6,6 +6,12 @@ use crate::AppWindow;
 use slint::winit_030::{winit, WinitWindowAccessor};
 use slint::ComponentHandle;
 
+/// what a fullscreen window covers here
+pub fn screen_size(a: &crate::AppWindow) -> Option<(u32, u32)> {
+    use slint::winit_030::WinitWindowAccessor;
+    a.window().with_winit_window(|w| w.current_monitor().map(|m| (m.size().width, m.size().height + fs_extra()))).flatten()
+}
+
 /// Windows: a frameless window keeps its invisible 8 px resize border, so MAXIMIZED it hangs 8 px past every screen
 /// edge (the bottom 8 px under the taskbar, the bar's top cut). Standard fix: while maximized, WM_NCCALCSIZE makes the
 /// client area exactly the monitor's work area (the overhang becomes non-client, off screen). Subclass = runs before
@@ -13,6 +19,39 @@ use slint::ComponentHandle;
 /// how much taller than the monitor the player's fullscreen window is (see the window procedure below)
 pub fn fs_extra() -> u32 {
     u32::from(cfg!(windows) && std::env::var("ECHO_FS_EXACT").is_err())
+}
+
+/// The player went to fullscreen or back: the window's next sizes go into the log for a second. On a maximized window it
+/// happened in two steps you could see, everywhere but the taskbar first (Nov 2026).
+#[cfg(windows)]
+static FS_AT: std::sync::Mutex<Option<(std::time::Instant, bool, u32)>> = std::sync::Mutex::new(None);
+pub fn fs_toggled(_on: bool) {
+    #[cfg(windows)]
+    if let Ok(mut f) = FS_AT.lock() {
+        *f = Some((std::time::Instant::now(), _on, 0));
+    }
+}
+#[cfg(windows)]
+fn fs_size(w: u32, h: u32, zoomed: bool, sizable: bool) {
+    let Ok(mut f) = FS_AT.try_lock() else { return };
+    if let Some((t, on, n)) = f.as_mut().filter(|f| f.0.elapsed().as_millis() < 1000 && f.2 < 6) {
+        *n += 1;
+        echo_core::recorder::log_line(&format!("window: fullscreen {} +{} ms, inside {w}x{h}, zoomed {zoomed}, resizable {sizable}", if *on { "in" } else { "out" }, t.elapsed().as_millis()));
+    }
+}
+
+impl crate::Player {
+    /// Windows, right after the window got its fullscreen size: the video goes to its final size here too. My next frame would
+    /// place it, but that comes a moment later, and Windows shows the big window with the small picture until then.
+    /// ECHO_FS_LATE=1 = with the next frame, as before.
+    pub fn fill_screen(&self, _size: (u32, u32), _editor: bool) {
+        #[cfg(windows)]
+        if let Some(vw) = self.vwin.as_ref().filter(|v| v.is_shown()) {
+            if self.mode == crate::Mode::Window && self.first_frame && !_editor && std::env::var("ECHO_FS_LATE").is_err() {
+                vw.place(0, 0, _size.0 as i32, _size.1 as i32, 0, vec![]);
+            }
+        }
+    }
 }
 
 #[cfg(windows)]
@@ -34,6 +73,7 @@ fn fix_maximized_overhang(app: &AppWindow) {
     static FS_LOGGED: AtomicBool = AtomicBool::new(false);
     unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM, _id: usize, _data: usize) -> LRESULT {
         if msg == WM_SIZE {
+            fs_size((lp & 0xFFFF) as u32, ((lp >> 16) & 0xFFFF) as u32, IsZoomed(h) != 0, (GetWindowLongW(h, GWL_STYLE) as u32 & WS_THICKFRAME) != 0);
             if wp == SIZE_MINIMIZED as usize {
                 WAS_MIN.store(true, Ordering::Relaxed);
             } else if (wp == SIZE_MAXIMIZED as usize || wp == SIZE_RESTORED as usize) && WAS_MIN.swap(false, Ordering::Relaxed) {
@@ -63,7 +103,9 @@ fn fix_maximized_overhang(app: &AppWindow) {
                 return 0;
             }
         }
-        // player fullscreen: the whole window is picture. winit's shadow (window_edge) would keep a 1 px strip at the top
+        // player fullscreen: the whole window is picture. winit's shadow (window_edge) would keep a 1 px strip at the top.
+        // Keep this answer for the way INTO fullscreen too: from a maximized window winit would cut the picture off at the
+        // taskbar for one more step (its place stayed black for a moment) - Windows still says "maximized" there.
         if msg == WM_NCCALCSIZE && wp != 0 && !sizable {
             return 0;
         }
@@ -99,14 +141,10 @@ fn fix_maximized_overhang(app: &AppWindow) {
 /// Windows: Slint's window is created see-through (winit: DWM blur-behind with an empty region), so every spot Slint
 /// hasn't painted yet shows the DESKTOP - e.g. for ~80 ms where the video window was when E opens the editor (measured
 /// with ui.ps1 burst, reported: "flickers, shows my desktop background briefly"). Nothing needs see-through any more
-/// (winvideo set_behind is unused), so it's switched off: unpainted spots are black for a frame instead.
-/// ECHO_SEE_THROUGH=1 keeps the old behaviour.
+/// (the video window sits inside this one), so it's switched off: unpainted spots are black for a frame instead.
 #[cfg(windows)]
 fn no_see_through(app: &AppWindow) {
     use windows_sys::Win32::Graphics::Dwm::{DwmEnableBlurBehindWindow, DWM_BB_ENABLE, DWM_BLURBEHIND};
-    if std::env::var("ECHO_SEE_THROUGH").is_ok() {
-        return;
-    }
     let Some(hwnd) = hwnd_of(app).map(|h| h as windows_sys::Win32::Foundation::HWND) else { return };
     let bb = DWM_BLURBEHIND { dwFlags: DWM_BB_ENABLE, fEnable: 0, hRgnBlur: std::ptr::null_mut(), fTransitionOnMaximized: 0 };
     // SAFETY: Slint's own window handle and a struct that outlives the call.
@@ -229,6 +267,7 @@ pub fn wire(app: &AppWindow) {
             }
             "drag" => {
                 win.with_winit_window(|ww| {
+                    crate::uistall::mark("the window is moved");
                     let _ = ww.drag_window();
                 });
                 // Linux: compositor keeps the button release -> see end_grab()

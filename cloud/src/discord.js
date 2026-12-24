@@ -127,11 +127,6 @@ export async function roleDone(env, discordId, role, on) {
   await env.DB.prepare("DELETE FROM discord_out WHERE discord_id = ? AND prem = 0 AND tip = 0").bind(id).run();
 }
 
-/// OLD-ECHO: the bot from before the Tipper role (20 Dec 2026) asks these two and gives Echo Premium to everybody in the list,
-/// so it only hears about that role
-export const botPending = async (env, premiumOf) => (await rolesDue(env, premiumOf)).filter((d) => d.role === "premium").map(({ id, on }) => ({ id, on }));
-export const botDone = (env, discordId, on) => roleDone(env, discordId, "premium", on);
-
 /// the bot takes the roles from here away from this account's Discord on its next round (null = it has none). Unlinking and
 /// deleting the account both need it: a deleted account kept its role for good (15 Dec 2026)
 export const roleGoes = (env, user) => (user.discord_id && (user.discord_prem || user.discord_tip)

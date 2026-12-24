@@ -214,33 +214,12 @@ impl Recorder {
         Ok(v["plans"].clone())
     }
 
-    /// Open the checkout for a plan in the browser (already paying: the page to change or cancel it).
-    pub fn echocloud_checkout(&self, product_id: &str) -> Result<(), String> {
+    /// Open Polar's page to pay for a plan.
+    pub fn echocloud_buy(&self, product_id: &str) -> Result<(), String> {
         let cfg = self.settings();
         if cfg.ec_token.is_empty() { return Err("Sign in to Echo Cloud first".into()); }
         let j = ec_call(&ec_api(&cfg), "POST", "/checkout", &cfg.ec_token, Some(serde_json::json!({ "product_id": product_id })))?;
         log_line("echo cloud: opened the checkout");
-        open_web(j["url"].as_str().unwrap_or(""))
-    }
-
-    /// Can this account pay with crypto? While it isn't open for everybody, only the owner can. No answer = no.
-    pub fn echocloud_coin(&self) -> bool {
-        let cfg = self.settings();
-        ec_call(&ec_api(&cfg), "GET", "/coin", &cfg.ec_token, None).is_ok_and(|j| j["open"] == true || j["owner"] == true)
-    }
-
-    /// Open the page to pay for a plan: Polar's by card (the choice was made here, so the website doesn't ask again),
-    /// or NOWPayments' with crypto.
-    pub fn echocloud_buy(&self, product_id: &str, gb: u64, year: bool, coin: bool) -> Result<(), String> {
-        let cfg = self.settings();
-        if cfg.ec_token.is_empty() { return Err("Sign in to Echo Cloud first".into()); }
-        let (path, body) = if coin {
-            ("/coin/plan", serde_json::json!({ "gb": gb, "interval": if year { "year" } else { "month" } }))
-        } else {
-            ("/checkout", serde_json::json!({ "product_id": product_id, "way": "card" }))
-        };
-        let j = ec_call(&ec_api(&cfg), "POST", path, &cfg.ec_token, Some(body))?;
-        log_line(if coin { "echo cloud: opened the crypto payment" } else { "echo cloud: opened the checkout" });
         open_web(j["url"].as_str().unwrap_or(""))
     }
 
@@ -287,11 +266,7 @@ impl Recorder {
 
     /// How often each shared clip was watched on its share page: {clip name (no .mp4): views}. Only Echo Cloud
     /// links (echoclip.link/s/<id>) count; other clouds' links can't be counted.
-    pub fn share_views(&self) -> Result<std::collections::BTreeMap<String, u64>, String> {
-        self.share_news().map(|n| n.views)
-    }
-
-    /// The same, with the titles that were typed on the site, and how many links were ended there
+    /// Also the titles that were typed on the site, and how many links were ended there.
     pub fn share_news(&self) -> Result<ShareNews, String> {
         let cfg = self.settings();
         let mut out = ShareNews::default();
@@ -413,7 +388,8 @@ impl Recorder {
         let paths: Vec<String> = paths.iter().map(|p| p.trim_start_matches('/').to_string())
             .filter(|p| !p.is_empty() && !p.split('/').any(|s| s.is_empty() || s == "..")).collect();
         let mut done: u64 = 0;
-        for chunk in paths.chunks(500) {
+        // few at a time: each deleted clip is kept for 14 days, and copying it there takes the server a moment
+        for chunk in paths.chunks(40) {
             let keys: Vec<String> = chunk.iter().map(|p| format!("Echo/{p}")).collect();
             ec_call(&ec_api(&cfg), "POST", "/delete", &cfg.ec_token, Some(serde_json::json!({ "paths": keys })))
                 .map_err(|e| if done > 0 { format!("{e} (after {done} were deleted)") } else { e })?;

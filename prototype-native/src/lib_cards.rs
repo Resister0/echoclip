@@ -3,7 +3,7 @@
 //! 10 Nov 2026: the card's right-click menu is Echo's own (ui/library.slint CardMenu) + Echo's clip jobs: Convert to
 //! AV1 / Make smaller, asked first, run one at a time with one progress box (Echo's queueJobs / runJobs).
 use crate::library::{self, Clip, LibModel};
-use crate::{AppWindow, EdClips, EdLib, Flip, Lib, Play};
+use crate::{AppWindow, EdClips, EdLib, Lib, Play};
 use echo_core::recorder;
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::cell::{Cell, RefCell};
@@ -250,7 +250,6 @@ fn next_job(a: &AppWindow) {
 /// the player holds the file open (mpv): Windows then refuses to replace it - close it first (not the editor)
 fn let_go(a: &AppWindow) -> u64 {
     crate::hover_vid::stop(a);
-    a.global::<Flip>().set_row(-1);
     if a.get_player_open() && !a.global::<crate::Ed>().get_open() {
         a.global::<Play>().invoke_close();
         250
@@ -295,15 +294,6 @@ fn shrink_one(a: &AppWindow, c: Rc<Clip>, what: &str) {
             }
         });
     });
-}
-
-/// the old card action "smaller" / "smaller3" (lib_set::smaller) goes through the same confirm + queue
-pub fn shrink_at(a: &AppWindow, idx: usize, factor: f64) {
-    if let Some(l) = crate::LIB.with(|l| l.borrow().clone()) {
-        if idx < l.len() {
-            shrink_one(a, l.clip(idx), if factor < 0.4 { "third" } else { "half" });
-        }
-    }
 }
 
 /// Echo's #pickav1: the picked clips (on this PC) to AV1, asked once for all of them
@@ -378,8 +368,7 @@ pub fn move_ui(a: &AppWindow, lib: &Rc<LibModel>, ids: Vec<usize>, folder: Strin
         crate::cloud::when_free(a, busy, msg, move |a| move_ui(a, &lib, todo, folder, sync));
         return;
     }
-    // the hover flipbook doesn't hold the file, but the player (mpv) does: let go of it first
-    a.global::<Flip>().set_row(-1);
+    // the player (mpv) holds the file: let go of it first
     let wait = if a.get_player_open() && !a.global::<crate::Ed>().get_open() {
         a.global::<Play>().invoke_close();
         250
@@ -595,18 +584,20 @@ pub fn wire(app: &AppWindow, lib: Rc<LibModel>, sync: Rc<dyn Fn(bool)>) {
             }
         });
     }
+    // the card being dragged, by its file: a clip saved in the middle of it moves every card by one, and the neighbour was moved
+    let dragged: Rc<RefCell<Option<PathBuf>>> = Rc::default();
     {
         let (w, lib) = (app.as_weak(), lib.clone());
+        let dragged = dragged.clone();
         app.global::<Lib>().on_drag_start(move |row| {
             let Some(a) = w.upgrade() else { return };
             // a hover preview keeps the file open - Windows then refuses rename / move / delete (Echo: stopPreviews)
             crate::hover_vid::stop(&a);
             let Some(idx) = lib.index_at(row as usize) else { return };
+            *dragged.borrow_mut() = Some(lib.clip(idx).path.clone());
             let ids = targets(&lib, idx);
             let label = if ids.len() > 1 { format!("{} clips", ids.len()) } else { lib.clip(idx).shown.clone() };
             a.global::<crate::CDrag>().set_label(label.into());
-            // Echo: the hover preview keeps the file open - Windows then refuses the move
-            a.global::<Flip>().set_row(-1);
             a.invoke_ctrl_off();
         });
     }
@@ -616,7 +607,8 @@ pub fn wire(app: &AppWindow, lib: Rc<LibModel>, sync: Rc<dyn Fn(bool)>) {
             let Some(a) = w.upgrade() else { return };
             // a hover preview keeps the file open - Windows then refuses rename / move / delete (Echo: stopPreviews)
             crate::hover_vid::stop(&a);
-            let Some(idx) = lib.index_at(row as usize) else { return };
+            let picked = dragged.borrow_mut().take();
+            let Some(idx) = picked.map_or_else(|| lib.index_at(row as usize), |p| lib.index_of_path(&p)) else { return };
             move_ui(&a, &lib, targets(&lib, idx), folder.to_string(), sync.clone());
         });
     }
@@ -644,11 +636,16 @@ pub fn wire(app: &AppWindow, lib: Rc<LibModel>, sync: Rc<dyn Fn(bool)>) {
     }
     {
         let (w, lib, sync) = (app.as_weak(), lib.clone(), sync.clone());
+        // the clip whose name is edited. A clip saved meanwhile moves every card by one, and the neighbour got the name (23 Dec 2026)
+        let from: Rc<RefCell<Option<PathBuf>>> = Rc::default();
+        let (l2, f2) = (lib.clone(), from.clone());
+        app.global::<Lib>().on_rename_from(move |row| *f2.borrow_mut() = l2.index_at(row as usize).map(|i| l2.clip(i).path.clone()));
         app.global::<Lib>().on_rename(move |row, name| {
             let Some(a) = w.upgrade() else { return };
             // a hover preview keeps the file open - Windows then refuses rename / move / delete (Echo: stopPreviews)
             crate::hover_vid::stop(&a);
-            let Some(idx) = lib.index_at(row as usize) else { return };
+            let picked = from.borrow_mut().take();
+            let Some(idx) = picked.map_or_else(|| lib.index_at(row as usize), |p| lib.index_of_path(&p)) else { return };
             let c = lib.clip(idx);
             let v = name.trim();
             if v.is_empty() || v == c.name || v == c.shown {

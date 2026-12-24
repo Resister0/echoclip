@@ -119,11 +119,6 @@ fn name_of_vk(vk: usize) -> Option<&'static str> {
     crate::hotkey_names::CAPTURABLE.iter().copied().find(|n| vk_of(n) == Some(vk))
 }
 
-/// Push-to-talk key (a single KeyboardEvent.code name, "" = off).
-pub fn set_ptt(code: &str) {
-    set_ptt_keys(&[code]);
-}
-
 /// Push-to-talk keys (single KeyboardEvent.code names; the first three count, "" = none).
 pub fn set_ptt_keys(codes: &[&str]) {
     use std::sync::atomic::Ordering::Relaxed;
@@ -223,6 +218,27 @@ fn mouse_loop() {
     }
 }
 
+/// push-to-talk keys on the keyboard whose key-up the hook never got (pttwatch.rs); the mouse buttons are read by mouse_loop
+fn ptt_loop() {
+    use std::sync::atomic::Ordering::Relaxed;
+    use windows::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState;
+    let mut w: [crate::pttwatch::Watch; 3] = Default::default();
+    loop {
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        for (i, p) in PTT.iter().enumerate() {
+            let vk = p.load(Relaxed);
+            let held = vk != 0 && !MOUSE_VKS.contains(&vk) && PTT_DOWN.load(Relaxed) & (1 << i) != 0;
+            let real = if vk == NUMPAD_ENTER { 0x0D } else { vk };
+            // SAFETY: GetAsyncKeyState only reads the global key state
+            let down = held && unsafe { GetAsyncKeyState(real as i32) as u16 & 0x8000 != 0 };
+            if w[i].look(held, down) {
+                ptt_event(vk, false);
+                crate::recorder::log_line("hotkey: push-to-talk let go (Windows didn't pass the key-up on)");
+            }
+        }
+    }
+}
+
 unsafe extern "system" fn hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
     if code >= 0 {
         LAST_KEY_AT.store(unix_now(), std::sync::atomic::Ordering::Relaxed);
@@ -261,6 +277,7 @@ pub fn start(cb: Box<dyn Fn(u32) + Send + Sync>) {
     let _ = CB.set(cb);
     LAST_KEY_AT.store(unix_now(), std::sync::atomic::Ordering::Relaxed);
     std::thread::spawn(mouse_loop);
+    std::thread::spawn(ptt_loop);
     // SAFETY: the hook proc only reads the event Windows hands it and passes every key on; this thread runs the message loop the hook needs.
     std::thread::spawn(|| unsafe {
         let mut hk = match SetWindowsHookExW(WH_KEYBOARD_LL, Some(hook), None, 0) {

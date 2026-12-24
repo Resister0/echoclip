@@ -31,6 +31,12 @@ pub fn apply(cards: &mut Vec<SavingPh>, id: u64, line: String, folder: &str, sec
     }
 }
 
+/// the top bar's line about a save that goes on. While a Record runs it's about the one before (stopped and started again at once), and
+/// "Saving the recording…" over a running recording looks as if that one was over; its card in the library still says how far it is
+pub fn header(pending: Option<String>, recording: bool) -> String {
+    pending.filter(|_| !recording).unwrap_or_default()
+}
+
 /// tells the window at most every `every` seconds (and never the same line twice)
 pub struct Every {
     every: f64,
@@ -73,6 +79,14 @@ pub fn stop(rec: &echo_core::recorder::Recorder, id: u64) -> Result<String, Stri
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    #[test]
+    fn a_running_record_isnt_called_saved() {
+        let l = || Some("34 % · about 3 min left".to_string());
+        assert_eq!(header(l(), false), "34 % · about 3 min left");
+        assert_eq!(header(l(), true), "", "that's the one before");
+        assert_eq!(header(None, false), "");
+    }
 
     #[test]
     fn the_line_waits_for_enough_then_says_percent_and_time_left() {

@@ -25,6 +25,8 @@ export async function remake(env, k, compute, nowS) {
   if (running.has(k)) return running.get(k);
   const p = (async () => {
     const v = await compute();
+    // nothing came back (the question took too long): the copy from before is still the best there is
+    if (v === null || v === undefined) { const old = await peek(env, k, nowS); return old ? old.v : v; }
     await env.DB.prepare("INSERT INTO statcache (k, at, v) VALUES (?, ?, ?) ON CONFLICT(k) DO UPDATE SET at = excluded.at, v = excluded.v")
       .bind(k, nowS, JSON.stringify(v)).run();
     return v;

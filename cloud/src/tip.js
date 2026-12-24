@@ -4,6 +4,7 @@
 // (the button opens PayPal's plain link then); the owner can try it before that with PayPal's play money (Sandbox).
 // Money page: paypal.js reads these payments from PayPal's own list, so nothing here is added up there.
 import { flagsFor } from "./switches.js";
+import { noRoom } from "./nightly.js";
 
 const profileOf = (env, id) => env.DB.prepare("SELECT handle FROM profiles WHERE user_id = ?").bind(id).first();
 const now = () => Math.floor(Date.now() / 1000);
@@ -88,6 +89,7 @@ export async function tipsDaily(env, nowS = now()) {
   if (!rows.length) return;
   const ask = await paypal(env, false);
   for (const t of rows) {
+    if (noRoom(env)) break;   // the ones not looked at come first tomorrow
     const r = t.capture ? await ask("GET", `/v2/payments/captures/${t.capture}`) : await ask("GET", `/v2/checkout/orders/${t.pp_order}`);
     // PayPal not answering says nothing about the tip: it stays as it is
     if (r.ok) {

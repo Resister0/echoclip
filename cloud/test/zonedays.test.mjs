@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { ZONES, zoneOf, bumpIn, unbumpIn, firstIn, rowsIn, zoneFirst, cleanupZones } from "../src/zonedays.js";
+import { ZONES, zoneOf, bumpIn, unbumpIn, firstIn, rowsIn, zoneFirst, cleanupZones, bumpSlot } from "../src/zonedays.js";
 
 function d1() {
   const db = new DatabaseSync(":memory:");
@@ -30,6 +30,14 @@ test("zone dates", () => {
   // summer time
   assert.equal(zoneOf("ny").day(Date.parse("2026-07-01T03:59:00Z") / 1000), "2026-06-30");
   assert.equal(zoneOf("ny").day(Date.parse("2026-07-01T04:00:00Z") / 1000), "2026-07-01");
+});
+
+test("the half hour of a first visit is counted in each zone's own time", async () => {
+  const env = { DB: d1() };
+  await at("2026-12-04T04:30:00Z", async () => { await bumpIn(env, ZONES, "x"); await bumpSlot(env, "vish", ZONES); await bumpSlot(env, "vish", [ZONES[0]]); await bumpSlot(env, "vish", []); });
+  assert.equal(n(env, "stats", "2026-12-04", "vish:9"), 2); // 04:30
+  assert.equal(n(env, "stats_cph", "2026-12-04", "vish:11"), 1); // 05:30
+  assert.equal(n(env, "stats_ny", "2026-12-03", "vish:47"), 1); // 23:30 the evening before
 });
 
 test("a count goes into every zone under its own date", async () => {

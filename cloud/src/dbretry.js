@@ -23,7 +23,7 @@ const WAITS = [50, 200, 900];
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 /// asks; after a short-lived error up to three more times, about 50, 200 and 900 ms later (never quite the same, so that many
 /// requests that failed together don't come back together). reads() is only looked at after an error
-async function again(ask, reads) {
+export async function again(ask, reads) {
   for (let i = 0; ; i++) {
     try { return await ask(); } catch (e) {
       if (i >= WAITS.length || !shortLived(e) || !reads()) throw e;
@@ -45,6 +45,21 @@ class Asked {
 // One of these per database and not one per request: other modules remember things by env.DB ("the tables are made",
 // the kept Community page) and would start over with every visitor. It keeps nothing of a request itself.
 const made = new WeakMap(), ours = new WeakMap();
+const yes = () => true;
+class Firm {
+  constructor(st) { this.st = st; }
+  bind(...v) { return new Firm(this.st.bind(...v)); }
+  first(...a) { return again(() => this.st.first(...a), yes); }
+  all(...a) { return again(() => this.st.all(...a), yes); }
+  run(...a) { return again(() => this.st.run(...a), yes); }
+}
+/// env whose database asks everything again after a short-lived error, writes too. Only for the table setup, where every step may run twice
+/// (IF NOT EXISTS, a column that is there already, an UPDATE that finds nothing left to do)
+export function firm(env) {
+  const db = dbKey(env), d = { prepare: (sql) => new Firm(db.prepare(sql)), batch: (list) => again(() => db.batch(list.map((s) => (s instanceof Firm ? s.st : s))), yes), exec: (sql) => db.exec(sql) };
+  ours.set(d, db);
+  return Object.create(env, { DB: { value: d, enumerable: true } });
+}
 function dbOf(db) {
   let d = made.get(db);
   if (d) return d;

@@ -63,7 +63,7 @@ export function fill(db) {
   user("u3", { polar_sub: "sub_1", sub_cents: 499, plan_until: T + 4000 * DAY });
   const cases = { order: ["featured", "numbers", "moments", "setup", "note", "favgame", "toplike", "games"], off: [], note: { title: "Hours", text: "Fri 20-23\nSat all day <3" }, favgame: "Counter-Strike 2",
     moments: [{ id: "every001", label: "Ace" }, { id: "every002", label: "Clutch" }, { id: "every003", label: "Funny" }], setup: { gpu: "RX 9070 XT", cpu: "9800X3D", mouse: "Viper V3", records: "1440p 120" },
-    about: { text: "", links: [{ k: "twitch", v: "mira" }, { k: "discord", v: "mira.x" }] }, song: { site: "youtube", id: "dQw4w9WgXcQ", title: "Night drive" } };
+    about: { links: [{ k: "twitch", v: "mira" }, { k: "discord", v: "mira.x" }] }, song: { site: "youtube", id: "dQw4w9WgXcQ", title: "Night drive" } };
   profile("u3", "everything", { name: "Mira & <Co>", bio: "Line one\nLine two", avatar: 5, color: "#ff2bd6", color2: "#22e4ff", ring: 1, ringstyle: "turn", grad: 1, theme: JSON.stringify(THEME), cases: JSON.stringify(cases),
     featured: "every001", bg: "image/webp", bgv: 2, banner: "image/webp", bannerv: 4, av: "video/webm", avv: 1, bpnote: "image/webp", bpv: 3, wall: 1, listed: 1 });
   const G = ["Counter-Strike 2", "Rocket League", "Minecraft", "VALORANT", "Dota 2", "Hades II", ""];
@@ -81,11 +81,12 @@ export function fill(db) {
 }
 export const handleOf = (k) => (k === "longnames" ? "longnames_with_20ch" : k);
 
-/// the server with those profiles in it: { get(path) -> Response, db, env }
+/// the server with those profiles in it: { get(path) -> Response, db, env, settle() }
 export async function testSite() {
   const { default: worker } = await import("../src/index.js");
   const db = new DatabaseSync(":memory:"), none = { get: async () => null, put: async () => { }, delete: async () => { }, head: async () => null, list: async () => ({ objects: [] }) };
-  const env = { DB: d1(db), BUCKET: none, ASSETS: { fetch: async () => new Response("", { status: 404 }) }, ADMIN_KEY: "k".repeat(32) }, ctx = { waitUntil: (p) => { Promise.resolve(p).catch(() => { }); } };
+  const env = { DB: d1(db), BUCKET: none, ASSETS: { fetch: async () => new Response("", { status: 404 }) }, ADMIN_KEY: "k".repeat(32) }, late = new Set();
+  const ctx = { waitUntil: (p) => { const x = Promise.resolve(p).catch(() => { }).finally(() => late.delete(x)); late.add(x); } };
   // users is the one table made from schema.sql, not by the server itself
   const { readFileSync, existsSync } = await import("node:fs");
   const sql = new URL("../schema.sql", import.meta.url);
@@ -93,5 +94,7 @@ export async function testSite() {
   const get = (path, o = {}) => worker.fetch(new Request(`https://echoclip.link${path}`, { ...o, headers: { "user-agent": "node", ...(o.headers || {}) } }), env, ctx);
   await get("/u/nobody_here");   // the first call makes the tables
   fill(db);
-  return { get, db, env };
+  // everything the server went on with after its answers is done: a fixed wait was too short on a busy PC
+  const settle = async () => { while (late.size) await Promise.all(late); };
+  return { get, db, env, settle };
 }

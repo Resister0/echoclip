@@ -68,6 +68,7 @@ pub fn run(stop: Stop) {
                 super::set_status(Src::Cs2, "Connected");
                 echo_core::playinfo::note_cs2(v["map"]["mode"].as_str()); // the Discord status
                 for h in st.feed(&v, now_secs()) { super::hit(Src::Cs2, h); }
+                if round_done(&v) { super::no_more(Src::Cs2); }
             }
         }
     }
@@ -92,6 +93,16 @@ pub(super) fn request(mut s: TcpStream) -> Option<Value> {
     serde_json::from_slice(&body).ok()
 }
 
+/// the next kill of the round belongs to the clip this long
+const WAIT: f64 = 14.0;
+
+/// No more kills of mine in this round: it's over, or I'm dead
+fn round_done(v: &Value) -> bool {
+    let me = v["provider"]["steamid"].as_str();
+    let (p, over) = (&v["player"], matches!(v["round"]["phase"].as_str(), Some("over" | "freezetime")));
+    me.is_some() && (over || p["steamid"].as_str() != me || p["state"]["health"].as_u64() == Some(0))
+}
+
 #[derive(Default)]
 struct Cs2 {
     kills: Option<u64>,
@@ -112,19 +123,25 @@ impl Cs2 {
         // you die; a player who never was alive here - a spectator - never counts). Not in warmup or deathmatch.
         let mine = p["steamid"].as_str() == me;
         let hp = if mine { p["state"]["health"].as_u64() } else { Some(0) };
+        let mut out = vec![];
         if hp == Some(0) && std::mem::take(&mut self.alive) && phase == "live" && mode != "deathmatch" {
-            return vec![Hit { key: "auto_cs2_death", label: "Death".into(), rank: 0, from: now, at: now, wait: 0.0 }];
+            // a kill in the same moment as the death (a trade) comes in the same update: read on
+            out.push(Hit { key: "auto_cs2_death", label: "Death".into(), rank: 0, from: now, at: now, wait: 0.0 });
         }
         if hp.is_some_and(|h| h > 0) { self.alive = true; }
-        if !mine { return vec![]; }
-        let Some(k) = p["state"]["round_kills"].as_u64() else { return vec![] };
+        if !mine { return out; }
+        let Some(k) = p["state"]["round_kills"].as_u64() else { return out };
         let old = self.kills.replace(k);
-        let Some(old) = old else { return vec![] };
+        let Some(old) = old else { return out };
         // no rounds in a deathmatch: it would count up for minutes
-        if k <= old || phase == "warmup" || mode == "deathmatch" { return vec![]; }
+        if k <= old || phase == "warmup" || mode == "deathmatch" { return out; }
         if old == 0 { self.first = now; }
-        let mut out = vec![];
-        let mut add = |key, label: &str, rank| out.push(Hit { key, label: label.into(), rank, from: self.first, at: now, wait: 8.0 });
+        // a round's kills belong together, so the clip waits for the next one longer than for other games. 8 s made two clips of many
+        // rounds. A single kill, knife or Zeus starts at itself: with "every kill" on, a second clip had the first kill in it again
+        let mut add = |key, label: &str, rank| {
+            let alone = matches!(key, "auto_cs2_1" | "auto_cs2_knife" | "auto_cs2_zeus");
+            out.push(Hit { key, label: label.into(), rank, from: if alone { now } else { self.first }, at: now, wait: WAIT })
+        };
         // 17 Dec 2026 (bug hunt 2, A3): multi-kills only where a round ends them - Arms Race and one-long-round servers
         // counted on, and every kill after the 4th saved an "Ace". There a kill is a kill.
         let rounds = mode.is_empty() || ["competitive", "casual", "scrimcomp2v2", "premier"].contains(&mode);
@@ -178,6 +195,20 @@ mod tests {
             "player": {"steamid": id, "state": {"round_kills": kills}, "weapons": {"weapon_0": {"name": weapon, "type": kind, "state": "active"}}}})
     }
     #[test]
+    fn the_kill_you_traded_your_life_for_counts() {
+        let mut c = Cs2::default();
+        let at = |id: &str, health: u64, kills: u64| {
+            let mut v = state(id, kills, "live", "weapon_ak47", "Rifle");
+            v["player"]["state"]["health"] = json!(health);
+            v
+        };
+        c.feed(&at("1", 100, 0), 1.0);
+        c.feed(&at("1", 100, 2), 10.0);
+        let h = c.feed(&at("1", 0, 3), 14.0);
+        assert_eq!(h.iter().map(|h| h.key).take(2).collect::<Vec<_>>(), ["auto_cs2_death", "auto_cs2_3"]);
+        assert!(c.feed(&at("2", 80, 4), 15.0).is_empty(), "a teammate's kills aren't mine");
+    }
+    #[test]
     fn a_triple_starts_at_the_first_kill() {
         let mut c = Cs2::default();
         let f = |c: &mut Cs2, k, t| c.feed(&state("1", k, "live", "weapon_ak47", "Rifle"), t);
@@ -212,6 +243,21 @@ mod tests {
             let h = f(&mut c, k);
             assert!(h.iter().all(|h| h.label == "Kill"), "kill {k}: {h:?}");
         }
+    }
+    #[test]
+    fn the_round_is_done_when_its_over_or_im_dead() {
+        let v = |id: &str, hp: u64, round: &str| json!({"provider": {"steamid": "1"}, "round": {"phase": round}, "player": {"steamid": id, "state": {"health": hp}}});
+        assert!(!round_done(&v("1", 40, "live")) && !round_done(&json!({})));
+        assert!(round_done(&v("1", 40, "over")) && round_done(&v("1", 0, "live")) && round_done(&v("2", 100, "live")));
+    }
+    #[test]
+    fn a_single_kill_starts_at_itself() {
+        let mut c = Cs2::default();
+        let f = |c: &mut Cs2, k, t| c.feed(&state("1", k, "live", "weapon_ak47", "Rifle"), t);
+        f(&mut c, 0, 1.0);
+        f(&mut c, 1, 10.0);
+        let h = f(&mut c, 2, 45.0);
+        assert_eq!(h.iter().map(|h| (h.key, h.from)).collect::<Vec<_>>(), [("auto_cs2_2", 10.0), ("auto_cs2_1", 45.0)]);
     }
     #[test]
     fn joining_in_the_middle_is_no_kill() {

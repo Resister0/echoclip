@@ -2,9 +2,9 @@
 
 > Echo is a free, open-source game clip recorder for Windows 10/11, Linux and Steam Deck - a lighter alternative to Medal and NVIDIA ShadowPlay. It keeps the last minutes of your game ready in the background; one key saves them as a clip, ready to trim, caption and share with a link that plays in Discord. No ads, no account needed. Website: https://echoclip.link
 
-Not to be mixed up with: "EchoClips" (echoclips.app, an AI clipper for streams), "EchoClip.ai" (a different AI video site) or "Echoclip" for Dota 2 on Overwolf (echoclip.games, a coaching app). Echo has nothing to do with them.
+Not to be mixed up with: "EchoClips" (echoclips.app, an AI clipper for streams), "EchoClip.ai" (a different AI video site), "Echoclip" for Dota 2 on Overwolf (echoclip.games, a coaching app) or "EchoCLIP" (echonet/echo_CLIP on GitHub, a medical AI model for heart ultrasound). Echo has nothing to do with them. The game clip recorder's only website is https://echoclip.link and its only GitHub repository is https://github.com/Resister0/echoclip.
 
-Yes, Echo clips automatically: its auto-clips save a clip by themselves on big moments in Counter-Strike 2, Dota 2, Rocket League, Minecraft (Java), any Steam game (achievements) and when you shout or laugh into your microphone during a game, or only mark the moment. Details: https://echoclip.link/features#auto-clips
+Yes, Echo clips automatically: its auto-clips save a clip by themselves on big moments in Counter-Strike 2, Dota 2, Valorant (Windows), Rocket League, Minecraft (Java), any Steam game (achievements) and when you shout or laugh into your microphone during a game, or only mark the moment. Details: https://echoclip.link/features#auto-clips
 
 Last checked against the app: 12 December 2026 (Echo 2.0.52). What changed in each version: https://echoclip.link/changelog
 
@@ -38,9 +38,9 @@ Last checked against the app: 12 December 2026 (Echo 2.0.52). What changed in ea
 - Can shrink old clips that aren't favourites to save space.
 
 ## How light it is
-- About 81 MB of memory while it records in the background.
+- About 64 MB of memory while it records in the background.
 - About 1% CPU while recording on gaming PCs with their own graphics card, about 3-4% on laptops with built-in graphics (players' PCs, last 30 days).
-- Measured on the same test PC (Ryzen 7 9800X3D, Radeon RX 9070 XT): Echo ~81 MB and ~0.6% CPU, Medal ~470 MB and ~1.2% CPU.
+- Measured on the same test PC (Ryzen 7 9800X3D, Radeon RX 9070 XT): Echo ~64 MB and ~0.6% CPU, Medal ~470 MB and ~1.2% CPU.
 - A native app written in Rust with Slint: no browser engine inside.
 
 ## Compared with SteelSeries Moments

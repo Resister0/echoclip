@@ -1,5 +1,5 @@
-//! the player's buttons that used to be look-only (Echo's recorder.rs frame_png / set_thumb / audio_file /
-//! make_gif + Replace). Everything runs ffmpeg on a worker thread; the result comes back as a toast.
+//! the player's buttons that used to be look-only (Echo's recorder.rs frame_png / set_thumb /
+//! make_gif, the sound as MP3 / WAV, Replace). Everything runs ffmpeg on a worker thread; the result comes back as a toast.
 use crate::{confirm_box, prog_box, prog_done, prog_set, toast, AppWindow, Play, Player};
 use slint::ComponentHandle;
 use std::cell::RefCell;
@@ -91,7 +91,7 @@ pub fn bar_ticker(pb: i32) -> impl Fn(f64) {
 }
 
 /// Echo's trim_clip encoders (recorder.rs): AMF -> NVENC -> QSV -> libx264, at about the
-/// source bitrate (4-80 Mb/s), AAC 192k. Linux skips AMF / QSV, and NVENC without libcuda (recorder.rs skip_enc).
+/// source bitrate (4-80 Mb/s), AAC 192k. Linux skips AMF / QSV, and NVENC without libcuda (encgpu.rs).
 /// VAAPI (Linux, AMD / Intel) only on PCs with few CPU threads (`vaapi_first`): 7 Dec 2026, 30 s of a 1440p clip on a
 /// 9800X3D (16 threads) + RX 9070 XT: h264_vaapi 23-27 s (CPU or GPU decoding, async_depth 16 the same), libx264
 /// veryfast 6.5 s - a strong CPU wins, a weak one doesn't (libx264's speed goes with the cores). ⚠ VAAPI on Intel
@@ -101,8 +101,7 @@ fn venc_chain(src: &Path, dur: f64) -> Vec<Vec<String>> {
     let size = std::fs::metadata(src).map(|m| m.len()).unwrap_or(0) as f64;
     let kbps = if dur > 0.0 { ((size * 8.0 / dur / 1000.0) as u64).clamp(4000, 80000) } else { 20000 };
     let b = format!("{kbps}k");
-    let cuda = cfg!(windows)
-        || ["/usr/lib64/libcuda.so.1", "/usr/lib/x86_64-linux-gnu/libcuda.so.1", "/usr/lib/libcuda.so.1", "/usr/lib64/nvidia/libcuda.so.1"].iter().any(|p| Path::new(p).exists());
+    let cuda = echo_core::encgpu::cuda();
     let mut v: Vec<Vec<&str>> = vec![];
     if cfg!(windows) {
         v.push(vec!["-c:v", "h264_amf", "-frame_skipping", "0", "-quality", "quality", "-b:v", &b, "-maxrate", &b]);
@@ -416,7 +415,7 @@ pub fn act(a: &AppWindow, p: &Rc<RefCell<Player>>, clip: &Path, thumbs: &Path, w
                 }
                 let size = std::fs::metadata(&tmp).map(|m| m.len()).unwrap_or(0);
                 if size > 0 && (size <= 10 * 1024 * 1024 || w == 270) {
-                    std::fs::rename(&tmp, &out).map_err(|e| e.to_string())?;
+                    echo_core::recorder::rename_patient(&tmp, &out)?;
                     return Ok((gif_msg(&out), Some(out)));
                 }
             }
@@ -435,11 +434,14 @@ pub fn act(a: &AppWindow, p: &Rc<RefCell<Player>>, clip: &Path, thumbs: &Path, w
             }
             let name = stem.clone();
             let (p2, th) = (p.clone(), thumbs.to_path_buf());
+            // the cuts of this clip, taken now: after a wait for its upload the player may show another one, and this one was cut
+            // with that one's cuts (23 Dec 2026)
+            let cut = Trim::of(s0, s1, p.borrow().duration.max(0.0), pl.get_exact(), |dur| crate::pl_cuts::cuts_secs(&pl, dur));
             confirm_box(a, "Replace original?", &format!("\"{name}\" will be overwritten with the trimmed part. This can't be undone."), "Replace", move |a| {
                 // 17 Dec 2026 (bug hunt 2, R1): not while Echo uploads this clip - the upload kept sending the old file
                 // and the cloud kept the untrimmed clip for good. Waits like rename / move do.
                 let rel = crate::rec_core::rec().and_then(|r| r.rel_of(&src.to_string_lossy())).into_iter().collect();
-                crate::cloud::when_free(a, rel, "Trimming once the upload is done…", move |a| replace(a, &p2, ff, src, th, s0, s1));
+                crate::cloud::when_free(a, rel, "Trimming once the upload is done…", move |a| replace(a, &p2, ff, src, th, cut));
             });
         }
         _ => return false,
@@ -447,19 +449,49 @@ pub fn act(a: &AppWindow, p: &Rc<RefCell<Player>>, clip: &Path, thumbs: &Path, w
     true
 }
 
+/// What Replace keeps of the clip it was clicked for
+struct Trim {
+    s0: f64,
+    s1: f64,
+    dur: f64,
+    exact: bool,
+    keep: Vec<(f64, f64)>,
+}
+impl Trim {
+    fn of(s0: f64, s1: f64, dur: f64, exact: bool, cuts: impl Fn(f64) -> Vec<(f64, f64)>) -> Trim {
+        Trim { s0, s1, dur, exact, keep: crate::pl_cuts::kept(s0, s1, &cuts(dur)) }
+    }
+    fn has_cuts(&self) -> bool {
+        self.keep.len() != 1 || (self.keep[0].0 - self.s0).abs() > 1e-3 || (self.keep[0].1 - self.s1).abs() > 1e-3
+    }
+}
+
+#[cfg(test)]
+mod trim_tests {
+    use super::Trim;
+
+    /// 23 Dec 2026: a Replace that waited for an upload took the cuts of the clip opened meanwhile
+    #[test]
+    fn replace_keeps_the_cuts_from_its_click() {
+        let cuts = std::cell::RefCell::new(vec![(4.0, 6.0)]);
+        let t = Trim::of(1.0, 9.0, 10.0, false, |_| cuts.borrow().clone());
+        *cuts.borrow_mut() = vec![]; // another clip is open now
+        assert_eq!((t.keep.clone(), t.has_cuts()), (vec![(1.0, 4.0), (6.0, 9.0)], true));
+        assert!(!Trim::of(1.0, 9.0, 10.0, false, |_| vec![]).has_cuts());
+    }
+}
+
 /// Replace: the trimmed part (minus cuts made on the strip) over the original, re-encoded with Echo's encoder chain
 /// when Exact is on or there are cuts. mpv lets go of the file first (Windows keeps it locked otherwise), Echo's
 /// caches for the old file go, the card is reloaded, and the clip reopens like a fresh one (new length, new seek
 /// pictures, no stale picture). Echo's toast: "Clip trimmed".
-fn replace(a: &AppWindow, p: &Rc<RefCell<Player>>, ff: PathBuf, src: PathBuf, thumbs: PathBuf, s0: f64, s1: f64) {
+fn replace(a: &AppWindow, p: &Rc<RefCell<Player>>, ff: PathBuf, src: PathBuf, thumbs: PathBuf, cut: Trim) {
     let pl = a.global::<Play>();
     if pl.get_busy() || pl.get_gif_busy() {
         return; // one job at a time
     }
-    let exact = pl.get_exact();
-    let dur = p.borrow().duration.max(0.0);
-    let keep = crate::pl_cuts::kept(s0, s1, &crate::pl_cuts::cuts_secs(&pl, dur));
-    let has_cuts = keep.len() != 1 || (keep[0].0 - s0).abs() > 1e-3 || (keep[0].1 - s1).abs() > 1e-3;
+    let has_cuts = cut.has_cuts();
+    let Trim { s0, s1, dur, exact, keep } = cut;
     if keep.is_empty() {
         toast(a, "Nothing left - the cuts cover the whole selection");
         return;
@@ -578,7 +610,7 @@ fn cloud_share_thumb(ff: &Path, input: &Path, thumbs: &Path, rel: &str, pos: f64
         return String::new();
     }
     let lp = thumbs.join("links.json");
-    let Some(mut links) = std::fs::read_to_string(&lp).ok().and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok()) else { return String::new() };
+    let Some(links) = std::fs::read_to_string(&lp).ok().and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok()) else { return String::new() };
     let Some(k) = links.as_object().and_then(|m| m.keys().find(|k| k.replace('\\', "/").eq_ignore_ascii_case(rel)).cloned()) else { return String::new() };
     let e = links[&k].clone();
     let key = e["key"].as_str().unwrap_or("").to_string();
@@ -616,11 +648,9 @@ fn cloud_share_thumb(ff: &Path, input: &Path, thumbs: &Path, rel: &str, pos: f64
     req["thumb"] = serde_json::json!(b64);
     match crate::lib_net::ec_call("POST", "/share", &token, Some(req)) {
         Ok(j) => {
-            if let Some(x) = j["expires"].as_u64() {
-                links[&k]["expires"] = serde_json::json!(x);
-                if let Ok(s) = serde_json::to_string(&links) {
-                    let _ = std::fs::write(&lp, s);
-                }
+            // only this link's days: the list may have changed while the picture was made and sent
+            if let (Some(x), Some(r)) = (j["expires"].as_u64(), crate::rec_core::rec()) {
+                r.link_expires(&k, &key, x);
             }
             crate::lib_net::log_line(&format!("cloud: share page thumbnail updated for {rel}"));
             " (+ share page)".into()

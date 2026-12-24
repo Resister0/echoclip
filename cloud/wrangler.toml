@@ -20,7 +20,7 @@ run_worker_first = ["/admin", "/admin.html", "/admin.js", "/admin-pages.js", "/a
 # once a day: expired share links lose their share copy (frees Echo Cloud space) and clips uploaded only for that
 # link; clips nobody watched for 60 days move to R2 Infrequent Access (tierObjects in src/index.js)
 [triggers]
-crons = ["23 3 * * *"]
+crons = ["23 3 * * *", "53 3 * * *"]   # the night's two runs (src/nightly.js)
 
 # 18 Dec 2026: the Worker's version id, so the table setup runs once per deploy (src/schema.js)
 [version_metadata]
@@ -54,6 +54,3 @@ FREE_GB = "5"
 # "valorant" since 22 Dec 2026: auto-clips from the kill list in Echo's own recording (Windows, off until the player turns
 # them on). There is no answer from Riot yet; a no takes it out again.
 FLAGS = "valorant"
-# storage keys from /creds are read-only: uploads, deletes and moves go through the server (/upload, /delete, /move),
-# so nobody can write past their plan with the keys (newer Echo builds; "rw" = old behaviour)
-UPLOAD_KEYS = "ro"

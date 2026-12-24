@@ -1,6 +1,6 @@
 //! 29 Nov 2026: ONE Storage window. Every place sits at the top with its meter
 //! (This PC, Echo Cloud, the other clouds view only); this file is the This PC place and the places row. Echo Cloud's
-//! list stays in cloud.rs (the old space manager, same window). This PC uses Tidy up's checks (tidy::checks):
+//! list stays in cloud.rs (the old space manager, same window). This PC uses the checks in tidy.rs:
 //! tabs All · Biggest · Also in the cloud · Saved twice · Very short (only the ones that find something), a tip per
 //! check with "Select them", Remove from this PC (the cloud keeps it) and Delete (lib_del's dialogs + Undo).
 use crate::library::{self, LibModel};
@@ -14,7 +14,7 @@ use std::rc::Rc;
 /// "Biggest": this many clips
 const BIG_MAX: usize = 20;
 
-/// Tidy up's checks, by file (clip ids change when the library refreshes)
+/// what the checks found, by file (clip ids change when the library refreshes)
 #[derive(Default)]
 struct Pc {
     twice: Vec<PathBuf>,
@@ -32,7 +32,6 @@ thread_local! {
     static SIG: Cell<(usize, u64)> = const { Cell::new((0, 0)) };
 }
 
-static GEN: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
 fn lib() -> Option<Rc<LibModel>> {
     crate::LIB.with(|l| l.borrow().clone())
@@ -146,7 +145,6 @@ pub fn view_fill(a: &AppWindow) {
                 name: name.into(),
                 sub: bits.join(" · ").into(),
                 size: f.size as f32,
-                local: f.local,
                 thumb: Default::default(),
                 has_thumb: false,
                 st: if f.local { "pc" } else { "only" }.into(),
@@ -161,7 +159,7 @@ pub fn view_fill(a: &AppWindow) {
     e.set_empty(if n == 0 { "No clips there yet.".into() } else { "".into() });
     e.set_rows(ModelRc::new(VecModel::from(rows)));
     pv_follow(a);
-    thumbs(a);
+    pics::fresh(a);
 }
 
 /// "Manage on Google Drive ↗"
@@ -188,7 +186,7 @@ pub fn open_pc(a: &AppWindow) {
     check(a, &l);
 }
 
-/// run Tidy up's checks (durations read once in the background), then fill again
+/// run the checks (durations read once in the background), then fill again
 fn check(a: &AppWindow, l: &LibModel) {
     SIG.with(|s| s.set(sig(l)));
     tidy_checks(a, l);
@@ -270,7 +268,6 @@ pub fn fill(a: &AppWindow) {
         tips.push(EcmCat {
             key: "twice".into(),
             label: if groups == 1 { format!("1 clip was saved twice - the latest is kept. Frees {fr}.") } else { format!("{groups} clips were saved twice - the latest of each is kept. Frees {fr}.") }.into(),
-            info: "".into(),
             n: tick_twice.len() as i32,
         });
     }
@@ -279,7 +276,6 @@ pub fn fill(a: &AppWindow) {
         tips.push(EcmCat {
             key: "short".into(),
             label: if n == 1 { format!("1 clip is under 5 seconds - often saved by accident. Frees {fr}.") } else { format!("{n} clips are under 5 seconds - often saved by accident. Frees {fr}.") }.into(),
-            info: "".into(),
             n: n as i32,
         });
     }
@@ -288,7 +284,6 @@ pub fn fill(a: &AppWindow) {
         tips.push(EcmCat {
             key: "both".into(),
             label: if n == 1 { format!("1 clip is also in the cloud - remove it from this PC and it stays there. Frees {fr}.") } else { format!("{n} clips are also in the cloud - remove them from this PC and they stay there. Frees {fr}.") }.into(),
-            info: "".into(),
             n: n as i32,
         });
     }
@@ -338,7 +333,6 @@ pub fn fill(a: &AppWindow) {
                 name: c.shown.clone().into(),
                 sub: bits.join(" · ").into(),
                 size: c.size as f32,
-                local: true,
                 thumb: Default::default(),
                 has_thumb: false,
                 st: if l.backed_up(i) { "both" } else { "pconly" }.into(),
@@ -353,7 +347,7 @@ pub fn fill(a: &AppWindow) {
     e.set_rows(ModelRc::new(VecModel::from(rows)));
     pv_follow(a);
     sum(a);
-    thumbs(a);
+    pics::fresh(a);
 }
 
 /// a tip's "Select them" (again = back to All)
@@ -392,7 +386,6 @@ pub fn sum(a: &AppWindow) {
     e.set_d_text(if n > 0 { format!("Delete {n}") } else { "Delete".into() }.into());
     e.set_d_size(if n > 0 { library::fmt_size(b) } else { String::new() }.into());
     e.set_d_on(n > 0);
-    e.set_any(n > 0);
     e.set_all_on(!all.is_empty() && n == all.len());
     e.set_show_dl(false);
 }
@@ -464,42 +457,105 @@ pub fn delete(a: &AppWindow) {
     crate::lib_del::delete_ui(a, l, ids);
 }
 
-/// the rows' pictures: Echo's .thumbs, shrunk to the row's size on a thread, one at a time
-fn thumbs(a: &AppWindow) {
-    use std::sync::atomic::Ordering;
-    let Some(l) = lib() else { return };
-    let gen = GEN.fetch_add(1, Ordering::SeqCst) + 1;
-    let rows = a.global::<Ecm>().get_rows();
-    let list: Vec<(usize, String, PathBuf)> = (0..rows.row_count())
-        .filter_map(|i| rows.row_data(i).map(|r| (i, r)))
-        .filter(|(_, r)| r.idx >= 0 && (r.idx as usize) < l.len())
-        .map(|(i, r)| (i, r.path.to_string(), l.clip(r.idx as usize).thumb()))
-        .collect();
-    let w = a.as_weak();
-    std::thread::spawn(move || {
-        for (i, path, t) in list {
-            if GEN.load(Ordering::SeqCst) != gen {
-                return;
+/// The rows' pictures; which rows get one is decided in space_pics.rs
+pub mod pics {
+    use crate::{space_pics, AppWindow, Ecm, EcmRow};
+    use slint::{ComponentHandle, Model};
+    use std::cell::{Cell, RefCell};
+    use std::path::PathBuf;
+    use std::sync::atomic::{AtomicU32, Ordering};
+    use std::time::Duration;
+
+    /// one more = the thread before stops at its next picture
+    static GEN: AtomicU32 = AtomicU32::new(0);
+    thread_local! {
+        static SIGHT: Cell<(usize, usize)> = const { Cell::new((0, 0)) };
+        /// the rows that have one
+        static HAVE: RefCell<Vec<usize>> = const { RefCell::new(vec![]) };
+    }
+
+    enum Pic {
+        File(PathBuf),
+        /// a clip's place in Echo Cloud
+        Cloud(String),
+    }
+    fn pic(r: &EcmRow) -> Option<Pic> {
+        if r.idx >= 0 {
+            let l = crate::LIB.with(|l| l.borrow().clone())?;
+            return ((r.idx as usize) < l.len()).then(|| Pic::File(l.clip(r.idx as usize).thumb()));
+        }
+        (!r.rel.is_empty()).then(|| Pic::Cloud(r.rel.to_string()))
+    }
+
+    /// (file, place in the cloud): which clip a row is
+    type Key = (String, String);
+    fn key(r: &EcmRow) -> Key {
+        (r.path.to_string(), r.rel.to_string())
+    }
+
+    /// the list was filled again: its rows have no pictures yet
+    pub fn fresh(a: &AppWindow) {
+        HAVE.with(|h| h.borrow_mut().clear());
+        fetch(a);
+    }
+
+    /// scrolled: these rows are in sight. While it goes on nothing is read, the pictures come once it rests for a moment
+    pub fn near(a: &AppWindow, first: i32, n: i32) {
+        SIGHT.with(|s| s.set((first.max(0) as usize, n.max(0) as usize)));
+        let gen = GEN.fetch_add(1, Ordering::SeqCst) + 1;
+        let w = a.as_weak();
+        slint::Timer::single_shot(Duration::from_millis(60), move || {
+            if GEN.load(Ordering::SeqCst) == gen {
+                if let Some(a) = w.upgrade() {
+                    fetch(&a);
+                }
             }
-            let Some(img) = image::open(&t).ok().map(|i| i.thumbnail(160, 90).to_rgb8()) else { continue };
-            let px = slint::SharedPixelBuffer::<slint::Rgb8Pixel>::clone_from_slice(img.as_raw(), img.width(), img.height());
-            let w = w.clone();
-            let _ = slint::invoke_from_event_loop(move || {
+        });
+    }
+
+    fn fetch(a: &AppWindow) {
+        let gen = GEN.fetch_add(1, Ordering::SeqCst) + 1;
+        let (rows, sight) = (a.global::<Ecm>().get_rows(), SIGHT.with(|s| s.get()));
+        let mut have = HAVE.with(|h| h.take());
+        have.retain(|&i| {
+            let go = space_pics::far(i, sight);
+            if let (true, Some(mut r)) = (go, rows.row_data(i)) {
+                (r.thumb, r.has_thumb) = (slint::Image::default(), false);
+                rows.set_row_data(i, r);
+            }
+            !go
+        });
+        HAVE.with(|h| h.replace(have));
+        let list: Vec<(usize, Key, Pic)> = space_pics::wanted(sight, rows.row_count())
+            .filter_map(|i| rows.row_data(i).filter(|r| !r.has_thumb).and_then(|r| Some((i, key(&r), pic(&r)?))))
+            .collect();
+        if list.is_empty() {
+            return;
+        }
+        let w = a.as_weak();
+        std::thread::spawn(move || {
+            for (i, k, p) in list {
                 if GEN.load(Ordering::SeqCst) != gen {
                     return;
                 }
-                let Some(a) = w.upgrade() else { return };
-                let rows = a.global::<Ecm>().get_rows();
-                if let Some(mut row) = rows.row_data(i) {
-                    if row.path.as_str() == path {
-                        row.thumb = slint::Image::from_rgb8(px);
-                        row.has_thumb = true;
-                        rows.set_row_data(i, row);
-                    }
-                }
-            });
-        }
-    });
+                let file = match p {
+                    Pic::File(p) => Some(p),
+                    Pic::Cloud(rel) => crate::cloud::thumb_file(&rel),
+                };
+                let Some(px) = file.and_then(|f| space_pics::small(&f)) else { continue };
+                let w = w.clone();
+                let _ = slint::invoke_from_event_loop(move || {
+                    let Some(a) = w.upgrade() else { return };
+                    let rows = a.global::<Ecm>().get_rows();
+                    // the list may be another one by now: the row still has to be the same clip
+                    let Some(mut row) = rows.row_data(i).filter(|r| key(r) == k && !r.has_thumb) else { return };
+                    (row.thumb, row.has_thumb) = (slint::Image::from_rgb8(px), true);
+                    rows.set_row_data(i, row);
+                    HAVE.with(|h| h.borrow_mut().push(i));
+                });
+            }
+        });
+    }
 }
 
 // ---------- 29 Nov 2026: the small player under a row ----------
@@ -548,6 +604,12 @@ pub fn pv_follow(a: &AppWindow) {
 
 pub fn wire(app: &AppWindow) {
     let e = app.global::<Ecm>();
+    let w = app.as_weak();
+    e.on_near(move |first, n| {
+        if let Some(a) = w.upgrade() {
+            pics::near(&a, first, n);
+        }
+    });
     {
         let w = app.as_weak();
         e.on_play_row(move |i| {

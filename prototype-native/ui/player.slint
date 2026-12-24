@@ -5,7 +5,7 @@
 // and the seek-preview rectangle (cut out of that window so the preview shows above the video).
 import { NavArrow } from "navarrow.slint";
 import { Cm, CloudMenuBody } from "cloud.slint";
-import { T, MenuIn, Twice, Ic, Icon, Tip, TipArea, PopTip, IconBtn, Btn, Kbd, Toast, CopyMenuBody, MenuRow } from "theme.slint";
+import { T, MenuIn, Twice, Ic, Icon, Tip, TipArea, PopTip, IconBtn, Btn, Kbd, CopyMenuBody, MenuRow } from "theme.slint";
 import { CopyFitRows } from "copyfit.slint";
 import { OverStill } from "over.slint"; // still picture while a menu covers the video
 import { Focus } from "focus.slint";
@@ -29,11 +29,9 @@ export global Play {
     in-out property <image> poster;        // the clip's thumbnail, shown until the video's first picture
     in-out property <bool> poster-on;
     in-out property <bool> tick;           // flips on each new video frame (Slint repaints the borrowed texture)
-    in-out property <bool> fav;
     in-out property <[string]> tags;
     in-out property <string> note;
-    in-out property <string> info;         // details under the note
-    in-out property <[string]> info-chips; // the same as chips in the side panel: size, 1080p60, codec, date (11 Nov 2026)
+    in-out property <[string]> info-chips; // details as chips in the side panel: size, 1080p60, codec, date (11 Nov 2026)
     in-out property <string> size-text;
     in-out property <bool> has-prev;
     in-out property <bool> has-next;
@@ -71,10 +69,9 @@ export global Play {
         self.set-volume(self.volume, self.muted);
     }
     in-out property <bool> full;
-    in-out property <bool> video-window;
-    in-out property <bool> overlay-ok: true;
+    in-out property <bool> overlay-ok: true;   // controls may be drawn over the video (false: Windows window mode)
     in-out property <bool> pv-mpv;            // Windows flip model: mpv draws the seek preview over the video (normal view)
-    in-out property <bool> mpv-osd;           // fullscreen controls are drawn by mpv (Slint's stay invisible, for the mouse)  // controls may be drawn over the video (false: Windows window mode)    // Windows window mode: in fullscreen the video is a window BEHIND this one
+    in-out property <bool> mpv-osd;           // fullscreen controls are drawn by mpv (Slint's stay invisible, for the mouse)
     // 11 Nov 2026: the clip plays INSIDE Home's picture (video + strip + bar there; no dim, top row, side card or
     // arrows); fullscreen works as usual and comes back to Home
     in-out property <bool> inline;
@@ -91,7 +88,6 @@ export global Play {
     callback seek-rel(float);
     callback prev();
     callback next();
-    callback toggle-fav();
     callback add-tag(string);
     // existing tags matching what's typed in the Tags box (Echo's datalist)
     in-out property <[string]> tag-hints;
@@ -189,10 +185,6 @@ global Ic2 {
     // rounded-corner fullscreen frames (Ic.fs had sharp corners)
     out property <string> fs: "M4 9V6.5A2.5 2.5 0 0 1 6.5 4H9 M15 4h2.5A2.5 2.5 0 0 1 20 6.5V9 M20 15v2.5a2.5 2.5 0 0 1-2.5 2.5H15 M9 20H6.5A2.5 2.5 0 0 1 4 17.5V15";
     out property <string> unfs: "M9 4v2.5A2.5 2.5 0 0 1 6.5 9H4 M15 4v2.5A2.5 2.5 0 0 0 17.5 9H20 M20 15h-2.5a2.5 2.5 0 0 0-2.5 2.5V20 M4 15h2.5A2.5 2.5 0 0 1 9 17.5V20";
-    // rounded speaker (Ic.vol was a sharp box + cone)
-    out property <string> vol: "M3 10a1 1 0 0 1 1-1h2.6l4.2-3.5a.7.7 0 0 1 1.2.5v12a.7.7 0 0 1-1.2.5L6.6 15H4a1 1 0 0 1-1-1z M15.5 8.8a4.5 4.5 0 0 1 0 6.4 M18.4 6a8.5 8.5 0 0 1 0 12";
-    out property <string> vol1: "M3 10a1 1 0 0 1 1-1h2.6l4.2-3.5a.7.7 0 0 1 1.2.5v12a.7.7 0 0 1-1.2.5L6.6 15H4a1 1 0 0 1-1-1z M15.5 8.8a4.5 4.5 0 0 1 0 6.4";
-    out property <string> mute: "M3 10a1 1 0 0 1 1-1h2.6l4.2-3.5a.7.7 0 0 1 1.2.5v12a.7.7 0 0 1-1.2.5L6.6 15H4a1 1 0 0 1-1-1z M15.8 9.5l4.6 5 M20.4 9.5l-4.6 5";
 }
 // a bar icon: 20 px in 34 px, theme colour (white in fullscreen), soft round hover, no box when on (just the colour)
 component Cb inherits Rectangle {
@@ -541,7 +533,6 @@ component DinField inherits Rectangle {
     in-out property <string> text;
     in property <string> placeholder;
     in property <bool> multi;
-    in property <bool> read-only;
     callback accepted(string);
     callback edited(string);
     callback focus-out(string);     // the field lost focus (Tags: the typed tag is added, like Echo's onblur)
@@ -569,7 +560,6 @@ component DinField inherits Rectangle {
         width: parent.width - 22px;
         height: parent.height - 18px;
         text <=> root.text;
-        read-only: root.read-only;
         single-line: !root.multi;
         wrap: root.multi ? word-wrap : no-wrap;
         font-size: T.fs-m;
@@ -836,8 +826,7 @@ export component PlayerView inherits Rectangle {
     property <bool> show-ui: !Play.full || !Play.overlay-ok || Play.ui-on;
     // (showing / hiding them is decided in Rust from the window's own mouse events: Slint's hover only knows the
     // topmost item, so moving onto the strip looked like "the mouse left" and made them blink)
-    // fullscreen + Windows window mode: clear, the video window sits behind Slint's window
-    background: Play.full ? (Play.video-window ? transparent : black) : transparent;
+    background: Play.full ? black : transparent;
     // 10 Nov: the window's title bar (top-h tall) stays lit and live with a clip open - the dim layer, the
     // "click beside = close" area and the key scope all start below it (fullscreen: the whole window as before)
     in property <length> top-h: 52px;
@@ -1253,7 +1242,7 @@ export component PlayerView inherits Rectangle {
         border-radius: Play.full ? 0 : T.r-l;
         // softer (11 Nov 2026): 80 % black pushed 20 px down read as a hard black band under the player
         drop-shadow-blur: Play.full || inl ? 0 : 36px;
-        drop-shadow-offset-y: Play.full ? 0 : 8px;
+        drop-shadow-offset-y: Play.full || inl ? 0 : 8px; // no blur = no shadow at all: Skia would draw a hard bar under the player
         drop-shadow-color: #00000073;
         TouchArea { } // inside the player panel: not "beside the video"
     }
@@ -1263,7 +1252,7 @@ export component PlayerView inherits Rectangle {
         y: root.vy;
         width: root.vw;
         height: root.vh;
-        background: Play.full && Play.video-window ? transparent : black;
+        background: black;
         // one radius for all corners: a per-corner radius + clip draws through a cached layer -> stale/black video
         border-radius: Play.full ? 0 : T.r-l - 1px;
         clip: true;

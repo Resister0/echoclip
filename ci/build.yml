@@ -11,7 +11,7 @@ jobs:
   # 7 Dec 2026: the release gate - every check (.github/workflows/check.yml) runs on the commit being published, and
   # nothing is copied to the public repo unless all of them pass (standard D3)
   checks:
-    if: github.repository == 'Resister0/echo'
+    if: (github.repository == 'Resister0/echo' || github.repository == 'sonela-app/echo')
     uses: ./.github/workflows/check.yml
     with:
       release: true
@@ -25,16 +25,29 @@ jobs:
     # copies the code (+ ci/public-build.yml as its workflow, + ci/version.txt) (without the private notes, see ci/public-exclude.txt) to the public repo
     # github.com/Resister0/echoclip, one commit per publish. Needs the secret PUBLIC_REPO_TOKEN
     # (fine-grained token, only repo echoclip, Contents: Read and write). Only runs in the private repo.
-    if: github.repository == 'Resister0/echo'
+    if: (github.repository == 'Resister0/echo' || github.repository == 'sonela-app/echo')
     needs: checks
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Copy to the public repo
         env:
+          PUBLIC_KEY: ${{ secrets.PUBLIC_REPO_KEY }}
           PUBLIC_TOKEN: ${{ secrets.PUBLIC_REPO_TOKEN }}
         run: |
-          if [ -z "$PUBLIC_TOKEN" ]; then echo "PUBLIC_REPO_TOKEN not set - skipping"; exit 0; fi
+          if [ -z "$PUBLIC_KEY$PUBLIC_TOKEN" ]; then echo "PUBLIC_REPO_KEY not set - skipping"; exit 0; fi
+          # the login for the public repo: its own deploy key (moves along with the repo and doesn't run out), or the older
+          # token, which only works while the repo belongs to the account that made it
+          PUB="$GITHUB_REPOSITORY_OWNER/echoclip"
+          if [ -n "$PUBLIC_KEY" ]; then
+            install -d -m 700 ~/.ssh
+            (umask 077; printf '%s\n' "$PUBLIC_KEY" > ~/.ssh/public_repo)
+            echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" > ~/.ssh/public_repo_host
+            export GIT_SSH_COMMAND="ssh -l git -i $HOME/.ssh/public_repo -o IdentitiesOnly=yes -o UserKnownHostsFile=$HOME/.ssh/public_repo_host"
+            PUB_URL="ssh://github.com/$PUB.git"
+          else
+            PUB_URL="https://x-access-token:${PUBLIC_TOKEN}@github.com/$PUB.git"
+          fi
           msg=$(git log -1 --pretty=%s)
           # update channels (17 Nov 2026): the tag says which - publish-<commit> = stable (main, as always),
           # publish-beta-<commit> / publish-dev-<commit> = the public repo's beta / dev branch (their own pre-release)
@@ -44,7 +57,7 @@ jobs:
             *) BR=main ;;
           esac
           echo "channel branch: $BR"
-          git clone -q "https://x-access-token:${PUBLIC_TOKEN}@github.com/Resister0/echoclip.git" /tmp/pub
+          git clone -q "$PUB_URL" /tmp/pub
           cd /tmp/pub
           if [ "$BR" = main ]; then git checkout -q -B main
           else git fetch -q origin "refs/heads/$BR" 2>/dev/null && git checkout -q -B "$BR" FETCH_HEAD || git checkout -q -B "$BR"; fi
@@ -67,9 +80,7 @@ jobs:
           # the public repo builds the releases itself: its workflow + the version number of this build
           # 2.0 (9 Nov 2026): the native app (Slint + mpv). Still the run number at the end,
           # so every build is newer than the one before (2.0.x > 1.0.71 for the updater)
-          # 9 Nov: the real release is 2.0.0 -> counted from run 73 (the publish after the 2.0.72 test
-          # build): run 73 = 2.0.0, 74 = 2.0.1, ... The server treats the one 2.0.72 test build as older than 2.0.0
-          # (cloud/src/index.js update()).
+          # 9 Nov: the real release is 2.0.0 -> counted from run 73: run 73 = 2.0.0, 74 = 2.0.1, ...
           # 24 Nov 2026: Stable counts on by itself (2.0.24, 2.0.25, ...) instead of taking every run's
           # number. Beta / dev builds carry the number of the Stable they lead up to: 2.0.25-dev.1, 2.0.25-beta.2, ...
           # (one count for both, so the newest build is always the highest). A pre-release counts as OLDER than
@@ -102,7 +113,7 @@ jobs:
           if git diff --cached --quiet; then echo "nothing changed"; exit 0; fi
           git commit -q -m "$msg"
           if git push -q origin "HEAD:refs/heads/$BR"; then
-            echo "Public repo updated: https://github.com/Resister0/echoclip"
+            echo "Public repo updated: https://github.com/$PUB"
           else
             # the token may not be allowed to change workflows (fine-grained token without "Workflows: Read and write"):
             # publish the code anyway, without the workflow change
@@ -114,5 +125,5 @@ jobs:
             if git diff --cached --quiet; then echo "nothing else changed"; exit 0; fi
             git commit -q -m "$msg"
             git push -q origin "HEAD:refs/heads/$BR"
-            echo "Public repo updated (code only): https://github.com/Resister0/echoclip"
+            echo "Public repo updated (code only): https://github.com/$PUB"
           fi

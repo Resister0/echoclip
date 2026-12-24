@@ -1,4 +1,4 @@
-# Echo
+# EchoClip (Echo)
 
 **A free, open-source game clipping app for Windows and Linux - a lighter Medal / ShadowPlay alternative.** Echo keeps the last few minutes of your game in a replay buffer. Press one key and that moment becomes a clip, ready to trim, caption and share with a link that plays in Discord. The same library, editor and share links on both systems. No ads, no account needed.
 
@@ -8,10 +8,10 @@ Website and downloads: **https://echoclip.link**
 
 ## Why Echo
 
-- **Light**: a native app written in Rust with [Slint](https://slint.dev), no Electron and no web view. ~81 MB of memory while it records in the background and about 1% CPU on gaming PCs with their own graphics card (players' PCs, 30 days; about 3-4% on built-in graphics).
+- **Light**: a native app written in Rust with [Slint](https://slint.dev), no Electron and no web view. ~64 MB of memory while it records in the background and about 1% CPU on gaming PCs with their own graphics card (players' PCs, 30 days; about 3-4% on built-in graphics).
 - **GPU recording**: records with your graphics card's encoder (NVIDIA, AMD or Intel), so games keep running smoothly. On Linux it uses gpu-screen-recorder and works on Wayland.
 - **Share links**: share a link that plays inside Discord (Echo Cloud, 5 GB free), or copy a clip straight into a chat, automatically shrunk to Discord's upload limit.
-- **Auto-clips**: off until you switch them on. Counter-Strike 2, Dota 2, Rocket League, Minecraft (Java) and Steam achievements save a clip by themselves on kills, goals and other big moments, and Rob Run marks when you are knocked out, die or are arrested. Echo uses what the game reports itself and never reads its memory or screen.
+- **Auto-clips**: off until you switch them on. Counter-Strike 2, Valorant, Dota 2, Rocket League, Minecraft (Java) and Steam achievements save a clip by themselves on kills, goals and other big moments, and Rob Run marks when you are knocked out, die or are arrested. For these Echo uses what the game reports itself. In Valorant it reads your kills from the picture it records anyway. It never reads a game's memory.
 - **Admin games on Windows**: a game that runs as administrator hides its keys from other apps. Echo restarts itself with admin rights when you turn it on (Windows asks once) and stays in the tray, so your clip keys keep working.
 - **Echo Clip It**: say "Echo clip it" or "Echo clip that" in your mic and Echo saves a clip, like pressing your clip key - handy in VR or when every key is taken. Off until you switch it on; the small speech model (~45 MB) is downloaded the first time.
 - **Editor built in**: trim, add text and captions, combine clips into a montage, make GIFs.
@@ -19,7 +19,7 @@ Website and downloads: **https://echoclip.link**
 - **Your storage**: back up to Echo Cloud, Google Drive, MEGA, pCloud, Filen, your own WebDAV / SFTP / S3 server or a NAS.
 - **Sound tracks**: seven tracks - the mix, desktop, game, voice chat, browser, music and your mic each on their own, so you can turn one down afterwards.
 - **Coming from another app?** Imports clips from Medal, Outplayed and SteelSeries Moments with their dates.
-- **No ads, no tracking**: clips stay on your PC unless you connect a cloud or share them. The one automatic connection is the update check: the version, your system type and a few anonymous performance numbers about Echo itself, with no ID and nothing about your files or games. You can turn the numbers off in *Settings → App Settings*. Details: [privacy policy](https://echoclip.link/privacy).
+- **No ads, no tracking**: clips stay on your PC unless you connect a cloud or share them. By itself Echo makes two kinds of connection: the update check (the version, your system type, a random install number and a few performance numbers about Echo itself) and a short message when something serious fails, like a clip that can't be saved. Nothing in them says who you are. You can turn both the numbers and the messages off in *Settings → App Settings*. Details: [privacy policy](https://echoclip.link/privacy).
 
 ## Download
 

@@ -1,22 +1,36 @@
 // The pages the server makes itself that aren't a clip or a profile: a link that's gone, thanks after paying, a
 // download that isn't there, the report form. One header, one footer and the homepage's colours and font for all of
 // them. Everything stands in the page (no stylesheet or script to load), so they also work when the rest doesn't.
+import { HEADER } from "./site-shell.js";
+
 const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
-const LOGO = `<svg viewBox="0 0 64 64" width="20" height="20" aria-hidden="true"><g opacity=".72"><path d="M11.8 40 A21.75 21.75 0 1 1 35.6 53.5 A1.75 1.75 0 0 1 35 50 A18.25 18.25 0 1 0 15 38.7 A1.75 1.75 0 0 1 11.8 40Z" fill="#fff" stroke-width="0"/><path d="M18 16.7 L9.4 21.2 L17.7 26.4Z" fill="#fff" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></g><path d="M27.6 21.4 L43.2 31.9 L27.6 42.4Z" fill="#fff" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg>`;
+// The top bar is the site's own menu (site-shell.js) without its drop-downs, language and theme: the logo, the words and the button are
+// read from there. It had a drawing of its own, and stayed small when the site's grew (24 Dec 2026).
+const LOGO = HEADER.match(/<span class="ec-logo">(<svg.*?<\/svg>)/s)[1];
+const LINKS = [...HEADER.matchAll(/<a class="nav__link" href="([^"]+)"[^>]*>([^<]+)/g)].map(([, href, text]) => [href, text.trim()]);
+const BAR = `<header class="top"><div class="w bar"><a class="brand" href="/"><span class="logo">${LOGO}</span>Echo</a><nav aria-label="Main">${LINKS.map(([href, text]) => `<a href="${href}">${text}</a>`).join("")}</nav><a class="btn p" href="/download">Download Echo <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M1 6h9.5M7 2.5 10.5 6 7 9.5"/></svg></a></div></header>`;
+// Big screens: the site is laid out for 1600x900 and enlarged from there (echo-head.js). There is no script here, so it goes in steps of 5 %.
+const ZOOM = Array.from({ length: 29 }, (_, i) => 1.05 + i * 0.05).map((z) => `@media(min-width:${Math.round(1600 * z)}px) and (min-height:${Math.round(900 * z)}px){html{--z:${z.toFixed(2)}}}`).join("");
 
 const CSS = `
 @font-face{font-family:"Host Grotesk";font-weight:400 700;font-display:swap;src:url(/fonts/host-grotesk.woff2) format("woff2")}
 *{box-sizing:border-box;margin:0}
-html{color-scheme:dark;--g:24px}@media(min-width:640px){html{--g:48px}}@media(min-width:1024px){html{--g:80px}}
-body{min-height:100vh;display:flex;flex-direction:column;background:#0a0a0a;color:#efefef;font:16px/1.5 "Host Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+html{color-scheme:dark;--g:24px;--z:1;zoom:var(--z)}${ZOOM}@media(min-width:640px){html{--g:48px}}@media(min-width:1024px){html{--g:80px}}
+body{min-height:calc(100vh / var(--z));display:flex;flex-direction:column;background:#0a0a0a;color:#efefef;font:16px/1.5 "Host Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
 .w{width:100%;max-width:1440px;margin:0 auto;padding-left:var(--g);padding-right:var(--g)}
 a{color:#efefef;text-decoration:underline;text-underline-offset:3px;text-decoration-color:#efefef44}a:hover{text-decoration-color:currentColor}
 :focus-visible{outline:2px solid var(--ec-link,#a996ff);outline-offset:3px}
-.bar{height:72px;display:flex;align-items:center;gap:16px;border-bottom:1px solid #ffffff14}
-.brand{display:flex;align-items:center;gap:10px;min-height:44px;font-weight:500;font-size:20px;letter-spacing:-.02em;text-decoration:none}
-.logo{width:30px;height:30px;border-radius:10px;background:#7c5cff;display:grid;place-items:center;flex:none}
-.bar .btn{margin-left:auto}
+.top{height:72px;border-bottom:1px solid #ffffff1f}
+.bar{height:100%;display:flex;align-items:center;gap:64px}
+.brand{display:flex;align-items:center;gap:8px;min-height:44px;font-weight:500;font-size:22px;line-height:1;letter-spacing:-.02em;text-decoration:none;flex:none}
+.logo{width:38px;height:38px;border-radius:10px;background:linear-gradient(135deg,#8b6cff 0%,#6a4cf5 55%,#4f7bff 100%);box-shadow:0 6px 22px #7c5cff54;display:grid;place-items:center;flex:none}.logo svg{width:30px;height:30px}
+.bar nav{display:flex;gap:4px}.bar nav a{position:relative;display:inline-flex;align-items:center;height:36px;padding:0 12px;font-size:15px;font-weight:500;text-decoration:none;white-space:nowrap}
+.bar nav a::before{content:"";position:absolute;left:12px;right:12px;bottom:-2px;height:2px;border-radius:2px;background:currentColor;transform:scaleX(0);transform-origin:right;transition:transform .2s cubic-bezier(.2,.8,.2,1)}.bar nav a:hover::before,.bar nav a:focus-visible::before{transform:scaleX(1);transform-origin:left}
+.bar .btn{margin-left:auto;padding:0 24px;border-radius:999px;font-size:15px;flex:none}.bar .btn svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+@media(max-width:1279px){.bar{gap:32px}.bar nav{gap:0}.bar nav a{padding:0 8px}.bar nav a::before{left:8px;right:8px}}
+@media(max-width:1023px){.top{height:56px}.bar nav{display:none}}
+@media(max-width:639px){.brand{font-size:20px}.logo{width:32px;height:32px}.logo svg{width:25px;height:25px}}
 main{flex:1;padding-top:64px;padding-bottom:72px}main:has(>.two){display:grid;grid-template-columns:minmax(0,1fr);align-content:center}
 .two{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:40px 64px;align-items:center}
 h1{font-weight:500;font-size:clamp(38px,3vw + 22px,60px);line-height:1.04;letter-spacing:-.04em;text-wrap:balance}
@@ -37,8 +51,8 @@ h2{font-weight:500;font-size:17px;letter-spacing:-.01em}
 .shot img{display:block;width:100%;height:auto;transition:transform .6s cubic-bezier(.2,.8,.2,1)}.shot:hover img{transform:scale(1.02)}
 .card{background:#151515;border:1px solid #ffffff1f;border-radius:20px;padding:32px}
 .next{list-style:none;padding:0;margin:16px 0 0;display:grid;gap:12px;counter-reset:n;color:#c4c4c4}
-.next li{counter-increment:n;position:relative;padding-left:44px;min-height:28px}
-.next li::before{content:counter(n);position:absolute;left:0;top:-2px;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:14px;font-weight:500;color:#d6ccff;background:rgba(var(--accent-rgb,124,92,255),.24)}
+.next li{counter-increment:n;position:relative;padding-left:28px}
+.next li::before{content:counter(n);position:absolute;left:0;top:0;font-weight:500;color:#a3a3a3}
 footer{border-top:1px solid #ffffff14;padding-top:24px;padding-bottom:32px;font-size:14px;color:#a3a3a3;display:flex;flex-wrap:wrap;gap:4px 24px}
 footer a{color:#c4c4c4;text-decoration:none;display:inline-flex;align-items:center;min-height:32px}footer a:hover{color:#efefef;text-decoration:underline}
 footer span{margin-right:auto;display:inline-flex;align-items:center;min-height:32px}
@@ -58,14 +72,15 @@ const HEADERS = {
 
 /// The frame: header, `main`, footer. `css` = extra rules of that one page, `script` = a file of the site,
 /// `card` = { title, about, url, image }: what Discord and others show when the page is linked,
+/// `say` = in the visitor's language (needs a `script`, that opens the page's rules for it; texts in i18n/live.py's tables),
 /// `inline` = { nonce, code }: a script that stands in the page itself (trouble.js: nothing else may be needed there).
-export function shell(title, main, { status = 200, css = "", script = "", inline = null, card = null } = {}) {
+export function shell(title, main, { status = 200, css = "", script = "", inline = null, card = null, say = false } = {}) {
   const csp = CSP + (script ? "; script-src 'self'; connect-src 'self'" : inline ? `; script-src 'nonce-${inline.nonce}'` : "");
   return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex"><meta name="theme-color" content="#0a0a0a"><title>${esc(title)} - Echo</title>
 ${card ? `<meta name="description" content="${esc(card.about)}"><meta property="og:type" content="website"><meta property="og:site_name" content="Echo"><meta property="og:title" content="${esc(card.title)}"><meta property="og:description" content="${esc(card.about)}"><meta property="og:url" content="${esc(card.url)}"><meta property="og:image" content="${esc(card.image)}"><meta name="twitter:card" content="summary_large_image">${card.discord || ""}` : ""}
-<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml"><style>${CSS}${css}</style></head><body>
-<header class="w"><div class="bar"><a class="brand" href="/"><span class="logo">${LOGO}</span>Echo</a><a class="btn s" href="/download">Download Echo</a></div></header>
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml"><style>${CSS}${css}</style>${say ? '<script src="/say.js"></script>' : ""}</head><body>
+${BAR}
 <main class="w">${main}</main>
 <div class="w"><footer><span>Echo, a free clip recorder for Windows and Linux</span><a href="/guidelines">Guidelines</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/status">Status</a></footer></div>
 ${script ? `<script src="${script}" defer></script>` : ""}${inline ? `<script nonce="${inline.nonce}">${inline.code}</script>` : ""}</body></html>`, { status, headers: { ...HEADERS, "content-security-policy": csp } });
@@ -80,7 +95,7 @@ const clips = (hole) => `<div class="cls" aria-hidden="true">${CLIPS.map(([img, 
   : `<div class="cl"><span><img src="/img/clip-${img}-810.webp" width="810" height="456" alt=""><b>${len}</b></span><p>${game}</p></div>`)).join("")}</div>`;
 
 export const goneHtml = () => shell("This clip is gone",
-  `<div class="two">${words("This clip is gone", "The link ran out, or the clip was taken down. Whoever sent it can make a new link in Echo.", [["Get Echo for free", "/download"], ["See what Echo does", "/"]])}${clips(true)}</div>`, { status: 404 });
+  `<div class="two">${words("This clip is gone", "The link ran out, or the clip was taken down. Whoever sent it can make a new link in Echo.", [["Get Echo for free", "/download?via=gone"], ["See what Echo does", "/"]])}${clips(true)}</div>`, { status: 404 });
 
 /// A page with a title, one line and buttons, next to the app.
 export const messageHtml = (title, text, list, status = 200) => shell(title, `<div class="two">${words(title, esc(text), list)}${clips(false)}</div>`, { status });
@@ -94,7 +109,7 @@ export function gateHtml(id, { pw, views, left, used, why }) {
   const text = gone ? "This link could be opened a number of times, and they are used up. Whoever sent it can give it more in Echo."
     : pw ? "Whoever sent you this clip gave it a password." : "This clip can only be opened a number of times.";
   const note = views && !gone ? `<p class="fine gnote">${left === 1 ? "It can be opened once more." : `It can be opened ${left} more times.`} Opening it uses one, watching it again in the next 6 hours doesn't.</p>` : "";
-  const form = gone ? acts([["Get Echo for free", "/download"]]) : `<form class="gate" method="post" action="/s/${esc(id)}/open">
+  const form = gone ? acts([["Get Echo for free", "/download?via=gone"]]) : `<form class="gate" method="post" action="/s/${esc(id)}/open">
 ${pw ? `<label for="pw">Password</label><input id="pw" name="pw" type="password" maxlength="64" autocomplete="off" required autofocus>` : ""}
 <button class="btn p" type="submit">Watch the clip</button>${WHY[why] ? `<p class="gerr" role="alert">${WHY[why]}</p>` : ""}</form>`;
   const locked = `<div class="lock" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6.5 11h11A1.5 1.5 0 0 1 19 12.5v7a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 19.5v-7A1.5 1.5 0 0 1 6.5 11z M8 11V7.5a4 4 0 0 1 8 0V11"/></svg></div>`;

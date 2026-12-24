@@ -9,6 +9,7 @@
 
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Mutex;
+use std::time::Instant;
 
 /// why the running gpu-screen-recorder ended by itself
 #[derive(Debug, Clone, PartialEq)]
@@ -17,6 +18,8 @@ pub enum End {
     NoEncoder,
     /// the desktop's "share your screen" question was closed (Flatpak)
     Cancelled,
+    /// its helper may not read the screen, and the question for the password was closed or never came; the helper's path
+    NoRights(String),
     /// anything else: a crash, a monitor that went away ("signal: 6 (SIGABRT)")
     Stopped(String),
 }
@@ -30,6 +33,17 @@ struct Run {
     /// the NVIDIA driver is older than the system's ffmpeg wants (it says so in a warning before the error)
     old_nvidia: bool,
     cancelled: bool,
+    /// its last error line: "exit status: 51" alone says nothing, and noscreen.rs looks for the words (23 Dec 2026: they never
+    /// got into the error, so a PC without a screen at login wasn't tried again). Where `gpu-screen-recorder` is a script that runs the
+    /// Flatpak, flatpak's own "error:" line stands here until the recorder itself says something
+    said: String,
+    /// the desktop asks something first: which screen (Flatpak), or a password for its helper
+    asks: bool,
+    /// when that question was answered
+    answered: Option<Instant>,
+    /// the helper without its root right, and whether it never came up after that
+    helper: Option<String>,
+    helper_died: bool,
     end: Option<String>,
 }
 
@@ -38,9 +52,36 @@ impl Run {
         self.no_encoder |= l.contains("is not supported by your hardware") || l.contains("gpu does not support");
         // ffmpeg's X11 grab (the Flatpak on X11): the graphics chip can't encode - the second try uses the processor
         self.no_encoder |= l.contains("Failed to initialise VAAPI") || l.contains("No usable encoding entrypoint")
-            || l.contains("Device creation failed") || l.contains("Error while opening encoder");
+            || l.contains("Device creation failed") || l.contains("Error while opening encoder")
+            || l.contains("Unknown encoder"); // an ffmpeg built without it
         self.old_nvidia |= l.contains("nvidia driver only supports nvenc api version");
         self.cancelled |= l.contains("canceled by the user");
+        if l.contains("gsr_capture_portal_setup_dbus: Start") || l.contains("is missing sys_admin cap") {
+            self.asks = !l.contains("failed");
+        } else if ["OpenPipeWireRemote", "init: server connected", "init: kms server died", "init: accept failed"].iter().any(|w| l.contains(w)) {
+            self.asks = false;
+        }
+        if l.contains("is missing sys_admin cap") {
+            self.helper = Some(l.split(r"cap_sys_admin+ep '").nth(1).and_then(|p| p.split('\'').next()).unwrap_or("").into());
+        }
+        self.helper_died |= l.contains("kms server died or never started");
+        if let Some(why) = l.trim().strip_prefix(r"gsr error:") {
+            self.said = why.trim().chars().take(160).collect();
+        } else if let Some(why) = l.trim().strip_prefix(r"error:").filter(|_| self.said.is_empty()) {
+            self.said = why.trim().chars().take(160).collect();
+        }
+    }
+    /// the desktop's question stands open
+    fn open(&self) -> bool {
+        self.asks && !self.pictures && self.end.is_none()
+    }
+    /// something new about this start; notes the moment its question closed
+    fn change(&mut self, f: impl FnOnce(&mut Run)) {
+        let open = self.open();
+        f(self);
+        if open && !self.open() {
+            self.answered = Some(Instant::now());
+        }
     }
     fn end(&self) -> Option<End> {
         let text = self.end.as_ref()?;
@@ -48,20 +89,22 @@ impl Run {
             End::NoEncoder
         } else if self.cancelled {
             End::Cancelled
+        } else if let Some(p) = self.helper.as_ref().filter(|_| self.helper_died) {
+            End::NoRights(p.clone())
         } else {
-            End::Stopped(text.clone())
+            End::Stopped(if self.said.is_empty() { text.clone() } else { format!("{text}: {}", self.said) })
         })
     }
 }
 
 static IDS: AtomicU32 = AtomicU32::new(0);
-static NOW: Mutex<Run> = Mutex::new(Run { id: 0, pictures: false, no_encoder: false, old_nvidia: false, cancelled: false, end: None });
+static NOW: Mutex<Run> = Mutex::new(Run { id: 0, pictures: false, no_encoder: false, old_nvidia: false, cancelled: false, said: String::new(), asks: false, answered: None, helper: None, helper_died: false, end: None });
 
 /// the newest start, when `id` is it (an older one that ends late says nothing about the one running now)
 fn with(id: u32, f: impl FnOnce(&mut Run)) {
     let mut r = NOW.lock().unwrap_or_else(|x| x.into_inner());
     if r.id == id {
-        f(&mut r);
+        r.change(f);
     }
 }
 
@@ -88,13 +131,33 @@ pub fn would_end(id: u32, text: &str) -> Option<End> {
     if r.id != id {
         return None;
     }
-    Run { end: Some(text.into()), no_encoder: r.no_encoder, cancelled: r.cancelled, ..Default::default() }.end()
+    Run { end: Some(text.into()), no_encoder: r.no_encoder, cancelled: r.cancelled, said: r.said.clone(), helper: r.helper.clone(), helper_died: r.helper_died, ..Default::default() }.end()
+}
+
+/// The desktop's question stands open ("which screen", or a password) and nobody answered yet. ffmpeg takes no sound while it
+/// waits for the picture, so the health check restarted the recorder after 15 s and the question went away under the mouse,
+/// again and again (23 Dec 2026). A remembered answer passes in a moment; a recorder that hangs later is still found.
+pub fn asking() -> bool {
+    NOW.lock().unwrap_or_else(|x| x.into_inner()).open()
+}
+
+/// Seconds since that question was answered, None = this start asked nothing, or still does. Recording begins there and not at the
+/// recorder's start: the question can stand open for minutes.
+pub fn answered() -> Option<u64> {
+    let r = NOW.lock().unwrap_or_else(|x| x.into_inner());
+    r.answered.filter(|_| !r.open()).map(|t| t.elapsed().as_secs())
 }
 
 /// did this start bring any?
 pub fn had_pictures(id: u32) -> bool {
     let r = NOW.lock().unwrap_or_else(|x| x.into_inner());
     r.id != id || r.pictures
+}
+
+/// The newest start runs, gave no picture, and doesn't wait for an answer on the desktop
+pub fn silent() -> bool {
+    let r = NOW.lock().unwrap_or_else(|x| x.into_inner());
+    !r.pictures && r.end.is_none() && !r.open()
 }
 
 /// it ended without Echo asking (how, as text)
@@ -108,25 +171,45 @@ pub fn end() -> Option<End> {
 }
 
 /// waits until pictures come or it ended, `limit` at most (an old one may not count its frames, and the Flatpak's
-/// question can stand open for long: neither is an error)
-pub fn settle(limit: std::time::Duration) {
+/// question can stand open for long: neither is an error). True = one of the two happened
+pub fn settle(limit: std::time::Duration) -> bool {
     let t = std::time::Instant::now();
     while t.elapsed() < limit {
         {
             let r = NOW.lock().unwrap_or_else(|x| x.into_inner());
             if r.pictures || r.end.is_some() {
-                return;
+                return true;
             }
         }
         std::thread::sleep(std::time::Duration::from_millis(100));
     }
+    false
+}
+
+/// Some systems' packages (Void, Debian) install the helper without the right to read the screen: a password box at every start, and
+/// closed it was only "exit status: 126". An update of gpu-screen-recorder can take the right away again.
+pub fn no_rights(path: &str) -> String {
+    let p = if path.is_empty() { "$(which gsr-kms-server)" } else { path }; // English for everybody
+    format!("Recorder failed to start: gpu-screen-recorder may not record the screen yet - run this once in a terminal, then restart Echo: sudo setcap cap_sys_admin+ep {p}")
 }
 
 /// what to do about a driver without the encoder: one sentence for the toast, the status card and the self-test
-pub fn no_encoder_fix(os_release: &str, codec: &str) -> String {
+/// `intel`: the graphics chip is Intel's
+pub fn no_encoder_fix(os_release: &str, codec: &str, intel: bool) -> String {
     let name = match codec { "hevc" => "HEVC", "av1" => "AV1", _ => "H.264" };
     if codec == "hevc" || codec == "av1" {
         return format!("Your graphics card or its driver can't record {name} - pick H.264 in Settings > Quality");
+    }
+    let id = |names: &[&str]| os_release.lines().filter_map(|l| l.trim().strip_prefix("ID=").or(l.trim().strip_prefix("ID_LIKE="))).any(|v| v.trim_matches('"').split(' ').any(|w| names.contains(&w)));
+    let pkg = match intel {
+        true if id(&["debian", "ubuntu"]) => "intel-media-va-driver-non-free",
+        true if id(&["arch"]) => "intel-media-driver",
+        true if id(&["fedora"]) => "intel-media-driver from rpmfusion.org", // English for everybody
+        false if id(&["suse", "opensuse", "opensuse-tumbleweed", "opensuse-leap"]) => "Mesa from the Packman repository", // English for everybody
+        _ => "",
+    };
+    if !pkg.is_empty() {
+        return format!("Your graphics driver can't record H.264 - install {pkg} and restart your PC, or use Echo's Flatpak from echoclip.link");
     }
     if os_release.lines().any(|l| matches!(l.trim(), "ID=fedora" | "ID=\"fedora\"")) {
         return "Fedora's graphics driver comes without H.264 - on AMD, install mesa-va-drivers-freeworld from rpmfusion.org and restart your PC".into();
@@ -150,7 +233,15 @@ pub fn fix_here(codec: &str) -> String {
     if NOW.lock().unwrap_or_else(|x| x.into_inner()).old_nvidia {
         return old_nvidia_fix(std::path::Path::new("/.flatpak-info").exists()).into();
     }
-    no_encoder_fix(&std::fs::read_to_string("/etc/os-release").unwrap_or_default(), codec)
+    no_encoder_fix(&std::fs::read_to_string("/etc/os-release").unwrap_or_default(), codec, only_intel())
+}
+
+/// every graphics chip here is Intel's
+fn only_intel() -> bool {
+    let v: Vec<String> = std::fs::read_dir("/sys/class/drm").into_iter().flatten().flatten()
+        .filter(|e| e.file_name().to_string_lossy().starts_with("renderD"))
+        .filter_map(|e| std::fs::read_to_string(e.path().join("device/vendor")).ok()).collect();
+    !v.is_empty() && v.iter().all(|x| x.trim() == "0x8086")
 }
 
 #[cfg(test)]
@@ -168,9 +259,27 @@ mod tests {
         assert_eq!(r.end(), Some(End::NoEncoder));
         let crash = Run { end: Some("signal: 6 (SIGABRT)".into()), pictures: true, ..Default::default() };
         assert_eq!(crash.end(), Some(End::Stopped("signal: 6 (SIGABRT)".into())));
+        // no screen: the retry in noscreen.rs finds these words in the error
+        let mut dark = Run { end: Some("exit status: 51".into()), ..Default::default() };
+        dark.line("gsr info: using socketpair");
+        dark.line("gsr error: no usable output found");
+        assert_eq!(dark.end(), Some(End::Stopped("exit status: 51: no usable output found".into())));
         let mut closed = Run { end: Some("exit status: 60".into()), ..Default::default() };
         closed.line("gsr error: gsr_capture_portal_setup: desktop portal capture failed. It seems like desktop portal capture was canceled by the user.");
         assert_eq!(closed.end(), Some(End::Cancelled));
+    }
+
+    /// a script that runs the recorder's Flatpak: flatpak couldn't write one of its own files (a Debian PC, 23 Dec 2026)
+    #[test]
+    fn flatpaks_own_error_is_kept_until_the_recorder_says_more() {
+        let mut r = Run { end: Some("exit status: 1".into()), ..Default::default() };
+        r.line("gsr info: using socketpair");
+        assert!(r.said.is_empty(), "a normal start keeps nothing");
+        r.line("error: Failed to write file “/run/user/1000/.flatpak/1/info”: write() failed: No space left on device");
+        assert!(matches!(r.end(), Some(End::Stopped(t)) if t.starts_with("exit status: 1: Failed to write") && t.ends_with("No space left on device")));
+        r.line("gsr error: no usable output found");
+        r.line("error: something after it");
+        assert_eq!(r.end(), Some(End::Stopped("exit status: 1: no usable output found".into())));
     }
 
     /// ffmpeg's X11 grab (the Flatpak on X11) on a chip without the encoder: the processor gets the next try
@@ -182,6 +291,23 @@ mod tests {
             let mut r = Run { end: Some("exit status: 1".into()), ..Default::default() };
             r.line(l);
             assert_eq!(r.end(), Some(End::NoEncoder), "{l}");
+        }
+    }
+
+    #[test]
+    fn a_question_on_the_desktop_is_open_until_it_is_answered() {
+        for (asks, done) in [("gsr info: gsr_capture_portal_setup_dbus: Start", "gsr info: gsr_capture_portal_setup_dbus: OpenPipeWireRemote"),
+            ("gsr info: gsr_kms_client_init: gsr-kms-server is missing sys_admin cap and will require root authentication.", "gsr info: gsr_kms_client_init: server connected"),
+            ("gsr info: gsr_capture_portal_setup_dbus: Start", "gsr error: gsr_capture_portal_setup_dbus: Start failed"),
+            ("gsr info: gsr_kms_client_init: gsr-kms-server is missing sys_admin cap", "gsr error: gsr_kms_client_init: kms server died or never started, exit code: 126")] {
+            let mut r = Run::default();
+            r.line("gsr info: gsr_capture_portal_setup_dbus: SelectSources");
+            assert!(!r.asks);
+            r.change(|r| r.line(asks));
+            r.change(|r| r.line("gsr info: gsr_kms_client_init: waiting for server to connect"));
+            assert!(r.asks && r.open() && r.answered.is_none(), "{asks}");
+            r.change(|r| r.line(done));
+            assert!(!r.asks && r.answered.is_some(), "{done}");
         }
     }
 
@@ -208,7 +334,7 @@ mod tests {
         ended(a, "exit status: 54".into());
         assert_eq!(end(), None);
         pictures(b);
-        settle(std::time::Duration::from_secs(5)); // returns at once
+        assert!(settle(std::time::Duration::from_secs(5))); // returns at once
         ended(b, "signal: 6".into());
         assert_eq!(end(), Some(End::Stopped("signal: 6".into())));
         begin();
@@ -217,8 +343,24 @@ mod tests {
 
     #[test]
     fn the_fix_fits_the_system() {
-        assert!(no_encoder_fix("NAME=Fedora\nID=fedora\n", "h264").contains("mesa-va-drivers-freeworld"));
-        assert!(!no_encoder_fix("ID=nobara\nID_LIKE=\"rhel centos fedora\"\n", "h264").contains("freeworld"));
-        assert!(no_encoder_fix("ID=fedora\n", "av1").contains("pick H.264"));
+        assert!(no_encoder_fix("NAME=Fedora\nID=fedora\n", "h264", false).contains("mesa-va-drivers-freeworld"));
+        assert!(!no_encoder_fix("ID=nobara\nID_LIKE=\"rhel centos fedora\"\n", "h264", false).contains("freeworld"));
+        assert!(no_encoder_fix("ID=fedora\n", "av1", false).contains("pick H.264"));
+        let fix = |os: &str, intel| no_encoder_fix(os, "h264", intel);
+        assert!(fix("ID=linuxmint\nID_LIKE=\"ubuntu debian\"\n", true).contains("intel-media-va-driver-non-free"));
+        assert!(fix("ID=fedora\n", true).contains("rpmfusion") && !fix("ID=fedora\n", true).contains("mesa"));
+        assert!(fix("ID=\"opensuse-tumbleweed\"\nID_LIKE=\"opensuse suse\"\n", false).contains("Packman"));
+        assert!(fix("ID=void\n", true).contains("full video"));
+    }
+
+    /// Void's and Debian's packages: the helper has no root right, the password box was closed
+    #[test]
+    fn a_helper_without_its_right_says_which_command_helps() {
+        let mut r = Run { end: Some("exit status: 126".into()), ..Default::default() };
+        r.line("gsr info: gsr_kms_client_init: gsr-kms-server is missing sys_admin cap and will require root authentication. To bypass this automatically, run: sudo setcap cap_sys_admin+ep '/usr/bin/gsr-kms-server'");
+        assert!(matches!(r.end(), Some(End::Stopped(_))), "with a password typed it runs: a later end is a crash");
+        r.line("gsr error: gsr_kms_client_init: kms server died or never started, exit code: 126");
+        assert_eq!(r.end(), Some(End::NoRights("/usr/bin/gsr-kms-server".into())));
+        assert!(no_rights("/usr/bin/gsr-kms-server").ends_with("sudo setcap cap_sys_admin+ep /usr/bin/gsr-kms-server"));
     }
 }

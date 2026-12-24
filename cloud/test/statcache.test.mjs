@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { kept, timed } from "../src/statcache.js";
+import { kept, remake, timed } from "../src/statcache.js";
 
 function d1() {
   const db = new DatabaseSync(":memory:");
@@ -43,4 +43,15 @@ test("timings for the Server-Timing header", async () => {
   const T = [];
   assert.equal(await timed(T, "perf", Promise.resolve(5)), 5);
   assert.match(T[0], /^perf;dur=\d+$/);
+});
+
+test("numbers that couldn't be counted don't replace the copy from before", async () => {
+  const rows = new Map([["perf", { at: 100, v: '{"pcs":5}' }]]);
+  const DB = { batch: async () => [], prepare: (q) => { const st = { a: [], bind: (...a) => { st.a = a; return st; }, first: async () => rows.get(st.a[0]) || null, run: async () => { if (/INSERT/.test(q)) rows.set(st.a[0], { at: st.a[1], v: st.a[2] }); } }; return st; } };
+  assert.deepEqual(await remake({ DB }, "perf", async () => null, 900), { pcs: 5 });
+  assert.equal(rows.get("perf").at, 100);
+  assert.equal(await remake({ DB }, "other", async () => null, 900), null);
+  assert.equal(rows.has("other"), false);
+  assert.deepEqual(await remake({ DB }, "perf", async () => ({ pcs: 6 }), 900), { pcs: 6 });
+  assert.equal(rows.get("perf").at, 900);
 });

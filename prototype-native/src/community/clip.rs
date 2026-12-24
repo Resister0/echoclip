@@ -70,11 +70,36 @@ pub struct Chat {
     pub talk: bool,
     /// it's my clip
     pub owner: bool,
-    /// I may write here
+    /// I may write here, as far as the owner is asked
     pub can: bool,
+    pub stop: Stop,
     pub likes: u64,
     pub liked: bool,
     pub said: Vec<Said>,
+}
+
+/// why I can't write although the owner has nothing against it, known before a word is typed
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum Stop {
+    #[default]
+    No,
+    /// the sign-in ended
+    SignIn,
+    Profile,
+    /// paused, blocked or something newer: the server's own words
+    Said(String),
+}
+
+/// what stands where a comment is written: "" = the box, else one line, with a button for "signin" and "profile"
+pub fn door(signed: bool, c: &Chat) -> &'static str {
+    match &c.stop {
+        _ if !signed => "signin",
+        Stop::SignIn => "signin",
+        _ if !c.can => "closed",
+        Stop::No => "",
+        Stop::Profile => "profile",
+        Stop::Said(_) => "said",
+    }
 }
 
 /// what a press on a clip's page asks for
@@ -277,6 +302,15 @@ pub fn chat(v: &Value) -> Option<Chat> {
     Some(chat_of(v))
 }
 
+fn stop(v: &Value) -> Stop {
+    match (v["need"].as_str(), text(&v["say"], 400)) {
+        (Some("signin"), _) => Stop::SignIn,
+        (Some("profile"), _) => Stop::Profile,
+        (Some(_), say) if !say.is_empty() => Stop::Said(say),
+        _ => Stop::No,
+    }
+}
+
 /// the comments and what I may do there; a person's wall (GET /u/<name>/wall) looks the same
 pub fn chat_of(v: &Value) -> Chat {
     let said = v["comments"].as_array().into_iter().flatten().take(400).map(|c| {
@@ -302,7 +336,7 @@ pub fn chat_of(v: &Value) -> Chat {
             by,
         }
     });
-    Chat { talk: v["talk"] == true, owner: v["owner"] == true, can: v["can"] != false, likes: v["likes"].as_u64().unwrap_or(0), liked: v["liked"] == true, said: said.collect() }
+    Chat { talk: v["talk"] == true, owner: v["owner"] == true, can: v["can"] != false, stop: stop(&v["stop"]), likes: v["likes"].as_u64().unwrap_or(0), liked: v["liked"] == true, said: said.collect() }
 }
 
 /// the newest (or the most liked) first, each with its answers under it, the oldest answer first. true = an answer
@@ -349,10 +383,23 @@ pub fn link(f: &Full) -> String {
     format!("https://echoclip.link/s/{}", if ok { &f.slug } else { &f.card.id })
 }
 
+/// What I send: Some(true) = an answer to a comment, Some(false) = a comment of its own, None = no words (a like). After the
+/// "13 or older" question only the comment's field was emptied, so an answer stood there again and went out twice.
+pub fn is_answer(sent: &Value) -> Option<bool> {
+    sent["text"].is_string().then(|| sent["parent"].as_i64().unwrap_or(0) > 0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn the_field_that_was_sent_is_the_one_that_empties() {
+        assert_eq!(is_answer(&json!({ "text": "nice", "parent": 7 })), Some(true));
+        assert_eq!(is_answer(&json!({ "text": "nice", "parent": 0 })), Some(false));
+        assert_eq!(is_answer(&json!({ "on": true })), None);
+    }
 
     #[test]
     fn what_is_left_counts_down_and_never_says_nothing_while_it_plays() {
@@ -451,6 +498,14 @@ mod tests {
         assert_eq!(c.said[0].marks.iter().map(|m| m["name"].as_str().unwrap_or("")).collect::<Vec<_>>(), ["Developer", "Echo Premium"]);
         assert_eq!(c.said[0].clip.as_ref().unwrap().id, "");
         assert!(chat(&json!({ "public": true })).unwrap().can, "nothing said about it = may write");
+        let at = |signed, v| door(signed, &chat_of(&v));
+        assert_eq!(at(true, json!({})), "", "an older server says nothing: the box");
+        assert_eq!(at(false, json!({ "can": false })), "signin");
+        assert_eq!(at(true, json!({ "stop": { "need": "signin", "say": "x" } })), "signin", "the sign-in ended");
+        assert_eq!(at(true, json!({ "can": false, "stop": { "need": "profile", "say": "x" } })), "closed", "a profile wouldn't help there");
+        assert_eq!(at(true, json!({ "stop": { "need": "profile" } })), "profile");
+        assert_eq!(at(true, json!({ "stop": { "need": "paused", "say": "Paused" } })), "said");
+        assert_eq!(at(true, json!({ "stop": { "need": "newer" } })), "", "no words, no line");
     }
 
     #[test]

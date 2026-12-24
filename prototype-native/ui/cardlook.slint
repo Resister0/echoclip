@@ -83,8 +83,7 @@ component CardPic inherits Rectangle {
     Rectangle {
         x: 0;
         width: 4px;
-        background: root.big ? root.tint : #1e1f22;
-        animate background { duration: 160ms; enabled: T.motion; }
+        background: root.tint;
     }
     col := VerticalLayout {
         padding: 12px;
@@ -123,7 +122,7 @@ component CardPic inherits Rectangle {
                     overflow: elide;
                 }
                 if root.big && root.line != "": Small { text: root.line; }
-                if root.big && root.about: Small { text: Tr.t("What I wrote about it"); }
+                if root.about || !root.big: Small { text: Tr.t("What I wrote about it"); }
             }
             if root.big && root.under: Rectangle {
                 width: 40px;
@@ -191,8 +190,14 @@ export component CardBox inherits Rectangle {
     in property <bool> follow;
     in property <bool> echo;
     callback part(string, bool);
-    height: lay.preferred-height;
+    // as tall as the card with everything on it: a part that's switched off leaves the rows below where they are
+    property <length> tall: max(lay.preferred-height, root.has && root.mode != "basic" ? full.height : 0px);
+    height: root.tall;
+    animate height { duration: 200ms; easing: cubic-bezier(0.2, 0.8, 0.2, 1); enabled: T.motion; }
+    full := CardPic { visible: false; width: pic.width; mode: "banner"; own: root.own; name: root.name; clip-name: "A"; clip-game: "A"; clip-time: "0:24"; who: true; game: true; time: true; about: true; follow: true; echo: true; }
     lay := HorizontalLayout {
+        y: 0;
+        height: self.preferred-height;
         spacing: 36px;
         VerticalLayout {
             horizontal-stretch: 1;

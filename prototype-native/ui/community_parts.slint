@@ -13,7 +13,8 @@ export struct CoRing { kind: string, a: color, b: color, c: color, d: color, two
 export struct CoBy { h: string, name: string, letter: string, col: color, a: color, b: color, c: color, pic: int, ring: CoRing }
 // place: 0 = none. free: an empty place for one of my clips. plain: the person stands above the row already
 export struct CoClip { id: string, title: string, game: string, by: CoBy, dur: string, views: string, pic: int, place: int, free: bool, plain: bool }
-export struct CoTile { name: string, count: string, pic: int, icon: int }
+// letter: stands in the icon's place while a game has none
+export struct CoTile { name: string, letter: string, count: string, pic: int, icon: int }
 // n, said: "12", "comments". who wrote the newest one
 export struct CoTalk { clip: CoClip, who: string, text: string, n: string, said: string, when: string }
 export struct CoWho { by: CoBy, sub: string, follows: bool, mine: bool }
@@ -57,7 +58,6 @@ export global Co {
     in property <[CoSec]> secs;
     in property <bool> more;
     in property <bool> busy;
-    in property <bool> can-back;
     in property <bool> games-only;       // the search field only looks through the games
     in property <length> go-to;          // where the page starts (coming back = where it was left)
     in-out property <int> jump;          // one more = go there now
@@ -75,7 +75,6 @@ export global Co {
 // The small card about a person that opens over their picture (ui/person_tip.slint draws it, src/lib_profile_look.rs fills it)
 export global PcTip {
     in-out property <CoBy> by;
-    in property <bool> known;            // the rest is here too
     in property <string> bio;
     in property <string> fans-n;
     in property <string> fans;
@@ -150,7 +149,7 @@ export component FaceSpot inherits TouchArea {
 // A picture: asked for while it's near the window, let go again further away
 export component CoImg inherits Rectangle {
     in property <int> i: -1;
-    in property <float> zoom: 1;
+    in property <bool> fills;    // stretched to the box instead of cut to it (what's drawn from a game's icon)
     in property <length> round;   // the corners. Slint only cuts them round when the piece with `clip` sets them itself
     out property <bool> has: root.i >= 0 && root.i < Co.pics.length && Co.pics[root.i].has;
     property <length> top: root.absolute-position.y;
@@ -161,12 +160,10 @@ export component CoImg inherits Rectangle {
     changed near => { Co.want(root.i, root.near); }
     changed i => { if (root.near) { Co.want(root.i, true); } }
     if root.has: Image {
-        width: root.width * root.zoom;
-        height: root.height * root.zoom;
-        x: (root.width - self.width) / 2;
-        y: (root.height - self.height) / 2;
+        width: root.width;
+        height: root.height;
         source: Co.pics[root.i].img;
-        image-fit: cover;
+        image-fit: root.fills ? fill : cover;
         opacity: 0;
         init => { self.opacity = 1; }
         animate opacity { duration: 140ms; enabled: T.motion; }
@@ -408,33 +405,40 @@ export component CoCard inherits Rectangle {
     }
 }
 
-// a game: a dark clip picture with its icon and name, and a line in the icon's colours
+// a game's icon, or its name's first letter while it has none
+export component CoGameIcon inherits Rectangle {
+    in property <CoTile> g;
+    in property <length> round: T.r-s;
+    border-radius: root.round;
+    background: root.g.letter != "" ? T.text.with-alpha(0.08) : transparent;
+    if root.g.letter != "": Text { text: root.g.letter; font-size: root.width * 0.46; font-weight: 600 + T.fw; color: T.text; }
+    if root.g.icon >= 0: CoImg { width: 100%; height: 100%; round: root.round; i: root.g.icon; }
+}
+
+// a game: its icon and name, and the icon once more in small printed points (src/community/sheets.rs)
 export component CoGameTile inherits Rectangle {
     in property <CoTile> g;
-    property <bool> has: root.g.icon >= 0 && root.g.icon < Co.pics.length && Co.pics[root.g.icon].has;
-    property <CoPic> ic: root.has ? Co.pics[root.g.icon] : { has: false };
     height: 104px;
     Around { on: ta.has-hover; round: T.r-l; }
     Rectangle {
     border-radius: T.r-l;
     background: #16161a;
     clip: true;
-    CoImg { width: 100%; height: 100%; round: T.r-l; i: root.g.pic; }
-    Rectangle { border-radius: T.r-l; background: #0a0a0c.with-alpha(ta.has-hover ? 0.48 : 0.6); animate background { duration: 160ms; enabled: T.motion; } }
+    CoImg { x: parent.width - self.width; width: 320px; height: 104px; fills: true; i: root.g.pic; }
+    Rectangle { border-radius: T.r-l; background: white.with-alpha(ta.has-hover ? 0.05 : 0); animate background { duration: 160ms; enabled: T.motion; } }
     HorizontalLayout {
         x: 14px;
         y: parent.height - self.height - 14px;
         width: parent.width - 28px;
         height: 40px;
         spacing: 12px;
-        if root.g.icon >= 0: CoImg { y: 4px; width: 32px; height: 32px; round: T.r-s; i: root.g.icon; }
+        CoGameIcon { y: 4px; width: 32px; height: 32px; g: root.g; }
         VerticalLayout {
             alignment: center;
             Text { text: root.g.name; font-size: T.fs-l; font-weight: 600 + T.fw; color: white; overflow: elide; }
             Text { text: root.g.count; font-size: T.fs-s; color: #d6d6dd; overflow: elide; }
         }
     }
-    if root.ic.lit: Rectangle { y: parent.height - 3px; height: 3px; background: @linear-gradient(90deg, root.ic.a 0%, root.ic.b 100%); opacity: 0.85; }
     Rectangle { border-radius: T.r-l; border-width: 1phx; border-color: #ffffff14; }
     }
     ta := TouchArea { mouse-cursor: pointer; clicked => { Co.act("open", "game:" + root.g.name); } }

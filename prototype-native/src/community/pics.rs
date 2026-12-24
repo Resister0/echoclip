@@ -1,5 +1,6 @@
 //! The pictures of the Community pages and its sidebar: each has a place that stays, is fetched when it comes near the window and
 //! let go when it leaves, at most four at a time. The files are kept while Community is open, so going back to a page asks nothing.
+use super::sheets;
 use crate::page_acts::{decode, Px};
 use crate::CoPic;
 use slint::{Color, Model, VecModel};
@@ -17,8 +18,12 @@ const SMALL: u32 = 96;
 
 struct Slot {
     path: String,
+    /// not the icon itself but what sheets.rs draws from it
+    sheet: bool,
     most: u32,
     blur: f32,
+    /// it stands behind a page: how high the box is there (backdrop.rs), 0 = it doesn't
+    high: u32,
     wanted: bool,
     busy: bool,
     tries: u8,
@@ -59,13 +64,29 @@ pub fn at(path: &str, most: u32, blur: f32) -> i32 {
     if crate::pagelook::path(&path.into()).is_none() {
         return -1;
     }
+    place(path, false, most, blur, 0)
+}
+/// the place of a clip's picture that stands behind a page, soft, in a box `high` px high
+pub fn back(path: &str, high: u32) -> i32 {
+    if crate::pagelook::path(&path.into()).is_none() {
+        return -1;
+    }
+    place(path, false, 480, 26.0, high)
+}
+/// the place of what stands behind a game's name: the print on its card, or the light behind its `page`. A game without an icon
+/// has them too, in grey.
+pub fn sheet(icon: &str, page: bool) -> i32 {
+    let icon = if crate::pagelook::path(&icon.into()).is_none() { "" } else { icon };
+    place(icon, true, if page { sheets::LIGHT.0 } else { sheets::PRINT.0 as u32 }, 0.0, if page { 420 } else { 0 })
+}
+fn place(path: &str, sheet: bool, most: u32, blur: f32, high: u32) -> i32 {
     with(|s| {
-        let key = (path.to_string(), most, blur > 0.0);
+        let key = (format!("{path}{}{}", if sheet { "#" } else { "" }, if high > 0 { format!("|{high}") } else { String::new() }), most, blur > 0.0);
         if let Some(i) = s.place.get(&key) {
             return *i;
         }
         let i = s.slots.len() as i32;
-        s.slots.push(Slot { path: path.into(), most, blur, wanted: false, busy: false, tries: 0, old: false });
+        s.slots.push(Slot { path: path.into(), sheet, most, blur, high, wanted: false, busy: false, tries: 0, old: false });
         s.model.push(CoPic::default());
         s.place.insert(key, i);
         i
@@ -153,9 +174,9 @@ fn pump() {
             s.busy += 1;
             let x = &mut s.slots[i];
             x.busy = true;
-            Some((i, x.path.clone(), x.most, x.blur, s.files.get(&x.path).cloned()))
+            Some((i, x.path.clone(), x.most, x.blur, if x.path.is_empty() { Some(Arc::default()) } else { s.files.get(&x.path).cloned() }, x.sheet, x.high))
         });
-        let Some((i, path, most, blur, have)) = next else { return };
+        let Some((i, path, most, blur, have, sheet, high)) = next else { return };
         let url = format!("{}{path}", crate::lib_net::ec_api());
         let size = if blur > 0.0 { most } else { (most as f32 * sf) as u32 };
         let icon = path.starts_with("/g/");
@@ -165,9 +186,13 @@ fn pump() {
                     Some(b) => b,
                     None => Arc::new(crate::lib_net::get_bytes(&url).ok()?),
                 };
+                if sheet {
+                    return Some((behind(sheet_px(&bytes, most, sf), high), None, bytes));
+                }
                 let px = decode(&bytes, size, blur)?;
+                let px = if icon { without_box(px) } else { px };
                 let two = if icon { light(&px) } else { None };
-                Some((px, two, bytes))
+                Some((behind(px, high), two, bytes))
             },
             move |r| {
                 let failed = with(|s| {
@@ -183,7 +208,9 @@ fn pump() {
                     if s.files.values().map(|b| b.len()).sum::<usize>() > KEEP {
                         s.files.clear();
                     }
-                    s.files.insert(path, bytes);
+                    if !path.is_empty() {
+                        s.files.insert(path, bytes);
+                    }
                     if s.slots[i].wanted {
                         let (la, lb) = two.unwrap_or_default();
                         s.model.set_row_data(i, CoPic { img: px.image(), has: true, lit: two.is_some(), a: la, b: lb });
@@ -201,6 +228,48 @@ fn pump() {
             },
         );
     }
+}
+
+fn dots(px: &Px) -> (Vec<sheets::Dot>, usize) {
+    match px {
+        Px::Rgb(b) => (b.as_slice().iter().map(|p| [p.r, p.g, p.b, 255]).collect(), b.width() as usize),
+        Px::Rgba(b) => (b.as_slice().iter().map(|p| [p.r, p.g, p.b, p.a]).collect(), b.width() as usize),
+    }
+}
+fn from_dots(d: &[sheets::Dot], w: u32) -> Px {
+    let mut b = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::new(w, d.len() as u32 / w.max(1));
+    b.make_mut_slice().iter_mut().zip(d).for_each(|(p, d)| *p = slint::Rgba8Pixel::new(d[0], d[1], d[2], d[3]));
+    Px::Rgba(b)
+}
+/// see-through towards the edges when it stands behind a page
+fn behind(px: Px, high: u32) -> Px {
+    if high == 0 {
+        return px;
+    }
+    let b = match px {
+        Px::Rgba(b) => b,
+        Px::Rgb(b) => {
+            let mut to = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::new(b.width(), b.height());
+            to.make_mut_slice().iter_mut().zip(b.as_slice()).for_each(|(t, f)| *t = slint::Rgba8Pixel { r: f.r, g: f.g, b: f.b, a: 255 });
+            to
+        }
+    };
+    Px::Rgba(super::backdrop::fade(b, high))
+}
+
+/// a game's icon without the black box some come with
+fn without_box(px: Px) -> Px {
+    let (mut d, w) = dots(&px);
+    if sheets::cut(&mut d, w) { from_dots(&d, w as u32) } else { px }
+}
+/// what sheets.rs draws from the icon in this file
+fn sheet_px(file: &[u8], most: u32, sf: f32) -> Px {
+    let (icon, iw) = decode(file, 64, 0.0).map(|p| dots(&without_box(p))).unwrap_or_default();
+    if most == sheets::LIGHT.0 {
+        return from_dots(&sheets::light(&icon, iw), most);
+    }
+    let (d, w) = sheets::draw(&icon, iw, sf);
+    from_dots(&d, w)
 }
 
 /// a game icon's two colours, for the light on its row
@@ -234,6 +303,9 @@ mod tests {
         for bad in ["", "https://example.com/x.jpg", "//example.com/x.jpg"] {
             assert_eq!(at(bad, 480, 0.0), -1, "{bad}");
         }
-        assert_eq!(places().row_count() as i32, 1 + a.max(at("/s/ab12cd34.jpg", 960, 0.0)));
+        let m = sheet("/g/ab12cd34.png", false);
+        assert_ne!((m, m), (sheet("/g/ab12cd34.png", true), at("/g/ab12cd34.png", 480, 0.0)), "what is drawn from an icon is no picture of it");
+        assert!(sheet("", false) > m, "a game without an icon has a card too");
+        assert_eq!(a, at("/s/ab12cd34.jpg", 480, 0.0), "and none of it moved the others");
     }
 }

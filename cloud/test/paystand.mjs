@@ -1,13 +1,7 @@
-// Stand-ins for PayPal, Polar and NOWPayments, for the tests and the local test server: they answer like the real ones for the few calls
+// Stand-ins for PayPal and Polar, for the tests and the local test server: they answer like the real ones for the few calls
 // the server makes, and keep what they were asked. Nothing reaches the internet.
 export function payStand() {
-  const S = { orders: new Map(), calls: [], down: false, next: "COMPLETED", change: null, checkouts: new Map(), invoices: new Map(), coins: new Map(), n: 0 };
-  /// somebody pays an invoice with a coin: the payment NOWPayments would answer about
-  S.coin = (invoice, status = "finished", more = {}) => {
-    const v = S.invoices.get(String(invoice)), id = 6000000000 + ++S.n;
-    const c = { payment_id: id, payment_status: status, invoice_id: Number(v.id), order_id: v.b.order_id, price_amount: v.b.price_amount, price_currency: "eur", pay_amount: 0.1, actually_paid: status === "waiting" ? 0 : 0.1, pay_currency: "ltc", ...more };
-    S.coins.set(String(id), c); return c;
-  };
+  const S = { orders: new Map(), calls: [], down: false, next: "COMPLETED", change: null, checkouts: new Map(), n: 0 };
   const ok = (j, status = 200) => new Response(JSON.stringify(j), { status, headers: { "content-type": "application/json" } });
   S.fetch = async (url, init = {}) => {
     const u = new URL(String(url)), m = init.method || "GET", b = init.body && String(init.body).startsWith("{") ? JSON.parse(init.body) : null;
@@ -15,12 +9,6 @@ export function payStand() {
     if (S.down) return ok({ name: "INTERNAL_SERVER_ERROR" }, 500);
     if (u.hostname === "api.polar.sh" && u.pathname === "/v1/products/") return ok({ items: S.products || [] });
     if (u.hostname === "api.polar.sh") { const c = S.checkouts.get(u.pathname.split("/").pop()); return c ? ok(c) : ok({ detail: "Not found" }, 404); }
-    if (u.hostname === "api.nowpayments.io") {
-      if (!(init.headers || {})["x-api-key"]) return ok({ message: "Invalid api key" }, 403);
-      if (u.pathname === "/v1/invoice") { const id = String(4000000000 + ++S.n); S.invoices.set(id, { id, b }); return ok({ id, invoice_url: `https://nowpayments.io/payment/?iid=${id}` }); }
-      const c = S.coins.get(u.pathname.split("/").pop());
-      return c ? ok(c) : ok({ message: "Payment not found" }, 404);
-    }
     if (!/^api-m\.(sandbox\.)?paypal\.com$/.test(u.hostname)) return null;
     if (u.pathname === "/v1/oauth2/token") return ok({ access_token: "tok" });
     if (u.pathname === "/v2/checkout/orders") {

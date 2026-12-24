@@ -4,7 +4,7 @@
 //! - storage limit: picking a smaller limit removes the oldest clips right away (the recorder enforces it after
 //!   every save, like Echo) - never favourites; its notes (what went, with Undo; a heads-up at 90 %) at the end
 //! - sound previews + your own .wav per sound (Choose / Reset)
-//! - Sort clips into game folders, Home tips again, Send feedback, Send log (Echo's server, lib_net).
+//! - Sort clips into game folders, the Echo Profile box again, Send feedback, Send log (Echo's server, lib_net).
 //! - Settings > Games > Add a game: its two dialogs (the logic is add_game.rs).
 //! - Settings > Audio > Add an app: its two dialogs (the logic is add_app.rs).
 use crate::settings::Store;
@@ -116,16 +116,8 @@ pub fn act(a: &AppWindow, store: &Rc<RefCell<Store>>, r: &Refresh, act: &str) ->
             });
         }
         "hometips" => {
-            // Echo's "Show again": skips + hide forgotten (the "copied once" mark stays, like Echo's echo_copied)
-            crate::lib_fx::ui_set("gs_skip", serde_json::Value::Null);
-            crate::lib_fx::ui_set("gs_hide", serde_json::Value::Null);
-            crate::rec_core::set_acct_hidden(false); // and the sidebar's Echo Profile row (Echo: echo_acct_hide)
-            crate::GS.with(|g| *g.borrow_mut() = (Default::default(), false, true));
-            let _ = store.borrow_mut().write(&[("home_tips_hidden", json!(false))]);
-            if let Some(l) = lib() {
-                crate::home_fill(a, &l);
-            }
-            crate::toast(a, "The Get started line is back on Home");
+            crate::rec_core::set_acct_hidden(false);
+            crate::toast(a, "The Echo Profile box is back in the sidebar");
         }
         "feedback" => feedback(a, &store.borrow().s("ec_email")),
         // App Settings > About > Rules for shared clips
@@ -347,35 +339,6 @@ pub fn act(a: &AppWindow, store: &Rc<RefCell<Store>>, r: &Refresh, act: &str) ->
                 crate::toast(&a, "Sound changed");
             });
         }
-        _ if act.starts_with("soundfile:") => {
-            let k = act[10..].to_string();
-            let has = store.borrow().v.get("sound_files").and_then(|m| m.get(&k)).and_then(|f| f.as_str()).is_some_and(|f| !f.is_empty());
-            let pick = {
-                let (w, store, r, k) = (a.as_weak(), store.clone(), r.clone(), k.clone());
-                move || {
-                    crate::lib_pick::pick_file_ui("Pick a sound", "Sounds (.wav)", &["wav"], move |p| {
-                        let Some(a) = w.upgrade() else { return };
-                        set_sound(&store, &k, Some(&p.to_string_lossy()));
-                        r();
-                        crate::lib_sound::play(&k, &store.borrow().v, true);
-                        crate::toast(&a, "Sound changed");
-                    });
-                }
-            };
-            if has {
-                let (store, r) = (store.clone(), r.clone());
-                crate::ask(a, "Your own sound", "Pick another .wav file, or go back to Echo's built-in sound.", &[("Cancel", "", ""), ("Built-in", "reset", ""), ("Choose .wav", "pick", "primary")], None, "pick", move |_a, v, _| {
-                    if v == "pick" {
-                        pick();
-                    } else if v == "reset" {
-                        set_sound(&store, &k, None);
-                        r();
-                    }
-                });
-            } else {
-                pick();
-            }
-        }
         _ => return crate::copy::privacy::act(a, act) || crate::cloud::act(a, store, r, act) || crate::setup::act(a, store, r, act),
     }
     true
@@ -444,10 +407,20 @@ fn set_clips_dir(a: &AppWindow, store: &Rc<RefCell<Store>>, r: &Refresh, p: &str
 }
 
 /// the library reads the clips folder at start: offer a restart so it shows the new one
+/// Before Echo itself ends (Quit, an update, the window's X without a tray): asks about edits that would go with it. They went
+/// without a word (23 Dec 2026). `show` brings the window up for the question.
+pub fn leave_first(a: &AppWindow, show: impl FnOnce(&AppWindow), then: impl FnOnce(&AppWindow) + 'static) {
+    if !crate::edui::unsaved().0 {
+        return then(a);
+    }
+    show(a);
+    crate::confirm_box(a, "Leave editor?", "Your edits haven't been exported and will be lost.", "Leave", then);
+}
+
 fn restart_offer(a: &AppWindow) {
-    crate::ask(a, "Clips folder changed", "New clips are saved there from now on. Restart Echo to show the clips in that folder?", &[("Later", "", ""), ("Restart now", "go", "primary")], None, "go", |_a, v, _| {
+    crate::ask(a, "Clips folder changed", "New clips are saved there from now on. Restart Echo to show the clips in that folder?", &[("Later", "", ""), ("Restart now", "go", "primary")], None, "go", |a, v, _| {
         if v == "go" {
-            restart_app();
+            leave_first(a, crate::rec_core::show_window, |_| restart_app());
         }
     });
 }
@@ -481,6 +454,7 @@ fn restart_now() {
         if started {
             crate::crashmark::start_done();
             let _ = slint::quit_event_loop();
+            crate::popup::leave();
             std::process::exit(0);
         }
     }
@@ -511,6 +485,7 @@ fn favs() -> std::collections::HashSet<String> {
 /// the files go on a worker; `done(moved, due, first error)` on the UI thread
 pub fn cleanup(days: u64, done: impl FnOnce(usize, usize, Option<String>) + 'static) {
     let Some(l) = lib() else { return done(0, 0, None) };
+    if !l.favs_sure() { return done(0, 0, Some("Your favourites can't be read right now. Try again in a moment.".into())); }
     let cutoff = SystemTime::now() - Duration::from_secs(days * 86400);
     let cut = cutoff.duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_secs());
     let favs = favs();
@@ -546,7 +521,7 @@ fn over_limit(_gb: u64) -> (Vec<usize>, u64) {
 pub fn enforce_storage(gb: u64, done: impl FnOnce(echo_core::storagecap::Report) + 'static) {
     use echo_core::storagecap::{pick, Clip, Report};
     let limit = gb * 1_000_000_000;
-    let Some(l) = lib().filter(|_| gb > 0) else { return done(Report { limit, ..Default::default() }) };
+    let Some(l) = lib().filter(|l| gb > 0 && l.favs_sure()) else { return done(Report { limit, ..Default::default() }) };
     let (ids, _) = over_limit(gb);
     let favs = l.favs.borrow().clone();
     let clips: Vec<Clip> = ids.iter().map(|&i| Clip { size: l.clip(i).size, fav: favs.contains(&l.clip(i).name) }).collect();
@@ -846,7 +821,7 @@ fn send_log(a: &AppWindow, st: &Store) {
         serde_json::to_string_pretty(&cfg).unwrap_or_default(),
         crate::lib_net::log_tail(800, 380_000)
     );
-    let text = crate::lib_net::redact_emails(&text);
+    let text = echo_core::logprivacy::hide_home(&crate::lib_net::redact_emails(&text));
     let body = json!({ "text": text, "version": app_version(), "os": if cfg!(windows) { "Windows" } else { "Linux" } });
     crate::toast(a, "Sending the log…");
     crate::lib_net::call_ui(a, "POST", "/log", String::new(), Some(body), |a, r| match r.and_then(|v| v["url"].as_str().filter(|u| !u.is_empty()).map(|u| u.to_string()).ok_or_else(|| "no link".to_string())) {
@@ -858,15 +833,7 @@ fn send_log(a: &AppWindow, st: &Store) {
     });
 }
 
-// ---------- Make smaller (card menu) + Self-test ----------
-/// Echo's compress_clip from the card menu: factor 0.5 = about half, 0.33 = about a third (the original is replaced;
-/// its date is kept; the cloud copy follows)
-pub fn smaller(a: &AppWindow, idx: usize, factor: f64) {
-    // asks "Make this clip smaller?" first, then joins the one-at-a-time queue with its per-card
-    // progress (lib_cards.rs, Echo's queueJobs) - was its own progress box per click
-    crate::lib_cards::shrink_at(a, idx, factor);
-}
-
+// ---------- Self-test ----------
 /// Settings > Troubleshooting > Self-test and setup step 6: Echo's self_test (records ~6 s, checks video + every audio
 /// track). like Echo the button reads "Testing… (6 s)" and the result shows under the row
 /// (settings.rs self_test_row), no dialog.
@@ -1031,6 +998,11 @@ fn app_track_dialog(a: &AppWindow, program: String, name: String, store: Rc<RefC
             Err(e) => crate::toast(a, e),
         }
     });
+}
+
+/// a hotkey button in Settings waits for its keys (a window that is gone gets no key either)
+pub fn hotkey_waits(w: &slint::Weak<AppWindow>) -> bool {
+    w.upgrade().is_none_or(|a| a.global::<crate::S>().get_listening())
 }
 
 /// main.rs's winit hook: Caps Lock goes to the hotkey button that waits for keys, as Slint's own key (Slint never

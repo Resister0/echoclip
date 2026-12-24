@@ -11,7 +11,7 @@ import { Login } from "cloud.slint"; // the inline cloud login row
 import { FxLayer } from "lib_fx.slint"; // 11 Nov 2026: the background effect behind the page content
 import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
 import { EdgeLight } from "edgelight.slint"; // the soft light on a menu's top edge
-import { CardBox } from "cardlook.slint"; import { InviteSteps } from "invite.slint"; // the share link's card, the invite badges
+import { CardBox } from "cardlook.slint"; import { Inv, InviteBadges, InviteHide, InviteLink } from "invite.slint"; // the share link's card, the invite badges and link
 import { SegBox, SegPart } from "segs.slint"; // choice rows as one box cut into flat parts
 
 export struct SOpt {
@@ -80,7 +80,7 @@ export global S {
     in property <string> title;
     in property <string> intro;
     in property <[SBox]> boxes;
-    in property <string> note; in-out property <string> at; // the box to open the page at, by its title
+    in property <string> note;
     in property <bool> hero;
     in property <string> qbig;
     in property <string> qsub;
@@ -105,7 +105,6 @@ export global S {
 export global Cp {
     in-out property <bool> open;
     in property <string> key;        // theme_accent / theme_bg / theme_hi
-    in property <string> title;
     in property <float> h;           // 0..360
     in property <float> s;           // 0..1
     in property <float> v;           // 0..1
@@ -375,7 +374,7 @@ component SSeg inherits Rectangle {
 component HkBtn inherits Rectangle {
     in property <[string]> keys;
     in property <bool> listen;
-    in property <string> off-text: "Set key"; // 10 Nov: KDE has no key = "No key in KDE"
+    in property <string> off-text; // no key set: "" = "Set key"; 10 Nov: KDE has no key = "No key in KDE"
     callback clicked;
     property <bool> empty: !root.listen && root.keys.length == 0;
     width: hl.preferred-width + 16px;
@@ -397,7 +396,7 @@ component HkBtn inherits Rectangle {
             color: T.accent-text;
             vertical-alignment: center;
         }
-        if root.empty && root.off-text == "Set key": Path {
+        if root.empty && root.off-text == "": Path {
             y: (parent.height - 12px) / 2;
             width: 12px;
             height: 12px;
@@ -408,7 +407,7 @@ component HkBtn inherits Rectangle {
             stroke-width: 2.2px;
         }
         if root.empty: Text {
-            text: Tr.t(root.off-text);
+            text: root.off-text == "" ? Tr.t("Set key") : Tr.t(root.off-text);
             font-size: T.fs-s;
             color: ta.has-hover ? T.accent-text : T.muted;
             vertical-alignment: center;
@@ -446,7 +445,6 @@ component HkBtn inherits Rectangle {
 component SField inherits Rectangle {
     in property <string> value;
     in property <length> w: 70px;
-    in property <bool> mono;
     callback commit(string);
     preferred-width: w;
     min-width: 60px;
@@ -531,7 +529,7 @@ export component RowView inherits TouchArea {
     property <length> desc-max: root.wide ? 640px : 100000px;
     // theme cards (13 Nov 2026): a fixed height, the mini preview 1.2x the old 200 px card's
     property <float> ts: 1.2;
-    property <bool> plain: r.kind != "ecplans" && r.kind != "cardparts" && r.kind != "invsteps" && r.kind != "seg" && r.kind != "presets" && r.kind != "themes" && r.kind != "usage" && r.kind != "game" && r.kind != "path" && r.kind != "info";
+    property <bool> plain: r.kind != "ecplans" && r.kind != "cardparts" && r.kind != "seg" && r.kind != "presets" && r.kind != "themes" && r.kind != "usage" && r.kind != "game" && r.kind != "path" && r.kind != "info";
     property <[color]> pal: [T.accent, #3ddc97, #4fb8f0, #f0a93a, #e0609e, #8a96a8, #f07a1a, #6a6ff0];
     // the hover light fades out over 180 ms (in over 70 ms), so moving down the list leaves a short trail - like the
     // site's preview, a bit shorter (7 Dec 2026)
@@ -568,7 +566,13 @@ export component RowView inherits TouchArea {
                 max-width: root.desc-max;
                 alignment: center;
                 spacing: 4px;
-                if root.r.label != "": Text {
+                if root.r.key == "invites": HorizontalLayout {
+                    alignment: start;
+                    spacing: 6px;
+                    Text { text: root.r.label; font-size: T.fs-m; font-weight: 600 + T.fw; color: T.text; }
+                    InviteHide { over: root.has-hover; }
+                }
+                if root.r.label != "" && root.r.key != "invites": Text {
                     text: root.r.label;
                     font-size: T.fs-m;
                     font-weight: 600 + T.fw;
@@ -611,6 +615,7 @@ export component RowView inherits TouchArea {
                 color: T.muted;
                 vertical-alignment: center;
             }
+            if root.r.key == "invites": InviteBadges { }
             if root.r.kind == "slider" || root.r.kind == "slider-dimsw": HorizontalLayout {
                 spacing: 14px;
                 alignment: end;
@@ -669,7 +674,7 @@ export component RowView inherits TouchArea {
             if root.r.kind == "hotkey": HkBtn {
                 y: (parent.height - self.height) / 2;
                 keys: root.r.keys;
-                off-text: root.r.btn != "" ? root.r.btn : "Set key"; // 10 Nov: no key set in KDE
+                off-text: root.r.btn; // 10 Nov: no key set in KDE
                 listen: root.r.listen;
                 clicked => { S.listen(root.r.key); }
             }
@@ -803,7 +808,7 @@ export component RowView inherits TouchArea {
                     spacing: 6px;
                     alignment: end;
                     Text {
-                        text: Tr.t(o.label + ": " + (o.sub == "" ? "built-in" : o.sub));
+                        text: Tr.t(o.label) + ": " + (o.sub == "" ? Tr.t("built-in") : o.sub);
                         font-size: T.fs-s;
                         color: T.muted;
                         vertical-alignment: center;
@@ -844,6 +849,7 @@ export component RowView inherits TouchArea {
             }
         }
         }
+        if root.r.key == "invites" && Inv.link-room: Rectangle { height: 54px; InviteLink { x: 0; y: 12px; width: min(parent.width, 460px); } }
         // Echo's #megarow - the login fields + Connect under the title / help (was one dialog per field)
         if root.r.kind == "login": HorizontalLayout {
             padding-top: 10px;
@@ -1124,7 +1130,7 @@ export component RowView inherits TouchArea {
                 Text {
                     x: 10px;
                     y: 70px * root.ts + 6px;
-                    text: c.name;
+                    text: Tr.t(c.name);
                     font-size: T.fs-s;
                     font-weight: (c.on ? 600 : 500) + T.fw;
                     color: c.on ? T.text : T.muted;
@@ -1276,7 +1282,6 @@ export component RowView inherits TouchArea {
         }
         // plain text (notes inside a box)
         if root.r.kind == "ecplans": PlansBox { }
-        if root.r.kind == "invsteps": InviteSteps { }
         if root.r.kind == "cardparts": CardBox {
             title: root.r.label; said: root.r.sub; mode: root.r.value; own: root.r.on; strip: root.r.num; face: root.r.max; name: root.r.act; tint: root.r.tint; clip-name: root.r.vtext; clip-game: root.r.act2; clip-time: root.r.key2; clip-pic: root.r.icon;
             has: root.r.opts.length > 5; who: root.r.opts[0].sub == "1"; game: root.r.opts[1].sub == "1"; time: root.r.opts[2].sub == "1"; about: root.r.opts[3].sub == "1"; follow: root.r.opts[4].sub == "1"; echo: root.r.opts[5].sub == "1";
@@ -2019,7 +2024,6 @@ export component SettingsPage inherits Rectangle {
                     // 29 Nov 2026: no boxes - a group = its title (+ its button on the right), a hairline, then the rows
                     // with hairlines between them. Echo Cloud's title is violet. The Quality summary card above stays a card.
                     for b[bi] in S.boxes: group := VerticalLayout {
-                        Timer { interval: 60ms; running: S.at != "" && S.at == b.title; triggered => { S.at = ""; fl.content-y = min(0px, max(fl.height - fl.content-height, -(body.y + group.y))); } }
                         HorizontalLayout {
                             padding-top: bi == 0 && !S.hero ? 4px : 18px;
                             padding-bottom: 10px;

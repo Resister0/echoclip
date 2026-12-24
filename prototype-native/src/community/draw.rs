@@ -26,6 +26,8 @@ struct Parts {
 /// what is on the screen now
 #[derive(Default)]
 pub struct Drawn {
+    /// the games in the order they stand in (feed::in_place)
+    stay: RefCell<Vec<(String, bool)>>,
     pub view: Option<View>,
     parts: Vec<Parts>,
     pub secs: Rc<VecModel<CoSec>>,
@@ -36,6 +38,7 @@ impl Drawn {
     /// the page is gone, its lists too
     pub fn clear(&mut self) {
         self.view = None;
+        self.stay.take();
         self.parts.clear();
         self.secs.set_vec(vec![]);
     }
@@ -65,7 +68,7 @@ pub fn sync<T: Clone + PartialEq + 'static>(m: &VecModel<T>, v: Vec<T>) {
 fn icon(name: &str) -> &'static str {
     match name {
         "week" => "M3.5 20v-5h5.7 M9.2 20V10.5h5.6V20 M14.8 13h5.7v7 M2.5 20h19 M11 5.2l1.4-1.2v4",
-        "new" => "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z M12 7v5l3 2",
+        "new" => "M12 20.5a8.5 8.5 0 1 0 0-17 8.5 8.5 0 0 0 0 17z M12 7.5V12l3.2 2",
         "top" => "M12 3c1 3.5 5.5 5.3 5.5 10.2A5.5 5.5 0 0 1 12 19.5a5.5 5.5 0 0 1-5.5-6.3c0-2 1-3.3 2-4.2.3 1.6 1 2.3 1.8 2.6C10 8.5 10.6 5.5 12 3z",
         "follow" => "M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M3.5 19a5.5 5.5 0 0 1 11 0 M16 5.3a3 3 0 0 1 0 5.5 M17.3 13.8a5.5 5.5 0 0 1 3.2 5.2",
         _ => "M7.5 7h9a5.5 5.5 0 0 1 5.2 7.3l-.9 2.6a2.2 2.2 0 0 1-3.7.7L15 15.5H9l-2.1 2.1a2.2 2.2 0 0 1-3.7-.7l-.9-2.6A5.5 5.5 0 0 1 7.5 7z M8 9.8v3.4 M6.3 11.5h3.4 M15.5 11h.1 M17.5 12.5h.1",
@@ -81,7 +84,7 @@ pub fn side(s: &State, d: &Drawn) -> bool {
     let row = |id: &str, label: String, n: String| CoRow { id: id.into(), label: label.into(), icon: icon(id).into(), count: n.into(), pic: -1, ..Default::default() };
     sync(&d.rows, vec![row("week", tr("Clips"), String::new()), row("new", tr("New"), count(new, 60)), row("top", tr("Most watched"), String::new()), row("follow", pages::following_name(), count(feed_new, 60)), row("games", tr("Games"), String::new())]);
     // a game keeps its place in the list and only `pos` changes, so one that climbs glides there
-    let want = if wants("co_games") { feed::side(&f.games, &s.mem, now()) } else { vec![] };
+    let want = if wants("co_games") { feed::in_place(feed::side(&f.games, &s.mem, now()), &mut d.stay.borrow_mut()) } else { vec![] };
     let mut out: Vec<CoRow> = vec![CoRow::default(); want.len()];
     let mut free: Vec<usize> = (0..want.len()).collect();
     let at = |name: &str| (0..d.games.row_count().min(want.len())).find(|&i| d.games.row_data(i).is_some_and(|r| r.label == name));
@@ -176,11 +179,13 @@ fn title(c: &Card) -> String {
     }
 }
 pub fn tile(g: &Game, most: u32) -> CoTile {
-    CoTile { name: g.name.clone().into(), count: counted(g.n, "{} clip", "{} clips").into(), pic: pics::at(&g.pic, most, 0.0), icon: pics::at(&g.icon, if most > 320 { 64 } else { 28 }, 0.0) }
+    // until somebody's Echo has sent the icon, the name's first letter stands in its place
+    let letter: String = if g.icon.is_empty() { g.name.trim().chars().take(1).flat_map(char::to_uppercase).collect() } else { String::new() };
+    CoTile { name: g.name.clone().into(), letter: letter.into(), count: counted(g.n, "{} clip", "{} clips").into(), pic: pics::sheet(&g.icon, most > 320), icon: pics::at(&g.icon, if most > 320 { 64 } else { 28 }, 0.0) }
 }
 /// one of Activity's three numbers, with the word its tab has
 fn sum(g: &Game) -> CoTile {
-    CoTile { name: tr(&g.name).into(), count: crate::lib_profile::short(g.n).into(), pic: -1, icon: -1 }
+    CoTile { name: tr(&g.name).into(), letter: Default::default(), count: crate::lib_profile::short(g.n).into(), pic: -1, icon: -1 }
 }
 fn news(n: &feed::News) -> CoNews {
     let what = match n.k.as_str() {

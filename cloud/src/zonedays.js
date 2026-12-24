@@ -49,6 +49,9 @@ export async function bumpIn(env, zones, k, n = 1) {
   await ensure(env);
   await env.DB.batch(zones.flatMap((Z) => ks.map((key) => env.DB.prepare(`INSERT INTO stats${Z.s} (day, k, n) VALUES (?, ?, ?) ON CONFLICT(day, k) DO UPDATE SET n = n + excluded.n`).bind(Z.day(), key, n))));
 }
+/// one more under the half hour it is now, in the zones where it was the first of the day (firstIn's answer): <k>:<0..47>. PCs (apph:<os>),
+/// website visitors (vish) and new installs (insth) are counted this way
+export const bumpSlot = (env, k, fresh) => Promise.all(fresh.map((Z) => bumpIn(env, [Z], `${k}:${slotOf(Z)}`)));
 /// one less for today's key in the given zones; a row goes once it reaches 0
 export async function unbumpIn(env, zones, k) {
   await bumpIn(env, zones, k, -1);

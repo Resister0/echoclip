@@ -201,6 +201,10 @@ impl Corner {
 #[derive(Default)]
 pub struct Feed {
     rows: Vec<Seen>,
+    /// how long the last rows were there, seconds
+    lives: Vec<f64>,
+    /// when the list was looked at last
+    looked: f64,
 }
 
 struct Seen {
@@ -214,10 +218,39 @@ struct Seen {
 const HOLD: f64 = 3.0;
 
 impl Feed {
+    /// The game shows every row equally long. How long is learned from the rows themselves (the middle one, so a covered or a
+    /// doubled one doesn't count), after five of them.
+    fn life(&self) -> Option<f64> {
+        let mut v = self.lives.clone();
+        v.sort_by(f64::total_cmp);
+        (v.len() >= 5).then(|| v[v.len() / 2])
+    }
     /// The list at `t` (seconds) -> when each new kill came in. A kill counts from its second look on, with the time of
     /// the first.
     pub fn look(&mut self, t: f64, now: &[Row]) -> Vec<f64> {
-        self.rows.retain(|r| t - r.last <= HOLD);
+        let life = self.life();
+        let lives = &mut self.lives;
+        self.rows.retain(|r| {
+            // missing on the last look with its time up: gone. A new kill in the same place within HOLD was taken for it
+            let up = life.is_some_and(|l| r.last < self.looked && r.last - r.first >= l - 0.75);
+            let stay = t - r.last <= HOLD && !up;
+            if !stay && r.told {
+                lives.push(r.last - r.first);
+            }
+            stay
+        });
+        if self.lives.len() > 15 {
+            self.lives.remove(0);
+        }
+        self.looked = t;
+        // the oldest row's time is up and there are fewer rows than before: it's the one that left, and the others moved up. The
+        // next one was taken for it, and came back as a new kill after being covered for a moment
+        while self.rows.len() > now.len() && !now.is_empty() && life.is_some_and(|l| t - self.rows[0].first >= l + 0.25) {
+            let r = self.rows.remove(0);
+            if r.told {
+                self.lives.push(r.last - r.first);
+            }
+        }
         let mut new = vec![];
         let mut from = 0;
         for r in now {
@@ -378,6 +411,60 @@ mod tests {
         ];
         for (t, ys, want) in looks {
             assert_eq!(f.look(t, &r(ys)), want, "at {t}");
+        }
+    }
+
+    /// The first row leaves, the second moves up and is covered for a moment: still two kills, also once it's known how long rows stay
+    #[test]
+    fn a_row_that_moved_up_is_not_a_new_kill() {
+        let mut f = Feed { lives: vec![6.5; 6], ..Default::default() };
+        let r = |ys: &[usize]| ys.iter().map(|y| Row { y: *y, lines: 80 }).collect::<Vec<_>>();
+        let mut kills = vec![];
+        for i in 0..24 {
+            let t = i as f64 * 0.5;
+            let ys: &[usize] = match t {
+                t if t < 5.0 => &[36],
+                t if t < 7.0 => &[36, 74],
+                10.0 => &[],
+                t if t < 11.5 => &[36],
+                _ => &[],
+            };
+            kills.extend(f.look(t, &r(ys)));
+        }
+        assert_eq!(kills, [0.0, 5.0]);
+    }
+
+    /// Kills in the same place one after the other: once it's known how long a row stays, the next one isn't taken for the old
+    #[test]
+    fn a_kill_soon_after_the_last_row_left() {
+        let mut f = Feed::default();
+        let row = [Row { y: 36, lines: 80 }];
+        let mut kills = 0;
+        // a row stays 5 s; `gap` seconds later the next kill
+        let mut kill = |f: &mut Feed, t: &mut f64, gap: f64| {
+            let start = *t;
+            while *t < start + 5.0 {
+                kills += f.look(*t, &row).len();
+                *t += 0.5;
+            }
+            while *t < start + 5.0 + gap {
+                kills += f.look(*t, &[]).len();
+                *t += 0.5;
+            }
+            kills
+        };
+        let mut t = 0.0;
+        for n in 1..=6 {
+            assert_eq!(kill(&mut f, &mut t, 6.0), n);
+        }
+        assert_eq!(kill(&mut f, &mut t, 1.5), 7);
+        assert_eq!(kill(&mut f, &mut t, 1.0), 8, "this one was missed");
+        // covered in the middle of its time: still the same one
+        let c = t;
+        while t < c + 5.0 {
+            let there = !(c + 2.0..c + 3.5).contains(&t);
+            assert_eq!(f.look(t, if there { &row } else { &[] }).len(), usize::from(t == c + 0.5), "at {}", t - c);
+            t += 0.5;
         }
     }
 

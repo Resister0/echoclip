@@ -45,6 +45,13 @@ impl Editor {
                 _ => {}
             }
         }
+        // a piece's sound that went to rows of its own (U) isn't copied with it: the copy has the clip's sound again.
+        // Rows deleted = it was meant to be silent (a song under it is no row of its own)
+        for g in c.segs.iter_mut().filter(|g| self.p.audio.iter().any(|a| {
+            !a.mute && a.extra.get("src").and_then(|f| f.as_str()).unwrap_or("") == g.src().unwrap_or("") && a.start < g.end && a.end > g.start
+        })) {
+            g.extra.remove("amute");
+        }
         c
     }
 
@@ -232,6 +239,84 @@ mod tests {
         e.undo();
         assert_eq!(e.p.segs.len(), 1);
         assert_eq!(e.total(), 30.0);
+    }
+
+    /// 23 Dec 2026: the copy of a piece whose sound was separated had no sound, and U said it was separate already
+    #[test]
+    fn a_copy_of_a_piece_with_separated_sound_has_sound() {
+        let mut e = Editor::new(PathBuf::from("clip.mp4"), "clip".into(), 10.0, 1920, 1080);
+        e.tracks = 7;
+        e.sel = Some(Sel::Seg(0));
+        e.detach_audio(7, &[-20.0; 7]).unwrap();
+        e.sel = Some(Sel::Seg(0));
+        let c = e.copy_sel();
+        e.paste_copied(&c, 10.0);
+        assert!(e.p.segs[0].extra.contains_key("amute") && !e.p.segs[1].extra.contains_key("amute"));
+        e.sel = Some(Sel::Seg(1));
+        e.detach_audio(7, &[-20.0; 7]).unwrap();
+        // the rows deleted: silent on purpose, and so is the copy
+        let mut song = e.p.audio[0].clone();
+        song.extra.insert("src".into(), serde_json::json!("/m/song.mp3"));
+        e.p.audio = vec![song];
+        e.sel = Some(Sel::Seg(0));
+        assert!(e.copy_sel().segs[0].extra.contains_key("amute"));
+    }
+
+    /// 23 Dec 2026: a copy looks the same as its piece; after dragging it the piece was selected, and Delete took that one
+    #[test]
+    fn a_dragged_copy_stays_selected() {
+        let mut e = Editor::new(PathBuf::from("clip.mp4"), "clip".into(), 10.0, 1920, 1080);
+        e.p.segs = [(0.0, 4.0, 0.0), (0.0, 4.0, 4.0), (6.0, 10.0, 8.0)].map(|(a, b, at)| crate::editor::Seg::new(a, b, at)).to_vec();
+        e.sel = Some(Sel::Seg(1));
+        e.p.segs[1].at = 13.0;
+        e.normalize_segs();
+        assert_eq!(e.sel, Some(Sel::Seg(2)));
+        e.delete_sel(false).unwrap();
+        assert_eq!(e.p.segs.iter().map(|g| g.at).collect::<Vec<_>>(), vec![0.0, 8.0]);
+    }
+
+    /// 23 Dec 2026: a piece made slower pushed the next pieces, but their captions and blurs stayed at the old time
+    #[test]
+    fn slower_takes_what_comes_after_along() {
+        let two = |at: f64| {
+            let mut e = Editor::new(PathBuf::from("clip.mp4"), "clip".into(), 10.0, 1920, 1080);
+            e.p.segs = vec![crate::editor::Seg::new(0.0, 5.0, 0.0), crate::editor::Seg::new(5.0, 10.0, at)];
+            e.p.texts = vec![txt("on the first", 1.0, 2.0, true), txt("on the second", at + 1.0, at + 2.0, true)];
+            e
+        };
+        let mut e = two(5.0);
+        e.set_speed(0, 0.5);
+        assert_eq!((e.p.segs[1].at, e.p.texts[0].start, e.p.texts[1].start), (10.0, 1.0, 11.0));
+        // back to normal: everything as it was
+        e.set_speed(0, 1.0);
+        assert_eq!((e.p.segs[1].at, e.p.texts[1].start), (5.0, 6.0));
+        // a gap takes some of it, or all of it
+        let mut e = two(8.0);
+        e.set_speed(0, 0.5);
+        assert_eq!((e.p.segs[1].at, e.p.texts[1].start), (10.0, 11.0));
+        let mut e = two(12.0);
+        e.set_speed(0, 0.5);
+        assert_eq!((e.p.segs[1].at, e.p.texts[1].start), (12.0, 13.0));
+    }
+
+    /// 23 Dec 2026: a sound row at 0:00 pulled to the left got longer at its start and stayed at 0:00: its sound came late
+    #[test]
+    fn a_sound_row_at_the_start_cant_be_pulled_out_of_place() {
+        let mut e = Editor::new(PathBuf::from("clip.mp4"), "clip".into(), 10.0, 1920, 1080);
+        e.p.segs = vec![crate::editor::Seg::new(5.0, 10.0, 0.0)];
+        e.tracks = 7;
+        e.sel = Some(Sel::Seg(0));
+        e.detach_audio(7, &[-20.0; 7]).unwrap();
+        let before = e.p.audio[0].clone();
+        e.drag = Some(crate::editor::Drag::AudDrag { i: 0, mode: 'l', orig: before.clone(), x0: 500.0, pushed: false });
+        e.tl_mouse("move", 500.0 - 2.0 * e.pps, 0.0);
+        assert_eq!((e.p.audio[0].start, e.p.audio[0].at), (before.start, before.at));
+        // further along the timeline there's room for it
+        e.p.audio[0].at = 1.0;
+        let orig = e.p.audio[0].clone();
+        e.drag = Some(crate::editor::Drag::AudDrag { i: 0, mode: 'l', orig, x0: 500.0, pushed: false });
+        e.tl_mouse("move", 500.0 - 2.0 * e.pps, 0.0);
+        assert_eq!((e.p.audio[0].start, e.p.audio[0].at), (4.0, 0.0));
     }
 
     #[test]

@@ -34,7 +34,7 @@ def collect_js():
     themes = re.search(r"const THEMES = \[(.*?)\];", js, re.S).group(1)
     out += [json.loads('"' + m + '"') for m in re.findall(r'\["\w*", ' + JS_STR, themes)]
     out += ["month", "year", "Get started"]
-    return {sid(t): t for t in out}
+    return {sid(t): t for t in out if t}
 
 if __name__ == "__main__":
     strings, order = {}, {}

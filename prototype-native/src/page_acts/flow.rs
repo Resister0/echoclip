@@ -37,6 +37,17 @@ pub fn turn(rows: &[PgClip], new: Vec<PgClip>) -> Vec<PgClip> {
     out
 }
 
+/// The page's clips with the next page under them. A clip somebody posted meanwhile moves the last one of a page onto the next
+/// one: it came twice, the second time with another clip's picture.
+pub fn join(mut now: Vec<PgClip>, new: Vec<PgClip>) -> Vec<PgClip> {
+    for c in new {
+        if !now.iter().any(|n| n.id == c.id) {
+            now.push(c);
+        }
+    }
+    now
+}
+
 /// every clip of the page in one order, once the server sent them all: a game is then picked without asking it again
 #[derive(Default)]
 pub struct All {
@@ -50,7 +61,9 @@ impl All {
         if page <= 1 {
             self.ids.clear();
         }
-        self.ids.extend(clips.iter().map(|c| c.id.clone()));
+        for c in clips.iter().filter(|c| !self.ids.contains(&c.id)).collect::<Vec<_>>() {
+            self.ids.push(c.id.clone());
+        }
         (self.sort, self.done) = (sort.into(), !more);
     }
     pub fn forget(&mut self) {
@@ -84,6 +97,17 @@ mod tests {
         rows.push(PgClip { shown: true, ..c("one more", "", 900) });
         assert!(!keeps(&rows, "0"), "its row goes with this list, so its picture is a new one");
         assert!(keeps(&rows, "1"));
+    }
+
+    #[test]
+    fn a_clip_that_moved_to_the_next_page_comes_once() {
+        let v = join(vec![c("a", "", 0), c("b", "", 1)], vec![c("b", "", 2), c("d", "", 2)]);
+        assert_eq!(v.iter().map(|x| (x.id.to_string(), x.pic)).collect::<Vec<_>>(), [("a".into(), 0), ("b".into(), 1), ("d".into(), 2)]);
+        let mut all = All::default();
+        all.heard(1, "new", &v[..2], true);
+        all.heard(2, "new", &v[1..], false);
+        let rows: Vec<PgClip> = v.iter().map(|x| PgClip { shown: true, ..x.clone() }).collect();
+        assert_eq!(all.of(&rows, "", "new").unwrap().len(), 3);
     }
 
     #[test]

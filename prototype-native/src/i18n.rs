@@ -114,11 +114,16 @@ pub fn save_download(code: &str, version: u64, body: &str) -> Result<(), String>
     std::fs::rename(&tmp, dir.join(format!("{code}.json"))).map_err(|e| e.to_string())
 }
 
-/// the system's language as one of LANGS ("en" when there's no pack for it)
-pub fn system_lang() -> String {
+/// the system's language as it is, also one Echo has no pack for: "fi", "ko" (captions go by it)
+pub fn system_code() -> String {
     let raw = system_locale().to_lowercase();
     let code = raw.split(['-', '_', '.']).next().unwrap_or("").to_string();
-    let code = if code == "nb" || code == "nn" { "no".to_string() } else { code };
+    if code == "nb" || code == "nn" { "no".into() } else { code }
+}
+
+/// the system's language as one of LANGS ("en" when there's no pack for it)
+pub fn system_lang() -> String {
+    let code = system_code();
     if LANGS.iter().any(|(c, _)| *c == code) { code } else { "en".into() }
 }
 
@@ -227,6 +232,12 @@ pub fn tr(s: &str) -> String {
     }
     t.memo.insert(s.to_string(), out.clone());
     out
+}
+
+/// several sentences that stand together, each with its own translation. 23 Dec 2026: put together first, no pack knew the whole text and
+/// all of it stayed English (the size's hint in a small window)
+pub fn tr_all(parts: &[String]) -> String {
+    parts.iter().map(|s| tr(s)).collect()
 }
 
 /// a settings search hit: q (lower case) in the English words or in the picked language's.
@@ -378,6 +389,15 @@ mod tests {
         assert!(finds("When you shout", "shout"));
         assert!(finds("When you shout", "кричите"));
         assert!(!finds("When you shout", "запись"));
+    }
+
+    #[test]
+    fn sentences_that_stand_together_are_translated_one_by_one() {
+        let _turn = turn();
+        load(&[("Its size is {} %.", "Die Größe ist {} %."), (" This window is too small.", " Dieses Fenster ist zu klein.")]);
+        let two = ["Its size is 115 %.".to_string(), " This window is too small.".to_string()];
+        assert_eq!(tr_all(&two), "Die Größe ist 115 %. Dieses Fenster ist zu klein.");
+        assert_eq!(tr(&tr_all(&two)), tr_all(&two), "the page's own translation leaves it as it is");
     }
 
     #[test]

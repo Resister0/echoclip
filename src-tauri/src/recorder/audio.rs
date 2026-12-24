@@ -174,69 +174,30 @@ pub(super) fn linux_mic_source(mic_name: &str) -> Option<String> {
 /// are matched to the source with the same card name, else the default.
 #[cfg(target_os = "linux")]
 fn linux_mic(mic_name: String, buf: Buf, stop: Arc<AtomicBool>, rate: u32, ch: u16) {
-    use std::io::Read;
     let dev = linux_mic_source(&mic_name);
     if dev.is_none() && !mic_name.is_empty() { log_line(&format!("audio: mic '{mic_name}' not found, using the system default")); }
     let device = dev.clone().unwrap_or_else(|| "@DEFAULT_SOURCE@".into());
-    let mut child = match sys_cmd("parec")
-        .args([&format!("--device={device}"), "--format=float32le", &format!("--rate={rate}"), &format!("--channels={ch}"), "--raw", "--latency-msec=20",
-            "--client-name=Echo", "--stream-name=Echo microphone"])
-        .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn()
-    {
-        Ok(c) => c,
-        Err(e) => { log_line(&format!("audio: mic capture needs parec ({}): {e}", crate::linuxutil::install_cmd("pulseaudio-utils"))); return; }
-    };
     CAP_DEV.lock().unwrap()[1] = device.clone();
     log_line(&format!("audio: mic via parec {} (shared with other apps)",
         dev.as_deref().map(|d| format!("'{}'", mic_label(d))).unwrap_or_else(|| "system default".into())));
-    let mut out = child.stdout.take().unwrap();
-    let mut b = vec![0u8; 4096 * 4];
-    let mut rest: Vec<u8> = Vec::new();
-    while !stop.load(Ordering::Relaxed) {
-        let n = match out.read(&mut b) {
-            Ok(0) | Err(_) => { if !stop.load(Ordering::Relaxed) { log_line("audio: mic capture ended (device gone?)"); } break; }
-            Ok(n) => n,
-        };
-        rest.extend_from_slice(&b[..n]);
-        let whole = rest.len() / 4 * 4;
-        {
-            let mut q = buf.lock().unwrap();
-            for c in rest[..whole].chunks_exact(4) { q.push_back(f32::from_le_bytes([c[0], c[1], c[2], c[3]])); }
-            cap_queue(&mut q, rate, ch as usize);
-        }
-        rest.drain(..whole);
-    }
-    let _ = child.kill();
-    let _ = child.wait();
+    let open = || {
+        let mut c = sys_cmd("parec");
+        c.args([&format!("--device={device}"), "--format=float32le", &format!("--rate={rate}"), &format!("--channels={ch}"), "--raw", "--latency-msec=20",
+            "--client-name=Echo", "--stream-name=Echo microphone"]);
+        c
+    };
+    super::parec::run("mic", &open, &buf, &stop, rate, ch);
 }
 
 #[cfg(target_os = "linux")]
 fn linux_desktop_audio(dev: String, buf: Buf, stop: Arc<AtomicBool>, rate: u32, ch: u16) {
-    use std::io::Read;
-    let mut child = match sys_cmd("parec")
-        .args([&format!("--device={dev}"), "--format=float32le", &format!("--rate={rate}"), &format!("--channels={ch}"), "--raw", "--latency-msec=20"])
-        .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn()
-    {
-        Ok(c) => c,
-        Err(e) => { log_line(&format!("audio: desktop capture needs parec ({}): {e}", crate::linuxutil::install_cmd("pulseaudio-utils"))); return; }
-    };
     log_line(&format!("audio: sound via parec {dev}"));
-    let mut out = child.stdout.take().unwrap();
-    let mut b = vec![0u8; 4096 * 4];
-    let mut rest: Vec<u8> = Vec::new();
-    while !stop.load(Ordering::Relaxed) {
-        let n = match out.read(&mut b) { Ok(0) | Err(_) => break, Ok(n) => n };
-        rest.extend_from_slice(&b[..n]);
-        let whole = rest.len() / 4 * 4;
-        {
-            let mut q = buf.lock().unwrap();
-            for c in rest[..whole].chunks_exact(4) { q.push_back(f32::from_le_bytes([c[0], c[1], c[2], c[3]])); }
-            cap_queue(&mut q, rate, ch as usize);
-        }
-        rest.drain(..whole);
-    }
-    let _ = child.kill();
-    let _ = child.wait();
+    let open = || {
+        let mut c = sys_cmd("parec");
+        c.args([&format!("--device={dev}"), "--format=float32le", &format!("--rate={rate}"), &format!("--channels={ch}"), "--raw", "--latency-msec=20"]);
+        c
+    };
+    super::parec::run("desktop", &open, &buf, &stop, rate, ch);
 }
 
 /// Device each capture is using right now: [desktop, mic, voice chat device] ("" = none / not started). health() compares them
@@ -267,94 +228,109 @@ fn spawn_capture(slot: usize, mic_name: String, buf: Buf, stop: Arc<AtomicBool>,
         let what = ["desktop", "mic", "voice chat device"][slot];
         // 8 Dec 2026: what the mic delivered - samples, whether any wasn't exactly 0, and how many make 10 s
         let (got, heard, need) = (Arc::new(std::sync::atomic::AtomicU64::new(0)), Arc::new(AtomicBool::new(false)), Arc::new(std::sync::atomic::AtomicU64::new(u64::MAX)));
-        let (g, h) = (got.clone(), heard.clone());
-        let res = (|| -> Result<cpal::Stream, String> {
-            let host = cpal::default_host();
-            let chosen = if !mic_name.is_empty() {
-                let hit = |d: &cpal::Device| d.name().map_or(false, |n| n == mic_name);
-                let d = if mic { host.input_devices().ok().and_then(|mut it| it.find(hit)) } else { host.output_devices().ok().and_then(|mut it| it.find(hit)) };
-                if d.is_none() {
-                    log_line(&format!("audio: {what} '{mic_name}' not found - {}", if slot == 2 { "the voice chat track stays silent until it's back".to_string() } else { format!("using the {} default", if cfg!(windows) { "Windows" } else { "system" }) }));
-                }
-                d
-            } else {
-                None
-            };
-            let dev = match chosen {
-                Some(d) => Some(d),
-                None if slot == 2 => None, // a missing voice chat device: silent, not the default (that's the desktop sound)
-                None if mic => host.default_input_device(),
-                None => host.default_output_device(),
-            }
-            .ok_or("no device")?;
-            CAP_DEV.lock().unwrap()[slot] = dev.name().unwrap_or_default();
-            let cfg = if mic { dev.default_input_config() } else { dev.default_output_config() }.map_err(err)?;
-            log_line(&format!("audio: {what} '{}' {:?} {}Hz {}ch",
-                dev.name().unwrap_or_default(), cfg.sample_format(), cfg.sample_rate().0, cfg.channels()));
-            let (in_rate, cin, cout) = (cfg.sample_rate().0, cfg.channels() as usize, ch as usize);
-            need.store(in_rate as u64 * cin as u64 * 10, Ordering::Relaxed);
-            if in_rate != rate {
-                log_line(&format!("audio: {what} resampling {in_rate} -> {rate} Hz"));
-            }
-            let errf = move |e: cpal::StreamError| {
-                log_line(&format!("audio: {what} stream error: {e}"));
-                // headset unplugged / wireless dongle off: this source stays silent until a restart picks the
-                // (new) default device
-                if matches!(e, cpal::StreamError::DeviceNotAvailable) {
-                    ask_restart(&format!("audio: {what} device disappeared"));
-                }
-            };
-            let b = buf.clone();
-            let mut rs = Resampler::new(in_rate, rate, cin, cout);
-            let mut tmp: Vec<f32> = Vec::new();
-            let s = match cfg.sample_format() {
-                cpal::SampleFormat::F32 => dev.build_input_stream(
-                    &cfg.config(),
-                    move |d: &[f32], _: &cpal::InputCallbackInfo| {
-                        super::micwatch::note_level(d, &g, &h);
-                        rs.push(d, &mut b.lock().unwrap())
-                    },
-                    errf, None),
-                cpal::SampleFormat::I16 => dev.build_input_stream(
-                    &cfg.config(),
-                    move |d: &[i16], _: &cpal::InputCallbackInfo| {
-                        tmp.clear();
-                        tmp.extend(d.iter().map(|s| *s as f32 / 32768.0));
-                        super::micwatch::note_level(&tmp, &g, &h);
-                        rs.push(&tmp, &mut b.lock().unwrap());
-                    },
-                    errf, None),
-                cpal::SampleFormat::I32 => dev.build_input_stream(
-                    &cfg.config(),
-                    move |d: &[i32], _: &cpal::InputCallbackInfo| {
-                        tmp.clear();
-                        tmp.extend(d.iter().map(|s| *s as f32 / 2147483648.0));
-                        super::micwatch::note_level(&tmp, &g, &h);
-                        rs.push(&tmp, &mut b.lock().unwrap());
-                    },
-                    errf, None),
-                f => return Err(format!("unsupported sample format {f:?}")),
-            }
-            .map_err(err)?;
-            s.play().map_err(err)?;
-            Ok(s)
-        })();
-        match res {
-            Ok(_stream) => {
-                log_line(&format!("audio: {what} capture running"));
-                let mut watch = super::micwatch::Watch::new(mic);
-                let name = CAP_DEV.lock().unwrap()[1].clone();
-                let mut own = Some(_stream);
-                while !stop.load(Ordering::Relaxed) {
-                    std::thread::sleep(Duration::from_millis(200));
-                    if watch.tick((got.load(Ordering::Relaxed), heard.load(Ordering::Relaxed), need.load(Ordering::Relaxed)), &name, &buf, rate, ch) {
-                        own = None; // the voice-call stream feeds the queue now
+        let mut tries = 0u32; // a device that's busy at the start (a program has it to itself) stayed silent until the next restart
+        loop {
+            let (g, h) = (got.clone(), heard.clone());
+            let res = (|| -> Result<cpal::Stream, String> {
+                let host = cpal::default_host();
+                let chosen = if !mic_name.is_empty() {
+                    let hit = |d: &cpal::Device| d.name().map_or(false, |n| n == mic_name);
+                    let d = if mic { host.input_devices().ok().and_then(|mut it| it.find(hit)) } else { host.output_devices().ok().and_then(|mut it| it.find(hit)) };
+                    if d.is_none() && tries == 0 {
+                        log_line(&format!("audio: {what} '{mic_name}' not found - {}", if slot == 2 { "the voice chat track stays silent until it's back".to_string() } else { format!("using the {} default", if cfg!(windows) { "Windows" } else { "system" }) }));
                     }
+                    d
+                } else {
+                    None
+                };
+                let dev = match chosen {
+                    Some(d) => Some(d),
+                    None if slot == 2 => None, // a missing voice chat device: silent, not the default (that's the desktop sound)
+                    None if mic => host.default_input_device(),
+                    None => host.default_output_device(),
                 }
-                watch.end();
-                drop(own);
+                .ok_or("no device")?;
+                CAP_DEV.lock().unwrap()[slot] = dev.name().unwrap_or_default();
+                let cfg = if mic { dev.default_input_config() } else { dev.default_output_config() }.map_err(err)?;
+                if tries == 0 {
+                    log_line(&format!("audio: {what} '{}' {:?} {}Hz {}ch",
+                        dev.name().unwrap_or_default(), cfg.sample_format(), cfg.sample_rate().0, cfg.channels()));
+                }
+                let (in_rate, cin, cout) = (cfg.sample_rate().0, cfg.channels() as usize, ch as usize);
+                need.store(in_rate as u64 * cin as u64 * 10, Ordering::Relaxed);
+                if in_rate != rate {
+                    log_line(&format!("audio: {what} resampling {in_rate} -> {rate} Hz"));
+                }
+                let errf = move |e: cpal::StreamError| {
+                    log_later(&format!("audio: {what} stream error: {e}"));
+                    // headset unplugged / wireless dongle off: this source stays silent until a restart picks the
+                    // (new) default device
+                    // Windows: cpal's capture is over after every error, not only this one
+                    if cfg!(windows) || matches!(e, cpal::StreamError::DeviceNotAvailable) {
+                        ask_restart(&format!("audio: {what} device disappeared"));
+                    }
+                };
+                let b = buf.clone();
+                let mut rs = Resampler::new(in_rate, rate, cin, cout);
+                let mut tmp: Vec<f32> = Vec::new();
+                let s = match cfg.sample_format() {
+                    cpal::SampleFormat::F32 => dev.build_input_stream(
+                        &cfg.config(),
+                        move |d: &[f32], _: &cpal::InputCallbackInfo| {
+                            super::micwatch::note_level(d, &g, &h);
+                            rs.push(d, &mut b.lock().unwrap())
+                        },
+                        errf, None),
+                    cpal::SampleFormat::I16 => dev.build_input_stream(
+                        &cfg.config(),
+                        move |d: &[i16], _: &cpal::InputCallbackInfo| {
+                            tmp.clear();
+                            tmp.extend(d.iter().map(|s| *s as f32 / 32768.0));
+                            super::micwatch::note_level(&tmp, &g, &h);
+                            rs.push(&tmp, &mut b.lock().unwrap());
+                        },
+                        errf, None),
+                    cpal::SampleFormat::I32 => dev.build_input_stream(
+                        &cfg.config(),
+                        move |d: &[i32], _: &cpal::InputCallbackInfo| {
+                            tmp.clear();
+                            tmp.extend(d.iter().map(|s| *s as f32 / 2147483648.0));
+                            super::micwatch::note_level(&tmp, &g, &h);
+                            rs.push(&tmp, &mut b.lock().unwrap());
+                        },
+                        errf, None),
+                    f => return Err(format!("unsupported sample format {f:?}")),
+                }
+                .map_err(err)?;
+                s.play().map_err(err)?;
+                Ok(s)
+            })();
+            match res {
+                Ok(_stream) => {
+                    log_line(&format!("audio: {what} capture running"));
+                    let mut watch = super::micwatch::Watch::new(mic);
+                    let name = CAP_DEV.lock().unwrap()[1].clone();
+                    let mut own = Some(_stream);
+                    while !stop.load(Ordering::Relaxed) {
+                        std::thread::sleep(Duration::from_millis(200));
+                        if watch.tick((got.load(Ordering::Relaxed), heard.load(Ordering::Relaxed), need.load(Ordering::Relaxed)), &name, &buf, rate, ch) {
+                            own = None; // the voice-call stream feeds the queue now
+                        }
+                    }
+                    watch.end();
+                    drop(own);
+                    return;
+                }
+                Err(e) if tries == 0 => log_line(&format!("audio: {what} unavailable: {e} - Echo keeps trying")),
+                Err(_) => {}
             }
-            Err(e) => log_line(&format!("audio: {what} unavailable: {e}")),
+            // every 10 s, after a minute every 30
+            tries += 1;
+            let until = Instant::now() + Duration::from_secs(if tries < 6 { 10 } else { 30 });
+            while Instant::now() < until {
+                if stop.load(Ordering::Relaxed) { return; }
+                std::thread::sleep(Duration::from_millis(200));
+            }
         }
     });
 }
@@ -574,7 +550,7 @@ fn app_supervisor(groups: [Group; 4], stop: Arc<AtomicBool>, rate: u32, ch: u16)
                     let src = AppSrc { pid, buf: Arc::new(Mutex::new(VecDeque::new())), stop: Arc::new(AtomicBool::new(false)), name: app_shown(&name), heard: Default::default() };
                     let (b, st, all) = (src.buf.clone(), src.stop.clone(), stop.clone());
                     let what = APP_TRACKS[k];
-                    log_line(&format!("audio: {what} track <- {name} (pid {pid})"));
+                    log_later(&format!("audio: {what} track <- {name} (pid {pid})"));
                     std::thread::spawn(move || {
                         let st2 = st.clone();
                         let r = crate::winutil::app_loopback(pid, rate, ch, st.clone(), |x| {
@@ -584,7 +560,7 @@ fn app_supervisor(groups: [Group; 4], stop: Arc<AtomicBool>, rate: u32, ch: u16)
                             cap_queue(&mut q, rate, ch as usize);
                         });
                         if let Err(e) = r {
-                            log_line(&format!("audio: {what} capture of pid {pid} failed: {e}"));
+                            log_later(&format!("audio: {what} capture of pid {pid} failed: {e}"));
                         }
                         st.store(true, Ordering::Relaxed); // supervisor drops it
                     });
@@ -650,7 +626,7 @@ fn app_supervisor(groups: [Group; 4], stop: Arc<AtomicBool>, rate: u32, ch: u16)
                 if k == 1 && call_only_app(&s.binary, &s.name).is_some_and(|a| !called.get(&a).is_some_and(|t| t.elapsed() < CALL_TAIL)) { continue; }
                 want[k].push(s.index);
                 if logged.insert(s.index) {
-                    log_line(&format!("audio: {} track <- {} (stream {}{})", APP_TRACKS[k], if s.binary.is_empty() { &s.name } else { &s.binary }, s.index,
+                    log_later(&format!("audio: {} track <- {} (stream {}{})", APP_TRACKS[k], if s.binary.is_empty() { &s.name } else { &s.binary }, s.index,
                         s.pid.map(|p| format!(", pid {p}")).unwrap_or_default()));
                 }
             }
@@ -1031,7 +1007,7 @@ impl Writer {
                         slow_since.get_or_insert_with(Instant::now);
                     } else if let Some(t) = slow_since.take() {
                         if last_log.elapsed() > Duration::from_secs(10) {
-                            log_line(&format!("audio: ffmpeg read the sound slowly for {:.1} s (up to {} ms waiting, kept - nothing lost)",
+                            log_later(&format!("audio: ffmpeg read the sound slowly for {:.1} s (up to {} ms waiting, kept - nothing lost)",
                                 t.elapsed().as_secs_f64(), worst * 1000 / bytes_per_sec.max(1)));
                             last_log = Instant::now();
                         }
@@ -1047,7 +1023,7 @@ impl Writer {
                 }
                 // one write stuck for a second or more = ffmpeg stopped reading (disk, a busy PC); counted in hiccups.rs
                 let ms = t.elapsed().as_millis() as u64;
-                crate::hiccups::note("audio-pipe", ms, 1000, log_line, || format!("audio: one write of sound to ffmpeg took {ms} ms (ffmpeg stopped reading for a moment; the sound waited in memory)"));
+                crate::hiccups::note("audio-pipe", ms, 1000, log_later, || format!("audio: one write of sound to ffmpeg took {ms} ms until {} (ffmpeg stopped reading for a moment; the sound waited in memory)", super::clock()));
                 AUDIO_WROTE_AT.store(now_ms(), Ordering::Relaxed);
             }
         });
@@ -1077,7 +1053,7 @@ impl Writer {
             if now_ms().saturating_sub(DROPPED.1.load(Ordering::Relaxed)) >= 60_000 {
                 DROPPED.1.store(now_ms(), Ordering::Relaxed);
                 DROPPED.0.store(0, Ordering::Relaxed);
-                log_line(&format!("audio: ffmpeg didn't read the sound for over {} s - {ms} ms dropped (written once a minute)", Self::MAX_WAIT));
+                log_later(&format!("audio: ffmpeg didn't read the sound for over {} s - {ms} ms dropped (written once a minute)", Self::MAX_WAIT));
             }
         }
         true
@@ -1155,13 +1131,13 @@ pub(super) fn audio_thread(out: ChildStdin, stop: Arc<AtomicBool>, rate: u32, ch
     let mono0 = Instant::now();
     while !stop.load(Ordering::Relaxed) {
         std::thread::sleep(Duration::from_millis(10));
-        crate::hiccups::tick(log_line); // the 10-minute summaries of rare problems (cheap, checks once a second)
+        crate::hiccups::tick(log_later); // the 10-minute summaries of rare problems (cheap, checks once a second)
         let wall = SystemTime::now().duration_since(wall0).map(|d| d.as_secs_f64()).unwrap_or(-1e9);
         let drift = wall - mono0.elapsed().as_secs_f64();
         let target = sound_target(start.elapsed().as_secs_f64(), if wall_paced { drift } else { 0.0 }, rate);
         let behind = target.saturating_sub(written);
         if wall_paced && drift.abs() > 0.1 && last_drift_log.elapsed() > Duration::from_secs(600) {
-            log_line(&format!("audio: the time of day is {drift:+.2} s off the PC's timer since the start - the sound follows the time of day, like the picture"));
+            log_later(&format!("audio: the time of day is {drift:+.2} s off the PC's timer since the start - the sound follows the time of day, like the picture"));
             last_drift_log = Instant::now();
         }
         // A real clock jump / PC sleep: wall clock and monotonic clock disagree, or we're absurdly far behind
@@ -1169,7 +1145,7 @@ pub(super) fn audio_thread(out: ChildStdin, stop: Arc<AtomicBool>, rate: u32, ch
         // on a GTX 1660 Super) is NOT one: restarting threw the replay buffer away every minute. Then
         // the catch-up below writes the missed time (silence) so audio stays in sync with the video.
         if drift.abs() > 3.0 || behind > rate as u64 * 30 {
-            log_line(&format!("audio: clock jump (PC sleep / clock change?): wall clock {drift:+.1} s, audio {:.1} s behind - restarting the recorder",
+            log_later(&format!("audio: clock jump (PC sleep / clock change?): wall clock {drift:+.1} s, audio {:.1} s behind - restarting the recorder",
                 behind as f64 / rate as f64));
             RESTART_REC.store(true, Ordering::Relaxed);
             return;
@@ -1177,12 +1153,12 @@ pub(super) fn audio_thread(out: ChildStdin, stop: Arc<AtomicBool>, rate: u32, ch
         let n = (behind as usize) * ch;
         if n > rate as usize * ch / 6 && last_slow_log.elapsed() > Duration::from_secs(10) {
             // writing to ffmpeg took long (it read our audio slowly) - only logged, handled below
-            log_line(&format!("audio: writer fell behind by {} ms", n / ch * 1000 / rate as usize));
+            log_later(&format!("audio: writer fell behind by {} ms", n / ch * 1000 / rate as usize));
             last_slow_log = Instant::now();
         }
         if last_skip_log.elapsed() > Duration::from_secs(300) {
             if skipped.get() > 0 {
-                log_line(&format!("audio: sound was waiting too long, caught up {} ms in 5 min", skipped.get() * 1000 / rate as usize));
+                log_later(&format!("audio: sound was waiting too long, caught up {} ms in 5 min", skipped.get() * 1000 / rate as usize));
             }
             skipped.set(0);
             last_skip_log = Instant::now();
@@ -1298,7 +1274,7 @@ pub(super) fn audio_thread(out: ChildStdin, stop: Arc<AtomicBool>, rate: u32, ch
         }
         written = target;
     }
-    crate::hiccups::flush(log_line); // what was counted and not said yet goes in the log before the recorder stops
+    crate::hiccups::flush(log_later); // what was counted and not said yet goes in the log before the recorder stops
 }
 
 /// Frames of sound that should be written by now. The picture on Windows carries the time of day, which Windows

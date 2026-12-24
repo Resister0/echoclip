@@ -2,7 +2,6 @@ src-tauri/target/
 src-tauri/gen/
 *.exe
 desktop.ini
-src-tauri/Quit)
 /Echo
 /Echo.old
 cloud/.wrangler/
@@ -14,7 +13,6 @@ clipper_ffmpeg.log
 .flatpak-builder/
 /build-dir/
 /repo/
-/flatpak/flathub/
 
 # design tool state - never commit or deploy
 .taste-skill/

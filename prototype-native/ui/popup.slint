@@ -1,114 +1,200 @@
-// the in-game "Clip saved" popup (Echo's toast.html): its own small always-on-top window that never takes
+// the in-game "Clip saved" popup: its own small always-on-top window that never takes
 // focus (Windows: WS_EX_NOACTIVATE via Echo's winutil::make_overlay, shown with SW_SHOWNOACTIVATE). src/popup.rs.
 import { T } from "theme.slint";
 import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
+
+export struct PopNote {
+    head: string,
+    sub: string,
+    ok: bool,
+    wraps: bool,   // a sentence: all of it is shown, on up to three lines
+    icon: image,
+    has-icon: bool,
+    pic: int,      // which picture it is: the same number = the same picture
+}
+
+// The square with the tick, the cross or the game's icon
+component Badge inherits Rectangle {
+    in property <PopNote> n;
+    in property <color> grad-a;
+    in property <color> grad-b;
+    width: 34px;
+    height: 34px;
+    border-radius: T.r-m;
+    background: root.n.has-icon ? #ffffff14 : root.n.ok ? @linear-gradient(135deg, root.grad-a 0%, root.grad-b 100%) : #fb5c7c;
+    if root.n.has-icon: Image {
+        width: 30px;
+        height: 30px;
+        source: root.n.icon;
+        image-fit: contain;
+    }
+    if !root.n.has-icon: Path {
+        width: 18px;
+        height: 18px;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        commands: root.n.ok ? "M5 12.5l4.5 4.5L19 7.5" : "M7 7l10 10M17 7L7 17";
+        stroke: white;
+        stroke-width: 2.4px;
+        stroke-line-cap: round;
+        stroke-line-join: round;
+    }
+    // the game's icon with a small tick on it
+    if root.n.has-icon: Rectangle {
+        x: parent.width - 12px;
+        y: parent.height - 12px;
+        width: 17px;
+        height: 17px;
+        border-radius: self.height / 2;
+        border-width: 2px;
+        border-color: #141418;
+        background: @linear-gradient(135deg, root.grad-a 0%, root.grad-b 100%);
+        Path {
+            width: 10px;
+            height: 10px;
+            viewbox-width: 24;
+            viewbox-height: 24;
+            commands: "M5 12.5l4.5 4.5L19 7.5";
+            stroke: white;
+            stroke-width: 3.2px;
+            stroke-line-cap: round;
+            stroke-line-join: round;
+        }
+    }
+}
+
+// The two texts of one message, as wide and as high as they need
+component Words inherits Rectangle {
+    in property <PopNote> n;
+    in property <bool> shown;
+    in property <bool> fade;
+    property <bool> two: root.n.sub != "";
+    width: max(head.width, root.two ? sub.width : 0px);
+    height: head.height + (root.two ? 1px + sub.height : 0px);
+    opacity: root.shown ? 1 : 0;
+    // the old words are gone before the new ones come, two texts on top of each other can't be read
+    animate opacity { duration: root.shown ? 140ms : 80ms; delay: root.shown ? 80ms : 0ms; enabled: root.fade; }
+    head := Text {
+        x: 0px;
+        y: 0px;
+        width: min(self.preferred-width + 1px, 262px);
+        height: self.preferred-height;
+        text: Tr.t(root.n.head);
+        font-size: T.fs-m;
+        font-weight: 600;
+        color: #f5f5f7;
+        overflow: elide;
+        font-family: "Cantarell";
+    }
+    // what went wrong is read to the end: up to three lines. A game's name stays on one
+    sub := Text {
+        x: 0px;
+        y: head.height + 1px;
+        width: min(one.preferred-width + 1px, 262px);
+        height: min(self.preferred-height, 48px);
+        text: Tr.t(root.n.sub);
+        font-size: T.fs-s;
+        color: root.n.ok ? #a0a0ab : #c4c4cc;
+        wrap: root.n.wraps ? word-wrap : no-wrap;
+        overflow: elide;
+        font-family: "Cantarell";
+    }
+    one := Text { // the whole line's length
+        visible: false;
+        text: sub.text;
+        font-size: sub.font-size;
+        font-family: sub.font-family;
+    }
+}
+
 export component PopupWin inherits Window {
-    in property <string> head;
-    in property <string> sub;
-    in property <bool> ok: true;
-    in property <image> game-icon;
-    in property <bool> has-icon;
+    in property <PopNote> a;
+    in property <PopNote> b;
+    // which of the two is on show
+    in property <bool> second;
     // Settings > Appearance > Animations (src/motion.rs); this window has its own T, so it comes in here
     in property <bool> motion: true;
+    // the card is up: a new message glides to its size. Off while it's hidden, it opens at the right size
+    in property <bool> glide;
     in property <color> grad-a: #8b6cff;
     in property <color> grad-b: #4f7bff;
-    // fade in + the content slides in from the right (.t / .t.on in toast.html). The card itself stays put: popup.rs
+    // fade in + the content slides in from the right. The card itself stays put: popup.rs
     // clips the window to the card's rounded shape (SetWindowRgn), so nothing may be drawn outside it.
     in-out property <bool> on;
-    // the card's width (logical px): popup.rs reads it to cut the window to the card
+    // the card's size at this moment (logical px): popup.rs cuts the window to it, also while it changes
     out property <length> card-w: card.width;
+    out property <length> card-h: card.height;
     title: "Echo popup";
     no-frame: true;
     always-on-top: true;
     background: transparent;
     // 11 Nov 2026: was 360x84 with a 10 px see-through margin. On a tester's PC (AMD) see-through didn't work and the
-    // whole window drew BLACK around and left of the card. Now the window is the widest card (340 x 58) and popup.rs
-    // clips it to the card, so even without see-through only the card shows.
+    // whole window drew BLACK around and left of the card. Now the window is the largest card (340 x 96) and popup.rs
+    // clips it to the card, so even without see-through only the card shows. uiscale.rs POPUP has the same numbers.
     width: 340px;
-    height: 58px;
+    height: 96px;
     card := Rectangle {
         x: parent.width - self.width;
         y: 0px;
-        width: min(max(hl.preferred-width, 220px), 340px);
-        height: 58px;
+        // 12 + the square 34 + 12 + the words + 16
+        property <length> words-w: root.second ? wb.width : wa.width;
+        property <length> words-h: root.second ? wb.height : wa.height;
+        width: min(max(self.words-w + 74px, 220px), 340px);
+        height: min(max(self.words-h + 20px, 58px), 96px);
+        animate width, height { duration: 240ms; easing: cubic-bezier(0.3, 0, 0.1, 1); enabled: root.motion && root.glide; }
         opacity: root.on ? 1 : 0;
         animate opacity { duration: 200ms; enabled: root.motion; }
         border-radius: T.r-l;
+        clip: true;
         background: #141418f2;
-        border-width: 1phx;
-        border-color: #ffffff1c;
-        hl := HorizontalLayout {
+        inner := Rectangle {
             x: root.on ? 0px : 14px;
-            animate x { duration: 250ms; easing: cubic-bezier(0.2, 0.9, 0.3, 1.2); enabled: root.motion; }
-            padding-left: 12px;
-            padding-right: 16px;
-            spacing: 12px;
-            alignment: start;
-            Rectangle {
-                y: 12px;
+            width: parent.width;
+            height: parent.height;
+            animate x { duration: 250ms; easing: cubic-bezier(0.2, 0.9, 0.3, 1); enabled: root.motion; }
+            // One square for both messages: it goes along with the card's left edge. The same picture just stays. Another one comes when the
+            // old one is gone: a game's icon is smaller than the square, which stuck out around it while both were there
+            spot := Rectangle {
+                x: 12px;
+                y: (card.height - self.height) / 2;
                 width: 34px;
                 height: 34px;
-                border-radius: T.r-m;
-                background: root.has-icon ? #ffffff14 : root.ok ? @linear-gradient(135deg, root.grad-a 0%, root.grad-b 100%) : #fb5c7c;
-                if root.has-icon: Image {
-                    width: 30px;
-                    height: 30px;
-                    source: root.game-icon;
-                    image-fit: contain;
+                property <bool> fade: root.motion && root.glide && (root.a.pic != root.b.pic || root.a.ok != root.b.ok);
+                Badge {
+                    n: root.a;
+                    grad-a: root.grad-a;
+                    grad-b: root.grad-b;
+                    opacity: root.second ? 0 : 1;
+                    animate opacity { duration: root.second ? 80ms : 140ms; delay: root.second ? 0ms : 80ms; enabled: parent.fade; }
                 }
-                if !root.has-icon: Path {
-                    width: 18px;
-                    height: 18px;
-                    viewbox-width: 24;
-                    viewbox-height: 24;
-                    commands: root.ok ? "M5 12.5l4.5 4.5L19 7.5" : "M7 7l10 10M17 7L7 17";
-                    stroke: white;
-                    stroke-width: 2.4px;
-                    stroke-line-cap: round;
-                    stroke-line-join: round;
-                }
-                // the game's icon with a small tick on it
-                if root.has-icon: Rectangle {
-                    x: parent.width - 12px;
-                    y: parent.height - 12px;
-                    width: 17px;
-                    height: 17px;
-                    border-radius: self.height / 2;
-                    border-width: 2px;
-                    border-color: #141418;
-                    background: @linear-gradient(135deg, root.grad-a 0%, root.grad-b 100%);
-                    Path {
-                        width: 10px;
-                        height: 10px;
-                        viewbox-width: 24;
-                        viewbox-height: 24;
-                        commands: "M5 12.5l4.5 4.5L19 7.5";
-                        stroke: white;
-                        stroke-width: 3.2px;
-                        stroke-line-cap: round;
-                        stroke-line-join: round;
-                    }
+                Badge {
+                    n: root.b;
+                    grad-a: root.grad-a;
+                    grad-b: root.grad-b;
+                    opacity: root.second ? 1 : 0;
+                    animate opacity { duration: root.second ? 140ms : 80ms; delay: root.second ? 80ms : 0ms; enabled: parent.fade; }
                 }
             }
-            VerticalLayout {
-                alignment: center;
-                spacing: 1px;
-                Text {
-                    text: Tr.t(root.head);
-                    font-size: T.fs-m;
-                    font-weight: 600;
-                    color: #f5f5f7;
-                    font-family: "Cantarell";
-                }
-                Text {
-                    text: Tr.t(root.sub);
-                    font-size: T.fs-s;
-                    color: #a0a0ab;
-                    overflow: elide;
-                    max-width: 260px;
-                    font-family: "Cantarell";
-                }
+            wa := Words {
+                x: 58px;
+                y: (card.height - self.height) / 2;
+                n: root.a;
+                shown: !root.second;
+                fade: root.motion && root.glide;
             }
+            wb := Words {
+                x: 58px;
+                y: (card.height - self.height) / 2;
+                n: root.b;
+                shown: root.second;
+                fade: root.motion && root.glide;
+            }
+        }
+        // on top, so the content never lies on the edge
+        Rectangle {
+            border-radius: T.r-l;
+            border-width: 1phx;
+            border-color: #ffffff1c;
         }
     }
 }

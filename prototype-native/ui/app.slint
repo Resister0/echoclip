@@ -1,22 +1,20 @@
 // Echo native UI prototype - library + player in Slint, styled from Echo's ui/index.html (Violet theme).
 import { ListView } from "std-widgets.slint";
-import { T, MenuIn, Closing, MenuOut, FindKeys, Moves, Ic, Icon, Tip, TipArea, TipLayer, Toast, Notes, Note, ToastLayer, IconBtn, Btn, Badge, Pill, Kbd, MenuRow, MenuSwitchRow, CopyCfg, SlantTicks } from "theme.slint";
+import { T, MenuIn, Closing, MenuOut, FindKeys, Moves, Ic, Icon, Tip, TipArea, TipLayer, Notes, Note, ToastLayer, IconBtn, Btn, Badge, Pill, Kbd, MenuRow, CopyCfg, SlantTicks } from "theme.slint";
 import { BarBtn } from "barbtn.slint";
 import { MicMenu, RecMenu } from "micmenu.slint"; // the title bar's mic and Record menus
 import { Mark } from "marks.slint"; // auto-clip marks on the seek bar and editor ruler
 export { SDrop, CopyCfg, Moves } // Copy menu sizes + default (copy.rs)
-import { Card, GridRow, FOpt, FLine, Flip, HoverVid, Lib, CDrag, CardView, ListCard, SavingCard, FilterPanel, FPill } from "library.slint";
+import { Card, GridRow, FOpt, FLine, HoverVid, Lib, CDrag, CardView, ListCard, SavingCard, FilterPanel, FPill } from "library.slint";
 import { Play, PlayerView } from "player.slint";
-import { Pf, PfBadge, PfClip, PfSwatch } from "lib_profile.slint"; // Echo Profile
+import { Pf, PfBadge, PfClip } from "lib_profile.slint"; // Echo Profile
 export { Pg, PgBand, PgBoxLook, PgClip, PgGame, PgGlow, PgInk, PgLine, PgLink, PgLook, PgPair, PgPart, PgPerson, PgPic, PgPiece } from "page_parts.slint"; // a person's page (lib_profile.rs, mod page)
 import { BadgeTipLayer } from "badge_tip.slint"; // the box over a profile badge
-import { Pp, PpOpt, PpBox, PpLink, PpMoment, PpField } from "lib_profile_page.slint"; // Echo Profile > Your page
 import { Fx, FxPart, FxLayer } from "lib_fx.slint"; // background effect
 import { SDrop, SDropLayer } from "settings.slint"; // shared Settings dropdown list
 import { EcPlans, EcPlan } from "plans.slint"; // Settings > Cloud: the plan cards
 import { S, Cp, SOpt, SRow, SBox, SNav, ThemeCard, SettingsPage, SettingsNav, TopGlow } from "settings.slint";
 import { Dlg, DChoice, DItem, DialogLayer } from "dialog.slint";
-import { Tidy, TRow, TidyLayer } from "tidy.slint";
 import { Shots, Shot, ShotsPage, ShotViewer } from "lib_shots.slint";
 import { DropG, DropOverlay } from "drop.slint"; // drag and drop files onto the window
 export { DropG }
@@ -25,8 +23,8 @@ import { Upd, UpdOld, UpdCard } from "update.slint"; import { Inv, InviteCard } 
 import { Su, SuStep, LangItem, Tour, SetupLayer, LangPickLayer, TourLayer } from "setup.slint";
 import { Cm, CmItem, Ecm, EcmRow, CloudMenuLayer, SpaceLayer } from "cloud.slint";
 import { StorePlayer } from "store_pv.slint"; // 29 Nov 2026: the Storage window's small player
-import { PopupWin } from "popup.slint";
-export { PopupWin } // in-game popup window (src/popup.rs)
+import { PopupWin, PopNote } from "popup.slint";
+export { PopupWin, PopNote } // in-game popup window (src/popup.rs)
 import { Ed, EdSeg, EdTxt, EdTick, EdAud, EdMenu, EditorView } from "editor.slint";
 export { EdCap } from "editor.slint"; // the captions list
 export { EdClips, EdLib } from "ed_clips.slint"; // the editor's Media panel (lib_cards.rs)
@@ -70,8 +68,8 @@ import "fonts/JetBrainsMono-SemiBold.ttf";
 import { EdgeLight } from "edgelight.slint"; // the soft light on a menu's top edge
 export { Focus }
 
-export { Fx, FxPart, Pf, PfBadge, PfClip, PfSwatch, Pp, PpOpt, PpBox, PpLink, PpMoment, PpField }
-export { Card, GridRow, FOpt, FLine, Flip, HoverVid, Lib, CDrag, Tidy, TRow, Shots, Shot, Play, Toast, Notes, Note, S, SOpt, SRow, SBox, SNav, ThemeCard, T, Mark, Dlg, DChoice, DItem, HomeState, Upd, UpdOld, Su, SuStep, LangItem, Tour, Cp, EcPlans, EcPlan, Cm, CmItem, Ecm, EcmRow, Ed, EdSeg, EdTxt, EdTick, EdAud, EdMenu }
+export { Fx, FxPart, Pf, PfBadge, PfClip }
+export { Card, GridRow, FOpt, FLine, HoverVid, Lib, CDrag, Shots, Shot, Play, Notes, Note, S, SOpt, SRow, SBox, SNav, ThemeCard, T, Mark, Dlg, DChoice, DItem, HomeState, Upd, UpdOld, Su, SuStep, LangItem, Tour, Cp, EcPlans, EcPlan, Cm, CmItem, Ecm, EcmRow, Ed, EdSeg, EdTxt, EdTick, EdAud, EdMenu }
 
 export struct NavItem {
     id: string,      // "all" / "today" / "week" / "fav" / "edited" / "cloud" / "shots" / "game:<folder>" / "tag:<tag>"
@@ -193,18 +191,17 @@ component FlatBtn inherits Rectangle {
     in property <string> pre;
     in property <string> text;
     in property <bool> chevron;
-    in property <bool> active;
     in property <string> tip;
     callback clicked;
     height: 32px;
     width: fl.preferred-width;
     border-radius: T.r-m;
-    background: ta.has-hover || root.active ? T.text.mix(T.accent, 0.7).with-alpha(0.08) : transparent;
+    background: ta.has-hover ? T.text.mix(T.accent, 0.7).with-alpha(0.08) : transparent;
     animate background { duration: T.fade; enabled: T.motion && !T.rgb-live; }
     // 8 Dec 2026: the icon and the word fade with the fill (they jumped while it faded), like the Settings sidebar
-    property <color> ink: ta.has-hover || root.active ? T.text : T.muted;
+    property <color> ink: ta.has-hover ? T.text : T.muted;
     animate ink { duration: T.fade; enabled: T.motion && !T.rgb-live; }
-    property <color> word: ta.has-hover || root.active || root.pre != "" ? T.text : T.muted;
+    property <color> word: ta.has-hover || root.pre != "" ? T.text : T.muted;
     animate word { duration: T.fade; enabled: T.motion && !T.rgb-live; }
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -360,8 +357,7 @@ export component AppWindow inherits Window {
     in property <length> win-ww: 1290px; in property <length> win-hh: 900px; // window height for the update card + Home (no layout binding loop)
     callback win-act(string);               // "min" / "max" / "close" / "drag" / "resize:n|s|e|w|ne|nw|se|sw"
     no-frame: root.custom-frame;
-    // fullscreen + Windows window mode: the whole window is see-through, the video window sits right behind it
-    background: root.player-open && Play.full && Play.video-window ? transparent : T.bg;
+    background: T.bg;
     preferred-width: 1500px;
     preferred-height: 900px;
     // 11 Nov 2026: was 960 - Library's toolbar ("Open folder") and its 2nd card column need ~1060
@@ -442,7 +438,7 @@ export component AppWindow inherits Window {
     public function focus-settings() {
         sp.focus-page();
     }
-    callback page(string);          // look-only things: "Home", "Settings", "Record", "Save clip", "Tidy up", ...
+    callback page(string);          // "Home" / "Settings"
     callback open-folder();
 
     // ---------- player ----------
@@ -455,7 +451,6 @@ export component AppWindow inherits Window {
     in property <bool> rec-long-on;
     in property <int> rec-lost: -1;         // frames lost in the running recording (-1 = none running / no counter)
     in property <string> rec-lost-tip;
-    in property <bool> rec-busy; // Record is busy (starting / saving the recording): disabled look
     in-out property <bool> rec-auto; // Settings "Record whole games" (the Record button's menu)
     in-out property <bool> rec-paused; // Pause recording = privacy mode on (the Record button's menu, the tray, the privacy key)
     in property <bool> rec-can-pause; // the menu's Pause works only while it records (or Resume while paused)
@@ -466,6 +461,7 @@ export component AppWindow inherits Window {
     in-out property <bool> rec-ptt;            // Settings "push_to_talk"
     in-out property <float> rec-mic-vol: 1;    // Settings "mic_volume", 0..2
     in property <string> rec-saving;
+    out property <bool> keys-seen: root.hotkeys.length > 0 && chipbox.first > 0px && chipbox.first <= chipbox.width; // the bar has room for the save key
     // the game Echo sees (title bar chip, from sketch D)
     in property <string> rec-game;          // "" = no game
     in property <string> rec-game-sub;      // "recording its window" / "recording" / "not recorded"
@@ -519,12 +515,8 @@ export component AppWindow inherits Window {
     in property <bool> acct-on: true;
     in property <bool> acct-signed;
     callback acct-act(string);                // "open" / "hide"
-    // 10 Nov: compact status card + its storage hover panel
-    in property <string> rail-tag;            // "GPU" / "CPU"
+    // the storage card's hover panel
     in property <bool> cloud-on;              // a cloud with known usage (Echo Cloud)
-    in property <float> cloud-frac;
-    in property <string> cloud-text;          // "229 GB of 2.4 TB" (the card: the first connected cloud)
-    in property <string> cloud-name;          // "Echo Cloud" / "Google Drive" …
     in property <[CloudUse]> cloud-uses;      // the hover panel: every connected cloud on its own
     in property <string> local-limit;         // "No limit" / "100 GB"
     callback manage-cloud();
@@ -559,9 +551,6 @@ export component AppWindow inherits Window {
     public function focus-dialog() {
         dl.take-focus();
     }
-    public function focus-tidy() {
-        tdl.take-focus();
-    }
 
     // Echo's background effect (#bgfxc). 11 Nov 2026: it drew over the clip cards - now
     // BEHIND the pages (only in the gaps / see-through parts); the Settings page has its own copy (settings.slint)
@@ -574,9 +563,7 @@ export component AppWindow inherits Window {
 
     // full-width title bar (sketch B) above the sidebar + page
     VerticalLayout {
-        // see-through fullscreen (Windows): the library must not show through. (Not hidden otherwise: hiding it
-        // stopped Slint from drawing the OpenGL video texture - Linux path)
-        visible: !(root.player-open && Play.full && Play.video-window);
+        // (not hidden in fullscreen: that stopped Slint from drawing the OpenGL video texture - Linux path)
         // header = title bar: 52 px, empty space drags the window, double-click maximizes,
         // Echo's own minimize / maximize / close on the right
         tbar := Rectangle {
@@ -775,6 +762,7 @@ export component AppWindow inherits Window {
                 min-width: 0px;
                 preferred-width: hkchips.preferred-width;
                 clip: true;
+                property <length> first; // how wide the first key is
             hkchips := HorizontalLayout {
                 x: 0;
                 width: self.preferred-width;
@@ -786,6 +774,8 @@ export component AppWindow inherits Window {
                     // 11 Nov 2026: a chip that doesn't fit whole is left out (was cut to "A" by the mic button)
                     visible: self.x + self.width <= chipbox.width;
                     width: chl.preferred-width;
+                    init => { if (hi == 0) { chipbox.first = self.width; } }
+                    changed width => { if (hi == 0) { chipbox.first = self.width; } }
                     // 10 Nov: Echo's .chk-k - click the keys, then press the new ones (S.listen, like Settings)
                     property <bool> lis: S.listening && root.hk-listen == h.idx;
                     // 29 Nov 2026: no pill around a shortcut - a thin line between two
@@ -1047,8 +1037,6 @@ export component AppWindow inherits Window {
         }
         }
         HorizontalLayout {
-            // see-through fullscreen (Windows): the library must not show through. (Not hidden otherwise: hiding it
-            // stopped Slint from drawing the OpenGL video texture - Linux path)
             // ---------- .rail ----------
             Rectangle {
                 width: 264px;
@@ -1100,7 +1088,7 @@ export component AppWindow inherits Window {
                             border-radius: self.height / 2;
                             x: parent.sel == 0 ? pw0.x + (pw0.width - pw0.text-width) / 2 : parent.sel == 2 ? pw2.x + (pw2.width - pw2.text-width) / 2 : pw1.x + (pw1.width - pw1.text-width) / 2;
                             width: parent.sel == 0 ? pw0.text-width : parent.sel == 2 ? pw2.text-width : pw1.text-width;
-                            background: @linear-gradient(90deg, T.g0 0%, T.g2 100%);
+                            background: T.bar;
                             animate x, width { duration: 240ms; easing: cubic-bezier(0.3, 0.7, 0.2, 1); enabled: T.motion; }
                         }
                     }
@@ -1291,7 +1279,7 @@ export component AppWindow inherits Window {
                         height: parent.height;
                         shown: root.view == "settings";
                         leave => { sp.focus-page(); }
-                        spot: Tour.step == 4 ? "cloud" : Tour.step == 5 ? "storage" : "";
+                        spot: Tour.at == "hotkeys" || Tour.at == "cloud" || Tour.at == "storage" ? Tour.at : "";
                     }
                     if root.view != "settings" && !navbox.co: SideFade { x: -12px; width: parent.width + 23px; y: 0; top: true; more: -navfl.content-y; }
                     if root.view != "settings" && !navbox.co: SideFade { x: -12px; width: parent.width + 23px; y: parent.height - self.height; more: navfl.below; }
@@ -1387,7 +1375,7 @@ export component AppWindow inherits Window {
                                     }
                                 }
                                 Text {
-                                    text: Tr.t(root.rail-health);
+                                    text: root.rail-health; // each line is in the picked language already
                                     font-size: T.fs-s;
                                     color: T.text;
                                     wrap: word-wrap;
@@ -1658,7 +1646,6 @@ export component AppWindow inherits Window {
                         visible: root.view == "home" && Co.page == "";
                         width: parent.width;
                         height: parent.height;
-                        win-h: root.win-hh; // set from Rust (titlebar.rs): root.height here was a binding loop
                     }
                     if root.view == "home" && Co.page != "" && Co.state != "person": CoPage { width: parent.width; height: parent.height; }
                     if root.view == "home" && Co.page != "" && Co.state == "person": PageView { width: parent.width; height: parent.height; }
@@ -1684,7 +1671,7 @@ export component AppWindow inherits Window {
                             padding-bottom: 6px;
                             spacing: 10px;
                             // Echo's .fbar{min-width:0; flex-wrap:wrap} - the name, count, filter
-                            // pills and "Clear all" wrap instead of pushing Tidy up / Open folder off the edge
+                            // pills and "Clear all" wrap instead of pushing Storage / Open folder off the edge
                             FlexboxLayout {
                             horizontal-stretch: 1;
                             flex-wrap: wrap;
@@ -1893,7 +1880,7 @@ export component AppWindow inherits Window {
                                 width: 1phx;
                                 Rectangle { y: (parent.height - self.height) / 2; width: 1phx; height: 18px; background: T.line.with-alpha(0.55); }
                             }
-                            // the Storage window (This PC's checks there = what Tidy up found) and the clips folder
+                            // the Storage window and the clips folder
                             FlatBtn {
                                 y: (parent.height - self.height) / 2;
                                 icon: "M5 5h14a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z M5 13h14a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2a2 2 0 0 1 2-2z M7 8h.1 M7 16h.1";
@@ -2478,7 +2465,7 @@ export component AppWindow inherits Window {
     }
 
     // 8 Dec 2026: Echo draws its own title bar, so it must keep the bar's abilities everywhere: the full-window
-    // layers (Storage, Tidy up, Screenshots, dialogs) start below it, like the player and the setup (top-h). Fullscreen
+    // layers (Storage, Screenshots, dialogs) start below it, like the player and the setup (top-h). Fullscreen
     // has no bar, so there they cover everything as before.
     property <length> top-bar-h: Play.full ? 0 : 52px;
 
@@ -2495,14 +2482,6 @@ export component AppWindow inherits Window {
         win-act(k) => { root.win-act(k); }
     }
 
-    // Tidy up (Echo z 120) - BELOW the dialog, so its delete confirm shows above it
-    tdl := TidyLayer {
-        // 8 Dec 2026: starts below the title bar, which stays lit and live (move, maximise, close), like with a clip open
-        x: 0;
-        y: root.top-bar-h;
-        width: root.width;
-        height: root.height - root.top-bar-h;
-    }
     // first-run setup + "Show me around" tour (setup.slint)
     SetupLayer {
         x: 0;
@@ -2521,13 +2500,45 @@ export component AppWindow inherits Window {
         y: 0;
         width: root.width;
         height: root.height;
-        hx: Tour.step == 0 ? grid.absolute-position.x + 28px : Tour.step == 1 ? hkchips.absolute-position.x : Tour.step == 2 ? savebtn.absolute-position.x : Tour.step == 3 ? fbtn.absolute-position.x : snav.absolute-position.x + 6px;
-        // step 1 (11 Nov 2026): the first card sits below its date header row (70 px since the day bands) - was +8 px, so the box covered the header
-        // steps 2/3/5/6 were off - fixed offsets from the old 68 px header. The chips sit at y 12 (28 tall) in
-        // the 52 px bar, Save clip's own position already includes its y; the last two say where their Settings row is
-        hy: Tour.step == 0 ? grid.absolute-position.y + (root.rows.length > 0 && root.rows[0].header != "" ? 70px : 0px) : Tour.step == 1 ? hkchips.absolute-position.y + 12px : Tour.step == 2 ? savebtn.absolute-position.y : Tour.step == 3 ? fbtn.absolute-position.y : snav.spot-y;
-        hw: Tour.step == 0 ? grid.card-w : Tour.step == 1 ? hkchips.width : Tour.step == 2 ? savebtn.width : Tour.step == 3 ? fbtn.width : snav.width - 12px;
-        hh: Tour.step == 0 ? grid.card-h : Tour.step == 1 ? 28px : Tour.step == 2 ? savebtn.height : Tour.step == 3 ? fbtn.height : snav.spot-h;
+        // where each step's thing is (src/tour.rs names them)
+        // the keys that don't fit in the bar aren't there: the frame lay over the microphone and Record in a window on half the
+        // screen (24 Dec 2026). All of them, else the first one, else Save clip next to them (tour.rs goes to Settings then)
+        property <length> keys: !root.keys-seen ? 0px : hkchips.width <= chipbox.width ? hkchips.width : chipbox.first;
+        property <float> air: max(0, min(1, (navbox.height - 420px) / 80px)); // like CoSide
+        property <bool> save: Tour.at == "save" || (Tour.at == "keys" && self.keys <= 0px);
+        hx: self.save ? savebtn.absolute-position.x
+            : Tour.at == "card" ? grid.absolute-position.x + 28px
+            : Tour.at == "keys" ? hkchips.absolute-position.x
+            : Tour.at == "record" ? micbox.absolute-position.x
+            : Tour.at == "find" ? fbtn.absolute-position.x
+            : Tour.at == "pages" ? navbox.absolute-position.x
+            : Tour.at == "face" ? savebtn.absolute-position.x + savebtn.width + 8px
+            : snav.absolute-position.x + 6px;
+        // the first card sits below its date header; the chips sit at y 12 (28 tall) in the 52 px bar
+        hy: self.save ? savebtn.absolute-position.y
+            : Tour.at == "card" ? grid.absolute-position.y + (root.rows.length > 0 && root.rows[0].header != "" ? 70px : 0px)
+            : Tour.at == "keys" ? hkchips.absolute-position.y + 12px
+            : Tour.at == "record" ? recbtn.absolute-position.y
+            : Tour.at == "find" ? fbtn.absolute-position.y
+            : Tour.at == "pages" ? navbox.absolute-position.y + 6px
+            : Tour.at == "face" ? savebtn.absolute-position.y
+            : snav.spot-y;
+        hw: self.save ? savebtn.width
+            : Tour.at == "card" ? grid.card-w
+            : Tour.at == "keys" ? self.keys
+            : Tour.at == "record" ? recbtn.absolute-position.x + recbtn.width - micbox.absolute-position.x
+            : Tour.at == "find" ? fbtn.width
+            : Tour.at == "pages" ? navbox.width
+            : Tour.at == "face" ? 36px
+            : snav.width - 12px;
+        hh: self.save ? savebtn.height
+            : Tour.at == "card" ? grid.card-h
+            : Tour.at == "keys" ? 28px
+            : Tour.at == "record" ? recbtn.height
+            : Tour.at == "find" ? fbtn.height
+            : Tour.at == "pages" ? min(navbox.height - 6px, 23px + 10px * self.air + Co.rows.length * (34px + 8px * self.air))
+            : Tour.at == "face" ? savebtn.height
+            : snav.spot-h;
     }
     // the open Settings dropdown (settings.slint SDrop) - above the page and the setup wizard
     SDropLayer {

@@ -6,7 +6,7 @@
 //! buffer asks `list` and works the same for both places. When memory runs low, new pieces go to the drive and the ones
 //! here stay until they're old: no restart, no lost buffer.
 
-use super::{log_line, modified, SEG};
+use super::{log_later, log_line, modified, SEG};
 use std::collections::{HashMap, VecDeque};
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
@@ -168,7 +168,7 @@ impl Buf {
         let drive = to_drive((self.free)(), was);
         if drive != was {
             self.on_drive.store(drive, Ordering::Relaxed);
-            log_line(if drive { "buffer: this PC is low on memory - new pieces go to the drive" } else { "buffer: enough memory again - new pieces stay in memory" });
+            log_later(if drive { "buffer: this PC is low on memory - new pieces go to the drive" } else { "buffer: enough memory again - new pieces stay in memory" });
         }
         let data = if drive {
             Kept::File
@@ -305,8 +305,13 @@ pub(super) fn stopped(dir: &Path) {
 /// Lets go of the pieces for `dir` (a new start empties the buffer)
 pub(super) fn close(dir: &Path) {
     stopped(dir);
-    if let Some(m) = lock(&BUFS).as_mut() {
-        m.remove(dir);
+    let old = lock(&BUFS).as_mut().and_then(|m| m.remove(dir));
+    // the thread that listens holds on to the buffer for a while: every restart left a whole one in memory for three minutes
+    // more. A save that still reads a piece has its own hold on it (23 Dec 2026).
+    if let Some(b) = old {
+        let gone = std::mem::take(&mut *lock(&b.pieces));
+        drop(gone);
+        HELD.fetch_sub((std::mem::take(&mut *lock(&b.spare.0)).len() * BLOCK) as u64, Ordering::Relaxed);
     }
 }
 
@@ -331,7 +336,8 @@ fn names_the_connection(said: &str) -> bool {
 /// All pieces of the buffer, oldest first, with the time each was last written: from memory or from the folder
 pub(super) fn list(dir: &Path) -> std::io::Result<Vec<(SystemTime, PathBuf)>> {
     let mut v: Vec<(SystemTime, PathBuf)> = match of(dir) {
-        Some(b) => lock(&b.pieces).iter().map(|p| (*lock(&p.wrote), p.path.clone())).collect(),
+        // in the order they came: on a busy PC the last bytes of one can be read after the first ones of the next
+        Some(b) => return Ok(lock(&b.pieces).iter().map(|p| (*lock(&p.wrote), p.path.clone())).collect()),
         None => std::fs::read_dir(dir)?
             .filter_map(|e| e.ok().map(|e| e.path()))
             .filter(|p| p.extension().is_some_and(|x| x == "ts"))
@@ -382,10 +388,15 @@ impl Drop for Written {
 /// `segs` as files ffmpeg can read. Pieces that are files already stay as they are; the ones in memory are written into a
 /// folder of their own next to them, deleted when `Written` goes.
 pub(super) fn files(dir: &Path, segs: Vec<(SystemTime, PathBuf)>) -> Result<(Vec<(SystemTime, PathBuf)>, Written), String> {
+    files_at(dir, segs, dir)
+}
+
+/// ... in a folder inside `place`
+pub(super) fn files_at(dir: &Path, segs: Vec<(SystemTime, PathBuf)>, place: &Path) -> Result<(Vec<(SystemTime, PathBuf)>, Written), String> {
     static N: AtomicUsize = AtomicUsize::new(0);
     let Some(b) = of(dir) else { return Ok((segs, Written::default())) };
     let held: HashMap<PathBuf, Arc<Piece>> = lock(&b.pieces).iter().map(|p| (p.path.clone(), p.clone())).collect();
-    let to = dir.join(format!("save_{}_{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
+    let to = place.join(format!("save_{}_{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
     let bad = |e: std::io::Error| format!("The clip's pieces couldn't be written to the drive ({e})");
     std::fs::create_dir_all(&to).map_err(bad)?;
     let written = Written(Some(to.clone()));
@@ -400,6 +411,7 @@ pub(super) fn files(dir: &Path, segs: Vec<(SystemTime, PathBuf)>) -> Result<(Vec
             Kept::Memory(bytes) => {
                 let mut f = std::fs::File::create(&at).map_err(bad)?;
                 lock(bytes).write_to(&mut f).map_err(bad)?;
+                let _ = f.set_modified(t); // the apps' names on the sound tracks go by when a piece was recorded, not by now
             }
             // moved next to the others, so all of them have one list
             Kept::File => {
@@ -422,7 +434,7 @@ pub(super) fn listed_name(name: &str) -> String {
 }
 
 /// Pieces for `secs` seconds and the spare ones a long save needs
-pub(super) fn wrap_for(secs: u32) -> usize {
+pub(crate) fn wrap_for(secs: u32) -> usize {
     (secs / SEG + 20) as usize
 }
 
@@ -527,6 +539,50 @@ mod tests {
         assert!(list(&d).unwrap().is_empty());
         close(&d);
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_restart_gives_the_old_buffer_s_memory_back() {
+        let d = dir("restart");
+        open_with(&d, 3, lots).unwrap();
+        send(&d, &piece(1, 3 * BLOCK));
+        let old = of(&d).unwrap();
+        let full = |b: &Buf| lock(&b.pieces).front().is_some_and(|p| matches!(&p.data, Kept::Memory(m) if lock(m).len == 3 * BLOCK));
+        wait_for(|| full(&old));
+        stopped(&d);
+        assert_eq!(list(&d).unwrap().len(), 1, "stopped: a clip can still be saved from it");
+        let reading = lock(&old.pieces)[0].clone();
+        open_with(&d, 3, lots).unwrap();
+        assert!(lock(&old.pieces).is_empty() && list(&d).unwrap().is_empty());
+        assert!(matches!(&reading.data, Kept::Memory(m) if lock(m).len == 3 * BLOCK), "a save that reads it keeps it");
+        close(&d);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn pieces_keep_their_order_and_their_time() {
+        let d = dir("order");
+        open_with(&d, 9, lots).unwrap();
+        for n in 1..=3u8 {
+            send(&d, &piece(n, 4000));
+            wait_for(|| list(&d).unwrap().len() == n as usize);
+        }
+        std::thread::sleep(Duration::from_millis(60));
+        // the first one's last bytes were read after the second one's first ones
+        let t = SystemTime::now() - Duration::from_secs(100);
+        for (p, ago) in lock(&of(&d).unwrap().pieces).iter().zip([1u64, 2, 0]) {
+            *lock(&p.wrote) = t - Duration::from_secs(ago);
+        }
+        let l = list(&d).unwrap();
+        assert_eq!(l.iter().map(|(_, p)| p.to_string_lossy().ends_with("0.ts")).collect::<Vec<_>>(), [true, false, false]);
+        let place = dir("order_place");
+        let (f, w) = files_at(&d, l, &place).unwrap();
+        assert!(f.iter().all(|(_, p)| p.starts_with(&place)));
+        let when = std::fs::metadata(&f[2].1).unwrap().modified().unwrap();
+        assert!(when.duration_since(t).unwrap_or_default() < Duration::from_secs(2), "when it was recorded, not now");
+        drop(w);
+        close(&d);
+        let _ = (std::fs::remove_dir_all(&d), std::fs::remove_dir_all(&place));
     }
 
     #[test]

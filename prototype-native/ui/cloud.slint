@@ -40,7 +40,6 @@ export struct EcmRow {
     name: string,
     sub: string,
     size: float,
-    local: bool,
     on: bool,
     thumb: image,   // Echo's .tt picture (local .thumbs/<name>.jpg, or fetched for cloud-only clips) - set later
     has-thumb: bool,
@@ -65,11 +64,10 @@ export struct EcmTab {
     n: int,
 }
 
-// cleanup (10 Nov 2026): a "Free up space" chip in the space manager - a category and what it frees
+// a tip over the list: one kind of clip that could go and what that frees
 export struct EcmCat {
     key: string,    // "exp" / "old" / "pair" / "pc" (also a Show value)
-    label: string,  // "Share link expired"
-    info: string,   // "3 · 420 MB" / "none"
+    label: string,  // the whole sentence
     n: int,
 }
 
@@ -79,7 +77,7 @@ export global Ecm {
     in-out property <string> place: "ec";
     in property <[EcmPlace]> places;
     in property <[EcmTab]> tabs;
-    in property <[EcmCat]> tips;        // label = the whole sentence; a click = cat(key)
+    in property <[EcmCat]> tips;        // a click = cat(key)
     in property <string> view-text;     // a view-only place: what Echo knows about it
     in property <string> site-name;     // "Google Drive" (its "Manage on …" link; "" = none)
     in property <string> sel-text;      // "3 selected"
@@ -104,13 +102,8 @@ export global Ecm {
     callback pv-close();
     callback pv-big();      // ⛶ / "Open in the player": the big player takes over, the window closes
     callback pv-toggle();   // Space
-    in property <[EcmCat]> cats;
-    callback cat(string);           // a chip: show that category, tick only its safe files
-    in property <string> sub;
-    in property <float> used;      // 0..1
+    callback cat(string);           // a tip: show that category, tick only its safe files
     in property <[EcmRow]> rows;
-    in property <string> sum;
-    in property <bool> any;
     in-out property <string> show: "all";
     in-out property <string> sort: "new";
     in-out property <bool> dl-first: true;
@@ -121,6 +114,7 @@ export global Ecm {
     in-out property <bool> all-on;
     in property <bool> show-dl: true;
     callback toggle(int);
+    callback near(int, int);         // these rows are in sight (first, how many): they get their pictures
     callback all(bool);
     callback refill();
     callback download();
@@ -167,7 +161,6 @@ component Row inherits Rectangle {
             commands: root.it.value == "free" ? Ic.tidy
                 : root.it.value == "community" ? Ic.globe
                 : root.it.value == "unshare" ? Ic.x
-                : root.it.value == "linkset" ? Ic.gear
                 : root.it.value == "delete" ? Ic.del
                 : root.it.value == "upload" ? "M12 20V9 M7 14l5-5 5 5 M5 4h14"
                 : root.it.value == "download" ? "M12 4v11 M7 10l5 5 5-5 M5 20h14"
@@ -624,7 +617,7 @@ export component SpaceLayer inherits Rectangle {
                         }
                     }
                     if i > 0: Rectangle { x: 0; width: 1phx; background: T.line; }
-                    if on: Rectangle { y: parent.height - 2px; height: 2px; background: T.accent; }
+                    if on: Rectangle { y: parent.height - 2px; height: 2px; background: T.bar; }
                     VerticalLayout {
                         padding-left: 24px;
                         padding-right: 22px;
@@ -721,7 +714,7 @@ export component SpaceLayer inherits Rectangle {
                             Ecm.refill();
                         }
                     }
-                    if on: Rectangle { y: parent.height - 2px; height: 2px; background: T.accent; }
+                    if on: Rectangle { y: parent.height - 2px; height: 2px; background: T.bar; }
                     tbl := HorizontalLayout {
                         x: 10px;
                         spacing: 6px;
@@ -807,7 +800,7 @@ export component SpaceLayer inherits Rectangle {
                                     width: 16px;
                                     height: 16px;
                                     stroke: T.accent-text;
-                                    commands: tp.key == "twice" ? Ic.copy : tp.key == "short" ? "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z M12 7v5l3 2" : Ic.cloud;
+                                    commands: tp.key == "twice" ? Ic.copy : tp.key == "short" ? "M12 20.5a8.5 8.5 0 1 0 0-17 8.5 8.5 0 0 0 0 17z M12 7.5V12l3.2 2" : Ic.cloud;
                                 }
                                 Text {
                                     text: Tr.t(tp.label);
@@ -840,7 +833,8 @@ export component SpaceLayer inherits Rectangle {
                     Ecm.lst-y = self.ay;
                     Ecm.lst-h = self.height;
                 }
-                preferred-height: max(80px, lst.preferred-height + 12px);
+                property <length> whole: Ecm.rows.length * 66px + fl.more + 12px;
+                preferred-height: max(80px, self.whole);
                 clip: true;
                 if Ecm.empty != "": Text {
                     text: Tr.t(Ecm.empty);
@@ -852,170 +846,183 @@ export component SpaceLayer inherits Rectangle {
                 fl := Flickable {
                     width: parent.width;
                     height: parent.height;
-                    content-height: lst.preferred-height + 12px;
-                    lst := VerticalLayout {
+                    content-height: lvp.whole;
+                    // only the rows in sight are there (24 Dec 2026: a row for each of 5,000 clips took 0.8 s and 143 MB). They are all 66 px high, so their
+                    // places are known; the box under the open row is `more` high
+                    property <length> more: Ecm.pv-row >= 0 ? 354px : 0px;
+                    property <int> first: max(0, floor((-self.content-y - 6px - self.more) / 66px));
+                    property <int> count: max(0, min(Ecm.rows.length - self.first, ceil((self.height + self.more) / 66px) + 2));
+                    init => { Ecm.near(self.first, self.count); }
+                    changed first => { Ecm.near(self.first, self.count); }
+                    changed count => { Ecm.near(self.first, self.count); }
+                    for k in fl.count: rw := Rectangle {
+                        property <int> i: fl.first + k;
+                        property <EcmRow> r: Ecm.rows[self.i];
                         x: 12px;
-                        y: 6px;
+                        y: 6px + self.i * 66px + (Ecm.pv-row >= 0 && self.i > Ecm.pv-row ? fl.more : 0px);
                         width: fl.width - 24px;
-                        height: self.preferred-height;
-                        for r[i] in Ecm.rows: VerticalLayout {
-                          Rectangle {
-                            height: 66px;
-                            border-radius: T.r-m;
-                            background: Ecm.pv-row == i ? T.accent.with-alpha(0.09) : rta.has-hover ? T.text.with-alpha(0.045) : transparent;
-                            // a click opens the clip in the small player (again = closes it); the tick box selects it
-                            rta := TouchArea {
-                                mouse-cursor: pointer;
-                                clicked => {
-                                    root.dd = "";
-                                    Ecm.play-row(i);
+                        height: 66px;
+                        border-radius: T.r-m;
+                        background: Ecm.pv-row == rw.i ? T.accent.with-alpha(0.09) : rta.has-hover ? T.text.with-alpha(0.045) : transparent;
+                        // a click opens the clip in the small player (again = closes it); the tick box selects it
+                        rta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                root.dd = "";
+                                Ecm.play-row(rw.i);
+                            }
+                        }
+                        if !root.view-only: TouchArea {
+                            x: 0;
+                            width: 46px;
+                            mouse-cursor: pointer;
+                            clicked => { Ecm.toggle(rw.i); }
+                        }
+                        HorizontalLayout {
+                            padding-left: 12px;
+                            padding-right: 14px;
+                            spacing: 14px;
+                            if !root.view-only: Check { y: 24px; on: rw.r.on; }
+                            // the clip's picture (16:9), dark until it arrives
+                            Rectangle {
+                                y: 6px;
+                                width: 96px;
+                                height: 54px;
+                                border-radius: T.r-s;
+                                background: #0a0a0c;
+                                clip: true;
+                                if rw.r.has-thumb: Image {
+                                    width: 100%;
+                                    height: 100%;
+                                    source: rw.r.thumb;
+                                    image-fit: cover;
                                 }
                             }
-                            if !root.view-only: TouchArea {
-                                x: 0;
-                                width: 46px;
-                                mouse-cursor: pointer;
-                                clicked => { Ecm.toggle(i); }
-                            }
-                            HorizontalLayout {
-                                padding-left: 12px;
-                                padding-right: 14px;
-                                spacing: 14px;
-                                if !root.view-only: Check { y: 24px; on: r.on; }
-                                // the clip's picture (16:9), dark until it arrives
-                                Rectangle {
-                                    y: 6px;
-                                    width: 96px;
-                                    height: 54px;
-                                    border-radius: T.r-s;
-                                    background: #0a0a0c;
-                                    clip: true;
-                                    if r.has-thumb: Image {
-                                        width: 100%;
-                                        height: 100%;
-                                        source: r.thumb;
-                                        image-fit: cover;
+                            VerticalLayout {
+                                alignment: center;
+                                spacing: 3px;
+                                horizontal-stretch: 1;
+                                Text {
+                                    text: rw.r.name;
+                                    font-size: T.fs-m;
+                                    color: T.text;
+                                    overflow: elide;
+                                }
+                                // where it lives, in words (no coloured pills): amber = only in the cloud, red = a
+                                // share copy (its link stops), plain = there's another copy
+                                HorizontalLayout {
+                                    spacing: 5px;
+                                    property <color> wc: rw.r.st == "only" ? (T.text == #16161c ? #b06e00 : #ffb84d) : rw.r.st == "cp" ? T.bad : T.text;
+                                    Icon {
+                                        y: (parent.height - self.height) / 2;
+                                        width: 13px;
+                                        height: 13px;
+                                        stroke: parent.wc;
+                                        commands: rw.r.st == "pc" || rw.r.st == "pconly" ? "M3 5h18v11H3z M8 20h8 M12 16v4" : rw.r.st == "cp" ? Ic.link : Ic.cloud;
                                     }
-                                }
-                                VerticalLayout {
-                                    alignment: center;
-                                    spacing: 3px;
-                                    horizontal-stretch: 1;
                                     Text {
-                                        text: r.name;
-                                        font-size: T.fs-m;
-                                        color: T.text;
+                                        text: Tr.t(rw.r.st == "only" ? "Only in the cloud" : rw.r.st == "pc" ? "Also on this PC" : rw.r.st == "cp" ? "Share copy - its link stops" : rw.r.st == "both" ? "Also in Echo Cloud" : "Only on this PC");
+                                        font-size: T.fs-s;
+                                        color: parent.wc;
+                                        vertical-alignment: center;
+                                    }
+                                    if rw.r.sub != "": Text {
+                                        text: "·  " + Tr.t(rw.r.sub);
+                                        font-size: T.fs-s;
+                                        color: T.muted;
+                                        vertical-alignment: center;
                                         overflow: elide;
+                                        horizontal-stretch: 1;
                                     }
-                                    // where it lives, in words (no coloured pills): amber = only in the cloud, red = a
-                                    // share copy (its link stops), plain = there's another copy
-                                    HorizontalLayout {
-                                        spacing: 5px;
-                                        property <color> wc: r.st == "only" ? (T.text == #16161c ? #b06e00 : #ffb84d) : r.st == "cp" ? T.bad : T.text;
-                                        Icon {
-                                            y: (parent.height - self.height) / 2;
-                                            width: 13px;
-                                            height: 13px;
-                                            stroke: parent.wc;
-                                            commands: r.st == "pc" || r.st == "pconly" ? "M3 5h18v11H3z M8 20h8 M12 16v4" : r.st == "cp" ? Ic.link : Ic.cloud;
-                                        }
-                                        Text {
-                                            text: Tr.t(r.st == "only" ? "Only in the cloud" : r.st == "pc" ? "Also on this PC" : r.st == "cp" ? "Share copy - its link stops" : r.st == "both" ? "Also in Echo Cloud" : "Only on this PC");
-                                            font-size: T.fs-s;
-                                            color: parent.wc;
-                                            vertical-alignment: center;
-                                        }
-                                        if r.sub != "": Text {
-                                            text: "·  " + Tr.t(r.sub);
-                                            font-size: T.fs-s;
-                                            color: T.muted;
-                                            vertical-alignment: center;
-                                            overflow: elide;
-                                            horizontal-stretch: 1;
-                                        }
-                                    }
+                                }
+                            }
+                            Text {
+                                text: rw.r.size-text;
+                                font-family: "JetBrains Mono";
+                                font-size: T.fs-s;
+                                color: T.muted;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                    if Ecm.pv-row >= 0: dt := Rectangle {
+                        property <int> i: Ecm.pv-row;
+                        property <EcmRow> r: Ecm.rows[self.i];
+                        x: 12px;
+                        y: 6px + (self.i + 1) * 66px;
+                        width: fl.width - 24px;
+                        height: fl.more;
+                        HorizontalLayout {
+                    padding-left: root.view-only ? 12px : 44px;
+                    padding-right: 12px;
+                    padding-top: 4px;
+                    padding-bottom: 10px;
+                    Rectangle {
+                        border-radius: T.r-m;
+                        background: T.text.with-alpha(0.035);
+                        HorizontalLayout {
+                            padding: 12px;
+                            spacing: 18px;
+                            // the player's place (store_pv.slint draws it here)
+                            Rectangle {
+                                width: 448px;
+                                height: 316px;
+                                property <length> ax: self.absolute-position.x;
+                                property <length> ay: self.absolute-position.y;
+                                changed ax => { Ecm.pv-x = self.ax; }
+                                changed ay => { Ecm.pv-y = self.ay; }
+                                init => {
+                                    Ecm.pv-x = self.ax;
+                                    Ecm.pv-y = self.ay;
+                                }
+                            }
+                            VerticalLayout {
+                                spacing: 6px;
+                                Text {
+                                    text: dt.r.name;
+                                    font-size: T.fs-m;
+                                    font-weight: 600 + T.fw;
+                                    color: T.text;
+                                    wrap: word-wrap;
                                 }
                                 Text {
-                                    text: r.size-text;
+                                    text: dt.r.sub;
+                                    font-size: T.fs-s;
+                                    color: T.muted;
+                                    wrap: word-wrap;
+                                }
+                                Text {
+                                    text: dt.r.size-text;
                                     font-family: "JetBrains Mono";
                                     font-size: T.fs-s;
                                     color: T.muted;
-                                    vertical-alignment: center;
                                 }
-                            }
-                        }
-                          if Ecm.pv-row == i: HorizontalLayout {
-                            padding-left: root.view-only ? 12px : 44px;
-                            padding-right: 12px;
-                            padding-top: 4px;
-                            padding-bottom: 10px;
-                            Rectangle {
-                                border-radius: T.r-m;
-                                background: T.text.with-alpha(0.035);
+                                Rectangle { vertical-stretch: 1; }
+                                Text {
+                                    text: Tr.t("Space plays or pauses · Esc closes");
+                                    font-size: T.fs-xs;
+                                    color: T.dim;
+                                }
                                 HorizontalLayout {
-                                    padding: 12px;
-                                    spacing: 18px;
-                                    // the player's place (store_pv.slint draws it here)
-                                    Rectangle {
-                                        width: 448px;
-                                        height: 316px;
-                                        property <length> ax: self.absolute-position.x;
-                                        property <length> ay: self.absolute-position.y;
-                                        changed ax => { Ecm.pv-x = self.ax; }
-                                        changed ay => { Ecm.pv-y = self.ay; }
-                                        init => {
-                                            Ecm.pv-x = self.ax;
-                                            Ecm.pv-y = self.ay;
-                                        }
+                                    alignment: start;
+                                    spacing: 8px;
+                                    if !root.view-only: Btn {
+                                        small: true;
+                                        text: Tr.t(dt.r.on ? "Selected" : "Select");
+                                        icon: dt.r.on ? Ic.check : "";
+                                        clicked => { Ecm.toggle(dt.i); }
                                     }
-                                    VerticalLayout {
-                                        spacing: 6px;
-                                        Text {
-                                            text: r.name;
-                                            font-size: T.fs-m;
-                                            font-weight: 600 + T.fw;
-                                            color: T.text;
-                                            wrap: word-wrap;
-                                        }
-                                        Text {
-                                            text: r.sub;
-                                            font-size: T.fs-s;
-                                            color: T.muted;
-                                            wrap: word-wrap;
-                                        }
-                                        Text {
-                                            text: r.size-text;
-                                            font-family: "JetBrains Mono";
-                                            font-size: T.fs-s;
-                                            color: T.muted;
-                                        }
-                                        Rectangle { vertical-stretch: 1; }
-                                        Text {
-                                            text: Tr.t("Space plays or pauses · Esc closes");
-                                            font-size: T.fs-xs;
-                                            color: T.dim;
-                                        }
-                                        HorizontalLayout {
-                                            alignment: start;
-                                            spacing: 8px;
-                                            if !root.view-only: Btn {
-                                                small: true;
-                                                text: Tr.t(r.on ? "Selected" : "Select");
-                                                icon: r.on ? Ic.check : "";
-                                                clicked => { Ecm.toggle(i); }
-                                            }
-                                            Btn {
-                                                small: true;
-                                                icon: Ic.fs;
-                                                text: Tr.t("Open in the player");
-                                                clicked => { Ecm.pv-big(); }
-                                            }
-                                        }
+                                    Btn {
+                                        small: true;
+                                        icon: Ic.fs;
+                                        text: Tr.t("Open in the player");
+                                        clicked => { Ecm.pv-big(); }
                                     }
                                 }
                             }
-                          }
                         }
+                    }
+                    }
                     }
                 }
             }

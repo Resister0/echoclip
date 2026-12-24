@@ -43,10 +43,16 @@ pub mod framepipe; // each Windows frame goes to ffmpeg with the time its pictur
 pub mod picqueue; // Windows: finished pictures wait in memory while ffmpeg stalls; tests run everywhere
 #[path = "../../../src-tauri/src/hiccups.rs"]
 pub mod hiccups; // rare recording problems: the first one logged, the rest counted, one line per 10 min, 20 lines an hour at most
+#[path = "../../../src-tauri/src/longpause.rs"]
+pub mod longpause; // Windows: the picture stood still for half a second or more, one line with what was going on; tests run everywhere
 #[path = "../../../src-tauri/src/framesteps.rs"]
 pub mod framesteps; // how evenly a clip's frames come, for the log after save / copy and in Send log
 #[path = "../../../src-tauri/src/oldpic.rs"]
 pub mod oldpic; // leaves out a screen picture older than the one before (gpucap); tests run everywhere
+#[path = "../../../src-tauri/src/hdrwatch.rs"]
+pub mod hdrwatch; // when to ask Windows whether HDR was switched while it records (gpucap); tests run everywhere
+#[path = "../../../src-tauri/src/pttwatch.rs"]
+pub mod pttwatch; // push-to-talk whose key-up Windows kept (hotkey.rs); tests run everywhere
 #[path = "../../../src-tauri/src/vsynclock.rs"]
 pub mod vsynclock; // keeps the Windows screen capture between the monitor's refreshes (gpucap); tests run everywhere
 #[path = "../../../src-tauri/src/failtext.rs"]
@@ -74,6 +80,9 @@ pub mod linuxutil;
 pub mod screenshare; // can this desktop hand the Flatpak the screen (Cinnamon, MATE and Xfce can't)
 #[path = "../../../src-tauri/src/linuxmon.rs"]
 pub mod linuxmon; // which monitor gpu-screen-recorder records, and the Settings list on Linux; tests run everywhere
+#[cfg(target_os = "linux")]
+#[path = "../../../src-tauri/src/gsrask.rs"]
+pub mod gsrask; // questions to gpu-screen-recorder with a time limit, and the X11 grab when it hangs
 #[path = "../../../src-tauri/src/gsrwatch.rs"]
 pub mod gsrwatch; // Linux: is gpu-screen-recorder still recording, and why not; tests run everywhere
 #[path = "../../../src-tauri/src/gsrqp.rs"]
@@ -99,6 +108,10 @@ pub mod recyclebin; // Windows: would the Recycle Bin keep a file or delete it f
 pub mod killfeed; // Valorant: your own kills in the kill list of the recorded picture; tests run everywhere
 #[path = "../../../src-tauri/src/cornerprobe.rs"]
 pub mod cornerprobe; // copies that corner off the graphics card for it (Windows); tests run everywhere
+#[path = "../../../src-tauri/src/lockstart.rs"]
+pub mod lockstart; // Windows: a start behind the lock screen; tests run everywhere
+#[path = "../../../src-tauri/src/otherchip.rs"]
+pub mod otherchip; // Windows: a graphics chip without a video part, the other one takes over (gpucap); tests run everywhere
 #[cfg(windows)]
 #[path = "../../../src-tauri/src/gpucap.rs"]
 pub mod gpucap;

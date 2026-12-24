@@ -4,13 +4,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { DISCORD_TABLES, OUT_COLUMNS, botDone, botLink, botPending, botRoles, discordStart, discordUnlink, roleDone, rolesDue } from "../src/discord.js";
+import { DISCORD_TABLES, OUT_COLUMNS, botLink, botRoles, discordStart, discordUnlink, roleDone, rolesDue } from "../src/discord.js";
 
 function d1() {
   const db = new DatabaseSync(":memory:");
   db.exec("CREATE TABLE users (id TEXT PRIMARY KEY, email TEXT, plan TEXT, discord_id TEXT, discord_name TEXT, discord_prem INTEGER NOT NULL DEFAULT 0, discord_tip INTEGER NOT NULL DEFAULT 0, pro INTEGER DEFAULT 0)");
   db.exec("CREATE TABLE badges (user_id TEXT NOT NULL, badge TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (user_id, badge))");
-  db.exec("CREATE TABLE tips (user_id TEXT, state TEXT)"); db.exec("CREATE TABLE coinpays (user_id TEXT, kind TEXT, state TEXT)");
+  db.exec("CREATE TABLE tips (user_id TEXT, state TEXT)");
   for (const q of DISCORD_TABLES) db.exec(q);
   for (const [c, type] of OUT_COLUMNS) db.exec(`ALTER TABLE discord_out ADD COLUMN ${c} ${type}`);
   const stmt = (sql, args = []) => ({
@@ -35,9 +35,9 @@ test("a code links once, and the Supporter role gives the badge", async () => {
   // the same code a second time does nothing
   assert.equal((await botLink(env, code, "987654321", "Bob", [], premiumOf)).ok, false);
   // Premium runs but the role isn't on yet: the bot is asked to give it
-  assert.deepEqual(await botPending(env, premiumOf), [{ id: "123456789", on: true }]);
-  await botDone(env, "123456789", true);
-  assert.deepEqual(await botPending(env, premiumOf), []);
+  assert.deepEqual(await rolesDue(env, premiumOf), [{ id: "123456789", role: "premium", on: true }]);
+  await roleDone(env, "123456789", "premium", true);
+  assert.deepEqual(await rolesDue(env, premiumOf), []);
 });
 
 test("a role taken away takes its badge, a badge given by hand stays", async () => {
@@ -58,21 +58,19 @@ test("unlinking drops the badges from roles and hands the Premium role back to t
   await botRoles(env, "444444444", ["supporter"]);
   await discordUnlink(env, { id: "u3", discord_id: "444444444", discord_prem: 1 });
   assert.deepEqual(badges(env, "u3"), []);
-  assert.deepEqual(await botPending(env, premiumOf), [{ id: "444444444", on: false }]);
-  await botDone(env, "444444444", false);
-  assert.deepEqual(await botPending(env, premiumOf), []);
+  assert.deepEqual(await rolesDue(env, premiumOf), [{ id: "444444444", role: "premium", on: false }]);
+  await roleDone(env, "444444444", "premium", false);
+  assert.deepEqual(await rolesDue(env, premiumOf), []);
 });
 
-test("the Tipper role follows the badge: a tip, crypto or by hand gives it, a tip paid back takes it", async () => {
+test("the Tipper role follows the badge: a tip or by hand gives it, a tip paid back takes it", async () => {
   const env = { DB: d1() }, run = (q) => env.DB.raw.exec(q);
   for (const [id, d] of [["a", "11111"], ["b", "22222"], ["c", "33333"], ["d", "44444"], ["e", "55555"]]) run(`INSERT INTO users (id, email, plan, discord_id) VALUES ('${id}', '${id}@x', 'free', '${d}')`);
   run("INSERT INTO users (id, email, plan) VALUES ('nolink', 'n@x', 'free')");
-  run("INSERT INTO tips VALUES ('a', 'paid'), ('d', 'new'), (NULL, 'paid'), ('nolink', 'paid')");
-  run("INSERT INTO coinpays VALUES ('b', 'tip', 'paid'), ('e', 'plan', 'paid'), ('e', 'tip', 'review')");
+  run("INSERT INTO tips VALUES ('a', 'paid'), ('b', 'paid'), ('d', 'new'), (NULL, 'paid'), ('nolink', 'paid')");
   run("INSERT INTO badges (user_id, badge, at) VALUES ('c', 'tipped', 1)");
   const due = await rolesDue(env, premiumOf);
   assert.deepEqual(due, ["11111", "22222", "33333"].map((id) => ({ id, role: "tipped", on: true })));
-  assert.deepEqual(await botPending(env, premiumOf), [], "the bot from before must not give them Echo Premium");
   for (const x of due) await roleDone(env, x.id, x.role, x.on);
   assert.deepEqual(await rolesDue(env, premiumOf), []);
   run("UPDATE tips SET state = 'back' WHERE user_id = 'a'"); run("DELETE FROM badges WHERE user_id = 'c'");

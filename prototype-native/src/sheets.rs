@@ -1,5 +1,5 @@
-//! The 60-picture "scrub sheet" of a clip (10 x 6 frames, Echo's <stem>.scrub.jpg): hover flipbook on the cards and
-//! the seek-bar preview in the player. The sheet in the clip's .thumbs is used when it's there and newer than the
+//! The 60-picture "scrub sheet" of a clip (10 x 6 frames, Echo's <stem>.scrub.jpg): the seek-bar
+//! preview in the player. The sheet in the clip's .thumbs is used when it's there and newer than the
 //! clip; otherwise one is made with ffmpeg (same command as recorder.rs scrub_sheet) and kept THERE, Windows and Linux
 //! alike (10 Nov 2026: it went to the temp folder before = /tmp on Linux, RAM, made again after every reboot).
 //! An edited clip is newer than its sheet = made again; delete / rename take it along (lib_thumbs.rs). Cloud-only
@@ -89,6 +89,10 @@ fn find_ffmpeg() -> Option<PathBuf> {
             None
         }
         if let Some(f) = find(&echo_core::settings::data_dir().join("ffmpeg")) {
+            return Some(f);
+        }
+        // the copy the recorder picked, by its full path: Windows looks for a bare name in its own folders first
+        if let Some(f) = echo_core::recorder::ffstart::own("ffmpeg") {
             return Some(f);
         }
     }

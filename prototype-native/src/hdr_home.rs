@@ -43,6 +43,19 @@ pub fn kde_on() -> bool {
     KDE.with(|k| k.borrow().is_some())
 }
 
+/// The first clip key in the settings file. A new Echo hasn't written its keys down yet: then it's the one it starts with, and the empty
+/// Home names it. Keys that were all taken out are a list with nothing in it.
+pub fn first_key(hotkeys: Option<&serde_json::Value>) -> Option<String> {
+    match hotkeys.and_then(|v| v.as_array()) {
+        Some(l) => l.first().and_then(|h| h["keys"].as_str()).filter(|k| !k.is_empty()).map(String::from),
+        None => echo_core::settings::Settings::default().hotkeys.first().map(|h| h.keys.clone()),
+    }
+}
+/// the key on the empty Home: the one KDE really uses, like the one in the header
+pub fn empty_key(key: Option<String>) -> String {
+    key.map(|k| kde_show(&k).unwrap_or_else(|| crate::settings::key_parts(&k)).join("+")).filter(|k| !k.is_empty()).unwrap_or_else(|| "your clip hotkey".into())
+}
+
 /// What one of Echo's key settings shows: None = Echo's own setting counts; Some(parts) = the key KDE uses
 /// (empty = "No key in KDE"). Echo's keyShow().
 pub fn kde_show(keys: &str) -> Option<Vec<String>> {
@@ -313,7 +326,6 @@ pub fn called_off() {
     let _ = slint::invoke_from_event_loop(|| {
         // pressed once more in the meantime: "Starting…" stays
         let Some(a) = crate::UI.with(|u| u.borrow().as_ref().and_then(|w| w.upgrade())).filter(|_| !BUSY.load(Ordering::Relaxed)) else { return };
-        a.set_rec_busy(false);
         rec_label(&a, None);
     });
 }
@@ -331,7 +343,6 @@ pub fn record_click(a: &AppWindow) {
     }
     BUSY.store(true, Ordering::Relaxed);
     let click = CLICK.fetch_add(1, Ordering::Relaxed) + 1;
-    a.set_rec_busy(true); // Echo's #longbtn.disabled while it works
     let stopping = crate::rec_core::rec().is_some_and(|r| r.session_secs().is_some());
     if stopping {
         QUIET_SAVED.store(true, Ordering::Relaxed);
@@ -354,7 +365,6 @@ pub fn record_click(a: &AppWindow) {
                 QUIET_SAVED.store(false, Ordering::Relaxed);
             }
             let Some(a) = w.upgrade() else { return };
-            a.set_rec_busy(false);
             // started: the running look now, not after the next once-a-second redraw
             if matches!(r, Ok(None)) && !stopping {
                 rec_label(&a, Some(0));
@@ -416,6 +426,16 @@ pub fn stall_probe(a: &AppWindow) -> impl Fn() -> Option<(bool, String)> + 'stat
     move || w.upgrade().map(|a| (crate::WIN_FOCUSED.with(|f| f.get()) && a.window().is_visible(), a.get_view().to_string()))
 }
 
+/// The moment Home shows of a clip: its still and the paused video wait on the same picture, the first one (0:00, since
+/// 12 Nov 2026). Until 23 Dec 2026 the still was taken half a second in while the video rested at 0:00, so the picture jumped
+/// when the video was ready. A clip that starts black shows black in both.
+pub const HOME_AT: f64 = 0.0;
+
+/// mpv's option for a clip that doesn't start at the beginning; under half a second it plays from the start
+pub fn start_opt(at: f64) -> Option<String> {
+    (at > 0.5).then(|| format!("start={at:.3}"))
+}
+
 thread_local! {
     /// the newest home_still_later; a newer one (or home_still_cancel) makes an older timer do nothing
     static STILL_GEN: Cell<u32> = const { Cell::new(0) };
@@ -452,4 +472,25 @@ pub fn home_still_later(a: &AppWindow, p: &Rc<RefCell<crate::Player>>, path: std
 /// a clip is played for real: a waiting home_still_later does nothing
 pub fn home_still_cancel() {
     STILL_GEN.with(|x| x.set(x.get().wrapping_add(1)));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_empty_home_names_the_key_of_a_new_echo() {
+        assert_eq!(first_key(None).as_deref(), Some("Alt+F10"));
+        assert_eq!(first_key(Some(&serde_json::json!([{ "keys": "F8", "seconds": 30 }]))).as_deref(), Some("F8"));
+        assert_eq!(first_key(Some(&serde_json::json!([]))), None, "all taken out");
+        assert_eq!(first_key(Some(&serde_json::json!([{ "keys": "" }]))), None);
+    }
+    #[test]
+    fn homes_still_and_its_waiting_video_are_the_same_picture() {
+        // the still is taken at HOME_AT with ffmpeg; the video must really wait there, also when it plays from the start
+        let video = start_opt(HOME_AT).map_or(0.0, |s| s.trim_start_matches("start=").parse().unwrap());
+        assert_eq!(video, HOME_AT);
+        assert_eq!(start_opt(12.5).as_deref(), Some("start=12.500"));
+        assert_eq!(start_opt(0.2), None);
+    }
 }

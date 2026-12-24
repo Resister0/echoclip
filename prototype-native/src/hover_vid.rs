@@ -211,7 +211,7 @@ pub mod feed {
             let _ = w.upgrade_in_event_loop(move |a| frame(&a, gen));
         });
         p.go(Do::Loop);
-        p.go(Do::Wide((wide * a.window().scale_factor()).min(WIDEST) as u32));
+        p.go(Do::Wide((wide * a.window().scale_factor()).min(WIDEST) as u32, 0));
         p.go(Do::Load(format!("{}/s/{id}.mp4", crate::lib_net::ec_api())));
         // the window went behind another one, or the page with the picture is gone
         let (w, seen) = (a.as_weak(), Cell::new(-1));

@@ -3,7 +3,7 @@
 import { T, Closing, Icon, Ic, Btn, TipArea } from "theme.slint";
 import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
 import { NavBtn, PageBar, RowEdge, SideBar, SideFade } from "siderow.slint";
-import { Co, CoSec, CoClip, CoTile, CoWho, CoCard, CoFace, CoGameTile, CoImg, CoName, CoNewsBox, CoSum, CoPerson, CoTalkRow } from "community_parts.slint";
+import { Co, CoSec, CoClip, CoTile, CoWho, CoCard, CoFace, CoGameIcon, CoGameTile, CoImg, CoName, CoNewsBox, CoSum, CoPerson, CoTalkRow } from "community_parts.slint";
 import { CcKeys, Cc, CoClipView } from "community_clip.slint";
 import { Focus } from "focus.slint";
 import { Loading, Rise } from "rise.slint";
@@ -249,7 +249,7 @@ component Tabs inherits Rectangle {
         width: root.wide;
         height: 2px;
         border-radius: self.height / 2;
-        background: T.accent;
+        background: T.bar;
         animate x, width { duration: 200ms; easing: ease-out; enabled: T.motion && root.stands; }
     }
 }
@@ -375,16 +375,14 @@ export component CoPage inherits Rectangle {
     TouchArea { clicked => { fs.focus(); } scroll-event(e) => { accept } }
     come := Rise { of: Co.state == "loading" ? "" : Co.page + " " + Co.tab + " " + Co.state; }    // once, when there is something to show
     head := Rise { of: Co.title + " " + Co.up; }    // the search box and the button beside it stay where they are
-    // the best clip's picture, soft and dark behind the head
+    // the best clip's picture, soft and dark behind the head; on a game's page the light of its icon's two colours
     if Co.back-pic >= 0: Rectangle {
         y: fl.content-y;
         // as far down as on the website: behind a clip's title, buttons and first comments
-        height: Co.clip-page ? 900px : 560px;
-        CoImg { width: 100%; height: 100%; i: Co.back-pic; opacity: 0.42 * head.k; }
-        // gone before it reaches the top bar and the sidebar, so no line shows where it stops. Downwards it goes out slowly
-        Rectangle { height: 116px; y: 0; background: @linear-gradient(180deg, T.bg 0%, T.bg.with-alpha(0.78) 17%, T.bg.with-alpha(0.4) 42%, T.bg.with-alpha(0.12) 71%, T.bg.with-alpha(0) 100%); }
-        Rectangle { height: parent.height - 116px; y: 116px; background: @linear-gradient(180deg, T.bg.with-alpha(0) 0%, T.bg.with-alpha(0.14) 25%, T.bg.with-alpha(0.42) 52%, T.bg.with-alpha(0.76) 78%, T.bg 100%); }
-        Rectangle { background: @linear-gradient(90deg, T.bg 0%, T.bg.with-alpha(0.78) 3%, T.bg.with-alpha(0.4) 8%, T.bg.with-alpha(0.12) 14%, T.bg.with-alpha(0) 20%, T.bg.with-alpha(0) 86%, T.bg.with-alpha(0.45) 100%); }
+        height: Co.clip-page ? 900px : Co.banner ? 420px : 560px;
+        // gone before it reaches the top bar and the sidebar, so no line shows where it stops; downwards it goes out slowly. The picture is made
+        // see-through for that, for these heights (src/community/backdrop.rs): gradients over it cost a clip on slow graphics half its pictures
+        CoImg { width: 100%; height: 100%; i: Co.back-pic; fills: true; opacity: (Co.banner ? 0.24 : 0.42) * head.k; }
     }
     fs := FocusScope {
         init => { self.focus(); }
@@ -446,7 +444,8 @@ export component CoPage inherits Rectangle {
                             clicked => { if (Co.up-do == "back") { Co.act("back", ""); } else { Co.act("open", Co.up-do); } }
                             upl := HorizontalLayout {
                                 spacing: 6px;
-                                Icon { y: 10px; width: 16px; height: 16px; commands: Ic.prev; stroke: upt.has-hover ? T.text : T.muted; }
+                                // one lower than the middle of the line: that is the middle of the capitals, and most letters are lower
+                                Icon { y: 11px; width: 16px; height: 16px; commands: Ic.prev; stroke: upt.has-hover ? T.text : T.muted; }
                                 Text { text: Co.up; font-size: T.fs-l; font-weight: 500 + T.fw; color: upt.has-hover ? T.text : T.muted; vertical-alignment: center; }
                             }
                         }
@@ -457,31 +456,19 @@ export component CoPage inherits Rectangle {
                 VerticalLayout { alignment: center; find := Find { leave => { fs.focus(); } } }
                 VerticalLayout { alignment: center; post := Btn { primary: true; flat: true; text: Tr.t("Post a clip"); clicked => { Co.act("post", ""); } } }
             }
-            if Co.banner: VerticalLayout {
+            // a game's name stands on the page itself, in a faint light of its icon's colours (Co.back-pic)
+            if Co.banner: HorizontalLayout {
                 opacity: head.k;
-                padding-top: 18px;
-                Rectangle {
-                    height: 170px;
-                    border-radius: T.r-l;
-                    background: #16161a;
-                    clip: true;
-                    property <bool> lit: Co.game.icon >= 0 && Co.game.icon < Co.pics.length && Co.pics[Co.game.icon].lit;
-                    CoImg { width: 100%; height: 100%; round: T.r-l; i: Co.game.pic; }
-                    Rectangle { border-radius: T.r-l; background: @linear-gradient(0deg, #0a0a0ce6 0%, #0a0a0c40 100%); }
-                    HorizontalLayout {
-                        x: 22px;
-                        y: parent.height - self.height - 22px;
-                        width: parent.width - 44px;
-                        height: 56px;
-                        spacing: 16px;
-                        if Co.game.icon >= 0: CoImg { width: 56px; height: 56px; round: T.r-m; i: Co.game.icon; }
-                        VerticalLayout {
-                            alignment: center;
-                            Text { text: Co.game.name; font-size: T.fs-h1; font-weight: 700; color: white; overflow: elide; }
-                            Text { text: Co.game-sub; font-size: T.fs-m; color: #d6d6dd; overflow: elide; }
-                        }
-                    }
-                    Rectangle { y: parent.height - 3px; height: 3px; background: parent.lit ? @linear-gradient(90deg, Co.pics[Co.game.icon].a 0%, Co.pics[Co.game.icon].b 100%) : @linear-gradient(90deg, T.accent 0%, T.accent 100%); }
+                padding-top: 16px;
+                padding-bottom: 4px;
+                spacing: 18px;
+                CoGameIcon { width: 64px; height: 64px; round: T.r-m; g: Co.game; }
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 2px;
+                    horizontal-stretch: 1;
+                    Text { text: Co.game.name; font-size: T.fs-h1; font-weight: 700; letter-spacing: -0.4px; color: T.text; overflow: elide; }
+                    Text { text: Co.game-sub; font-size: T.fs-m; color: T.muted; overflow: elide; }
                 }
             }
             if Co.tabs.length > 0: VerticalLayout { padding-top: 14px; Tabs { } }

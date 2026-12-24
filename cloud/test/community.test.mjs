@@ -98,7 +98,10 @@ test("the three best: the week while three people posted in it, else the month, 
     assert.ok(h.includes(`<h2 class="cl-of">${says}</h2>`) && h.includes('<em class="p1">'), says);
     assert.ok(!h.includes(">This week<"));
     assert.equal(Boolean(r.lately), lately);
-    assert.equal(r.who.length, days.filter((d) => d <= 7).length, "an Echo that only reads `who` still gets the week's people");
+    // the third one's clip is from 200 days ago: two people are too few for a list of who clips
+    const shown = days.every((d) => d <= 90);
+    assert.equal(r.who.length, shown ? days.filter((d) => d <= 7).length : 0, "an Echo that only reads `who` still gets the week's people");
+    assert.equal(/Clipping (this week|lately)/.test(h), shown);
     assert.equal(h.includes("Clipping lately"), lately);
     assert.ok(r.best.every((b) => !r.fresh.some((f) => f.id === b.id)), "a clip stands on the page once");
   }

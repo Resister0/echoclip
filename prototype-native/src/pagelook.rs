@@ -113,7 +113,6 @@ pub fn look(l: &Value, z: &Value, pics: &mut Pics) -> PgLook {
         show: num(&page["show"], 0.0, 1.0),
         veil: color(&page["veil"]),
         full: page["full"] == true,
-        fixed: page["fixed"] == true,
         col: color(&page["col"]),
         head_min: num(&head["h"][0], 60.0, 400.0),
         head_vw: num(&head["h"][1], 1.0, 60.0),

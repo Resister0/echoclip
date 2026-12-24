@@ -8,6 +8,7 @@ use std::collections::HashMap;
 /// the values mpv sends by itself. Only ones that are read while Echo runs (the player's tick, the frame hook, the
 /// editor's clock); each change of one is one small event.
 pub const WATCHED: &[&str] = &[
+    "path",
     "time-pos",
     "duration",
     "pause",
@@ -76,8 +77,8 @@ mod tests {
     #[test]
     fn only_watched_values_are_kept() {
         let w = Watch::default();
-        w.changed("path", Some("/x.mp4".into()));
-        assert_eq!(w.get("path"), None);
+        w.changed("media-title", Some("x".into()));
+        assert_eq!(w.get("media-title"), None);
         assert!(WATCHED.contains(&"seeking") && WATCHED.contains(&"osd-width"));
         assert!(STEADY.iter().all(|k| WATCHED.contains(k)), "only watched values can be compared");
     }

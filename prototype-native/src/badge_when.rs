@@ -32,11 +32,65 @@ pub fn date(t: i64, with_day: bool) -> String {
     chrono::DateTime::from_timestamp(t, 0).map(|d| in_lang(&d, with_day)).unwrap_or_default()
 }
 
-/// "1 Nov 2026" next to other numbers, where the whole month is too long. A language with other month forms, or one that puts the
-/// year first, keeps the whole date
+/// "1 Nov 2026" next to other numbers, where the whole month is too long
 pub fn short(t: i64) -> String {
-    let Some(d) = chrono::DateTime::from_timestamp(t, 0) else { return String::new() };
-    if crate::i18n::current() == "en" { d.format("%-d %b %Y").to_string() } else { in_lang(&d, true) }
+    chrono::DateTime::from_timestamp(t, 0).map(|d| brief(&d, true)).unwrap_or_default()
+}
+
+/// The same short date for this PC's clock: "1 Nov 2026", or "1 Nov" without the year. 23 Dec 2026: the cards, the player and the share
+/// links wrote it with "%b", which is English in every language
+pub fn brief<Tz: chrono::TimeZone>(d: &chrono::DateTime<Tz>, with_year: bool) -> String
+where
+    Tz::Offset: std::fmt::Display,
+{
+    spell_short(&crate::i18n::current(), d.day(), d.month0() as usize, with_year.then(|| d.year()))
+}
+
+/// `brief` for a unix time on this PC's clock
+pub fn brief_at(t: i64, with_year: bool) -> String {
+    chrono::DateTime::from_timestamp(t, 0).map(|d| brief(&d.with_timezone(&chrono::Local), with_year)).unwrap_or_default()
+}
+
+/// "5 January 2027" on this PC's clock, inside a sentence (a short month ends in a full stop in many languages)
+pub fn long_at(t: i64) -> String {
+    chrono::DateTime::from_timestamp(t, 0).map(|d| in_lang(&d.with_timezone(&chrono::Local), true)).unwrap_or_default()
+}
+
+/// the short months as each language writes them next to a day (Unicode CLDR)
+fn spell_short(lang: &str, day: u32, month0: usize, year: Option<i32>) -> String {
+    let all = match lang {
+        "da" => "jan. feb. mar. apr. maj jun. jul. aug. sep. okt. nov. dec.", // English for everybody
+        "no" => "jan. feb. mars apr. mai juni juli aug. sep. okt. nov. des.", // English for everybody
+        "sv" => "jan. feb. mars apr. maj juni juli aug. sep. okt. nov. dec.", // English for everybody
+        "fo" => "jan. feb. mar. apr. mai jun. jul. aug. sep. okt. nov. des.", // English for everybody
+        "de" => "Jan. Feb. März Apr. Mai Juni Juli Aug. Sept. Okt. Nov. Dez.", // English for everybody
+        "nl" => "jan feb mrt apr mei jun jul aug sep okt nov dec", // English for everybody
+        "fr" => "janv. févr. mars avr. mai juin juil. août sept. oct. nov. déc.", // English for everybody
+        "es" => "ene feb mar abr may jun jul ago sept oct nov dic", // English for everybody
+        "it" => "gen feb mar apr mag giu lug ago set ott nov dic", // English for everybody
+        "pt" => "jan. fev. mar. abr. mai. jun. jul. ago. set. out. nov. dez.", // English for everybody
+        "ro" => "ian. feb. mar. apr. mai iun. iul. aug. sept. oct. nov. dec.", // English for everybody
+        "pl" => "sty lut mar kwi maj cze lip sie wrz paź lis gru", // English for everybody
+        "cs" => "led úno bře dub kvě čvn čvc srp zář říj lis pro", // English for everybody
+        "hu" => "jan. febr. márc. ápr. máj. jún. júl. aug. szept. okt. nov. dec.", // English for everybody
+        "lv" => "janv. febr. marts apr. maijs jūn. jūl. aug. sept. okt. nov. dec.", // English for everybody
+        "ru" => "янв. февр. мар. апр. мая июн. июл. авг. сент. окт. нояб. дек.", // English for everybody
+        "uk" => "січ. лют. бер. квіт. трав. черв. лип. серп. вер. жовт. лист. груд.", // English for everybody
+        "tr" => "Oca Şub Mar Nis May Haz Tem Ağu Eyl Eki Kas Ara", // English for everybody
+        _ => "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec", // English for everybody
+    };
+    let m = all.split(' ').nth(month0).unwrap_or_default();
+    let y = year.map(|y| y.to_string()).unwrap_or_default();
+    let s = match lang {
+        "ja" if year.is_some() => format!("{y}年{}月{day}日", month0 + 1),
+        "ja" => format!("{}月{day}日", month0 + 1),
+        "hu" => format!("{y}. {m} {day}."),
+        "lt" => format!("{y}-{:02}-{day:02}", month0 + 1),
+        "vi" => format!("{day} thg {} {y}", month0 + 1), // English for everybody
+        "da" | "no" | "fo" | "de" | "cs" | "lv" => format!("{day}. {m} {y}"),
+        _ => format!("{day} {m} {y}"),
+    };
+    s.trim_start_matches(['.', '-', ' ']).trim_end().to_string()
 }
 
 /// 21 Dec 2026: "%B" is always English ("June 2026" in a Spanish library). The packs have the month names; this puts
@@ -85,6 +139,24 @@ fn spell(lang: &str, month: &str, year: &str, day: Option<&str>) -> String {
 #[cfg(test)]
 mod tests {
     use super::{date, when};
+
+    #[test]
+    fn a_short_date_in_each_language() {
+        use super::spell_short as d;
+        for (lang, long, short) in [
+            ("en", "30 Nov 2026", "30 Nov"), ("da", "30. nov. 2026", "30. nov."), ("de", "30. Nov. 2026", "30. Nov."), ("es", "30 nov 2026", "30 nov"),
+            ("ru", "30 нояб. 2026", "30 нояб."), ("hu", "2026. nov. 30.", "nov. 30."), ("ja", "2026年11月30日", "11月30日"), ("lt", "2026-11-30", "11-30"),
+            ("vi", "30 thg 11 2026", "30 thg 11"),
+        ] {
+            assert_eq!((d(lang, 30, 10, Some(2026)), d(lang, 30, 10, None)), (long.to_string(), short.to_string()), "{lang}");
+        }
+        // a pack that has month names but no short ones here would show English again
+        for (code, _) in crate::i18n::LANGS {
+            let own: std::collections::HashSet<String> = (0..12).map(|m| d(code, 1, m, None)).collect();
+            assert_eq!(own.len(), 12, "{code} has twelve months");
+            assert!(["en", "ja", "lt", "vi"].contains(code) || d(code, 1, 0, None) != d("en", 1, 0, None) || d(code, 1, 4, None) != d("en", 1, 4, None), "{code} has no short months");
+        }
+    }
 
     #[test]
     fn each_badge_says_its_own_date() {

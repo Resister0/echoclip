@@ -1,6 +1,7 @@
 // A profile as plain information: what the page holds, in the order it stands there. The website draws it (profilepage.js)
 // and Echo gets the same list (apppage.js), so a new box, another order or other words show in both places after a deploy.
 // Nothing here knows HTML or Echo; every text is as the person wrote it.
+import { sameKey } from "./onegame.js";
 import { PINS_PREMIUM, badgesOf } from "./badges.js";
 import { recordedIn } from "./clipfacts.js";
 import { titleOf } from "./clipcard.js";
@@ -87,9 +88,10 @@ export async function profileList(env0, p, ask, L) {
     if (rows.length) box.moments = { k: "moments", rows };
   }
   if (c.note.text) box.note = { k: "note", title: c.note.title, text: c.note.text };
-  if (c.favgame && seen.has(c.favgame)) {
-    const of = open.filter((s) => s.game === c.favgame), best = [...of].sort((a, b) => (b.views || 0) - (a.views || 0))[0];
-    box.favgame = { k: "favgame", game: c.favgame, clip: clipOf(best), n: of.length, views: of.reduce((n, s) => n + (s.views || 0), 0) };
+  const fav = c.favgame && open.find((s) => sameKey(s.game) === sameKey(c.favgame))?.game;
+  if (fav) {
+    const of = open.filter((s) => s.game === fav), best = [...of].sort((a, b) => (b.views || 0) - (a.views || 0))[0];
+    box.favgame = { k: "favgame", game: fav, clip: clipOf(best), n: of.length, views: of.reduce((n, s) => n + (s.views || 0), 0) };
   }
   const liked = [...open].filter((s) => (s.likes || 0) > 0).sort((a, b) => (b.likes || 0) - (a.likes || 0))[0];
   if (liked) box.toplike = { k: "toplike", clip: clipOf(liked) };

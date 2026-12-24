@@ -1,4 +1,4 @@
-// The thank-you pages after paying: one for Echo Premium (Polar), one for a tip (PayPal), one for crypto (both, NOWPayments),
+// The thank-you pages after paying: one for Echo Premium (Polar), one for a tip (PayPal),
 // each with what was really paid.
 // The plan's page is filled in by the server from Polar's checkout; the tip's page asks POST /tip/done itself (tip.js,
 // site/thanks.js), since opening an address must not take a payment. No name or email on either: an address can be passed on.
@@ -39,6 +39,9 @@ export function planFacts(c, planName, until = 0) {
 
 const NEXT = ["Echo shows the new space within a minute, under Settings → Cloud.",
   "The receipt comes by email from Polar. You can change or cancel the plan in Echo, under Settings → Cloud."];
+// three things that are worth a minute right after buying; 1440p is off until somebody switches it on
+const FIRST = ["Links in 1440p: switch it on in Echo, under Settings → Cloud → 1440p in Echo Cloud.",
+  'Give a link its own name on <a href="/links">My links</a>, like echoclip.link/s/my-ace.', 'Pick a frame and a look for <a href="/customize">your profile</a>.'];
 const ring = (D) => `<div style="margin-bottom:28px">${badgeBox(D.premium, "On your profile, with the ring and room for 12 pinned clips.")}</div>`;
 
 /// D = the badges as they are now (badgebook.js), here and below
@@ -46,7 +49,7 @@ export function thanksPlan(size, f, D) {
   const left = `<div><h1>${f ? "Thank you for getting Echo Premium" : esc(size ? `${size} of space is on the way` : "Your new space is on the way")}</h1>
 <p class="lead">${f && !f.done ? "Polar is finishing your payment. Your space comes as soon as it's through, usually within a minute."
     : `${f ? `Your ${esc(f.size)} of space ${f.done ? "is on the way" : ""}. ` : "Echo Premium is on. "}You can close this tab and go back to Echo.`}</p>${acts([["Customise your profile", "/customize"], ["Get Echo for another PC", "/download"]])}</div>`;
-  const card = `<div class="card">${f ? `<div class="paid"><span>${f.done ? "You paid" : "You pay"}</span><b>${esc(f.total)}</b></div>${facts(f.rows)}` : ""}${ring(D)}<h2>What happens now</h2>${STEPS(NEXT)}</div>`;
+  const card = `<div class="card">${f ? `<div class="paid"><span>${f.done ? "You paid" : "You pay"}</span><b>${esc(f.total)}</b></div>${facts(f.rows)}` : ""}${ring(D)}<h2>What happens now</h2>${STEPS(NEXT)}<h2 style="margin-top:28px">Three quick things to try</h2>${STEPS(FIRST)}</div>`;
   return shell("Echo Premium", `<div class="two">${left}${card}</div>`, { css: CSS });
 }
 
@@ -60,25 +63,13 @@ export function thanksTip(D) {
 <noscript><p class="lead">This page needs JavaScript to finish your tip with PayPal. Turn it on and load the page again.</p></noscript>`, { css: CSS, script: "/thanks.js" });
 }
 
-/// after paying with crypto (coinpay.js): the coins need a few minutes, so site/thankscoin.js keeps asking until they're there
-export function thanksCoin(D) {
-  return shell("Thank you", `<div class="two wait" id="coin" aria-live="polite"><div><h1 id="c-h">Looking for your payment</h1><p class="lead" id="c-p">This takes a few seconds.</p>
-<div class="acts" id="c-acts" hidden></div></div>
-<div class="card" id="c-card"><div class="try" id="c-own" hidden>Only you can pay with crypto so far, and this one worked.<br><button class="btn s" type="button" id="c-open">Open crypto for everyone</button></div>
-<div class="paid"><span id="c-w">Your payment</span><b id="c-sum">…</b></div>
-<dl class="facts"><div><dt>For</dt><dd id="c-for">…</dd></div><div><dt>Paid with</dt><dd id="c-with">Crypto, through NOWPayments</dd></div><div><dt>Date</dt><dd id="c-day">…</dd></div><div id="c-till" hidden><dt>Runs until</dt><dd></dd></div><div id="c-nr" hidden><dt>Payment number</dt><dd></dd></div></dl>
-<div id="c-tip" hidden>${badgeBox(D.tipped, '<span id="c-bt"></span>')}</div><div id="c-plan" hidden>${badgeBox(D.premium, "On your profile, with the ring and room for 12 pinned clips.")}</div></div></div>
-<noscript><p class="lead">This page needs JavaScript to show your payment. It arrives without it too.</p></noscript>`, { css: CSS, script: "/thankscoin.js" });
-}
-
-/// GET /thanks: ?tip=<number> after a tip, ?coin=<number> after paying with crypto, ?gb=&checkout_id= after a plan. 60 an hour per network ask Polar; past that, or
+/// GET /thanks: ?tip=<number> after a tip, ?gb=&checkout_id= after a plan. 60 an hour per network ask Polar; past that, or
 /// when Polar doesn't answer, the page only names the size like it did before.
 export function thanksRoutes({ polar, planName, allow, netOf }) {
   return {
     "GET /thanks": async (req, env, url) => {
       const D = (await book(env)).defs;
       if (url.searchParams.has("tip")) return thanksTip(D);
-      if (url.searchParams.has("coin")) return thanksCoin(D);
       const gb = Number(url.searchParams.get("gb")), id = url.searchParams.get("checkout_id") || "";
       let f = null;
       if (/^[0-9a-f-]{36}$/i.test(id) && (await allow(env, `thx:${netOf(req)}`, 60, 3600))) {

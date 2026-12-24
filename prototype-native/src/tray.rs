@@ -27,6 +27,41 @@ pub fn on_close(close_to_tray: bool, tray: bool, waiting: bool) -> (bool, bool) 
     (close_to_tray && tray, close_to_tray && !tray && waiting)
 }
 
+/// What the tray icon says under the mouse: a new version first, then what the recorder does, the game, and why it doesn't
+/// record. All of it was "Echo" (23 Dec 2026). Windows cuts at 127 letters, so the reason comes last.
+fn tip_text(update: Option<&str>, state: &str, more: &str) -> String {
+    let tr = crate::i18n::tr;
+    let head = update.map_or("Echo".to_string(), |v| tr(&format!("Echo - update {v} ready")));
+    let all = [head, tr(state), tr(more)].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n");
+    let mut room = 127;
+    all.chars().take_while(|c| { room -= c.len_utf16() as i32; room >= 0 }).collect()
+}
+
+thread_local! {
+    /// (the new version, the state, the game or the reason), and the text the icon has now
+    static SAID: std::cell::RefCell<(Option<String>, String, String, String)> = const { std::cell::RefCell::new((None, String::new(), String::new(), String::new())) };
+}
+fn say(change: impl FnOnce(&mut (Option<String>, String, String, String))) {
+    let new = SAID.with(|s| {
+        let mut s = s.borrow_mut();
+        change(&mut s);
+        if !exists() {
+            return None; // Linux: the panel may come later, the next look tells it
+        }
+        let t = tip_text(s.0.as_deref(), &s.1, &s.2);
+        (s.3 != t).then(|| { s.3 = t.clone(); t })
+    });
+    let Some(t) = new else { return };
+    #[cfg(windows)]
+    TRAY.with(|x| if let Some(x) = x.borrow().as_ref() { let _ = x.set_tooltip(Some(&t)); });
+    #[cfg(target_os = "linux")]
+    linux::tip(t);
+}
+/// Once a second from the status card; the icon only hears of a change. UI thread.
+pub fn state(state: &str, more: &str) {
+    say(|s| { s.1 = state.into(); s.2 = more.into(); });
+}
+
 fn icon_rgba(size: u32) -> Option<(Vec<u8>, u32)> {
     let png = include_bytes!("../../src-tauri/icons/icon.png");
     let img = image::load_from_memory_with_format(png, image::ImageFormat::Png).ok()?;
@@ -72,14 +107,10 @@ pub fn update_ready(version: &str) {
                 }
             }
         });
-        TRAY.with(|t| {
-            if let Some(t) = t.borrow().as_ref() {
-                let _ = t.set_tooltip(Some(format!("Echo - update {version} ready")));
-            }
-        });
     }
     #[cfg(target_os = "linux")]
     linux::update_ready(version);
+    say(|s| s.0 = Some(version.to_string()));
 }
 
 /// 16 Dec 2026: the offer was taken back (setup::offer_gone) - the menu item and the tooltip go again.
@@ -93,14 +124,10 @@ pub fn update_gone() {
                 let _ = menu.remove(&i);
             }
         });
-        TRAY.with(|t| {
-            if let Some(t) = t.borrow().as_ref() {
-                let _ = t.set_tooltip(Some("Echo"));
-            }
-        });
     }
     #[cfg(target_os = "linux")]
     linux::update_gone();
+    say(|s| s.0 = None);
 }
 
 /// UI thread, once.
@@ -182,6 +209,7 @@ pub fn stop() {
     #[cfg(target_os = "linux")]
     linux::stop();
     EXISTS.store(false, Ordering::Relaxed);
+    SAID.with(|s| s.borrow_mut().3.clear()); // a new icon starts with "Echo"
 }
 
 #[cfg(target_os = "linux")]
@@ -194,6 +222,7 @@ mod linux {
         rec_ok: bool,
         /// "Update to Echo X" ready (like the Windows tray)
         update: Option<String>,
+        tip: String,
     }
     static HANDLE: Mutex<Option<ksni::blocking::Handle<EchoTray>>> = Mutex::new(None);
 
@@ -208,11 +237,8 @@ mod linux {
             self.icon.clone()
         }
         fn tool_tip(&self) -> ksni::ToolTip {
-            let title = match &self.update {
-                Some(v) => format!("Echo - update {v} ready"),
-                None => "Echo".into(),
-            };
-            ksni::ToolTip { title, ..Default::default() }
+            let (title, description) = self.tip.split_once('\n').unwrap_or((self.tip.as_str(), ""));
+            ksni::ToolTip { title: title.into(), description: description.into(), ..Default::default() }
         }
         fn activate(&mut self, _x: i32, _y: i32) {
             super::menu_action("open");
@@ -266,7 +292,7 @@ mod linux {
                 vec![ksni::Icon { width: s as i32, height: s as i32, data }]
             })
             .unwrap_or_default();
-        let t = EchoTray { icon, rec_ok: crate::rec_core::can_record(), update: None };
+        let t = EchoTray { icon, rec_ok: crate::rec_core::can_record(), update: None, tip: "Echo".into() };
         // Flatpak can't own the name without a permission: the version without a bus name works everywhere
         let r = if echo_core::linuxutil::in_flatpak() { t.disable_dbus_name(true).spawn() } else { t.spawn() };
         let h = r.map_err(|e| e.to_string())?;
@@ -286,6 +312,11 @@ mod linux {
             h.update(|t: &mut EchoTray| t.update = None);
         }
     }
+    pub fn tip(text: String) {
+        if let Some(h) = HANDLE.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+            h.update(move |t: &mut EchoTray| t.tip = text);
+        }
+    }
     /// the menu is asked for again, so its texts come out in the new language
     pub fn relang() {
         if let Some(h) = HANDLE.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
@@ -301,6 +332,16 @@ mod linux {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_icon_says_what_the_recorder_does() {
+        let t = super::tip_text;
+        assert_eq!(t(None, "", ""), "Echo");
+        assert_eq!(t(None, "Recording", "Minecraft"), "Echo\nRecording\nMinecraft");
+        assert_eq!(t(Some("2.0.63"), "Not recording", ""), "Echo - update 2.0.63 ready\nNot recording");
+        let long = t(None, "Recorder didn't start", &"\u{1f3ae}".repeat(100));
+        assert!(long.starts_with("Echo\nRecorder didn't start\n") && long.encode_utf16().count() <= 127, "Windows' own limit");
+    }
+
     #[test]
     fn close_without_a_tray_minimizes() {
         assert_eq!(super::on_close(true, false, true), (false, true), "the tray may still come");

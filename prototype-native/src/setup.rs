@@ -1,9 +1,9 @@
-//! first-run setup ("Welcome to Echo", Echo's #setup), the mic test + microphone list, the
-//! "Show me around" tour (once after the setup, again from Settings > App), and the sidebar update card wired to
+//! first-run setup ("Welcome to Echo", Echo's #setup), the mic test + microphone list (the guide after it: tour.rs), and the sidebar
+//! update card wired to
 //! Echo's server: GET /update/<windows|linux>/x86_64/<version> (204 = up to date, else {version, notes, url,
 //! signature}) + GET /changes?since=<version> for the updates someone skipped. "Restart Echo" downloads the
 //! installer, checks its minisign signature against Echo's updater key (tauri.conf.json) and runs it.
-//! Test hooks: ECHO_SETUP=1 opens the setup, ECHO_TOUR=1 starts the tour (2-6: at that step), ECHO_FAKE_VERSION=1.0.50 pretends to be
+//! Test hooks: ECHO_SETUP=1 opens the setup, ECHO_FAKE_VERSION=1.0.50 pretends to be
 //! that version (a hand-made build is 0.1.0 and never offers updates, like Echo).
 use crate::settings::Store;
 use crate::{AppWindow, LangItem, SBox, SRow, Su, SuStep, Tour, Upd, UpdOld};
@@ -18,18 +18,12 @@ pub type Refresh = Rc<dyn Fn()>;
 /// Echo's updater public key (src-tauri/tauri.conf.json plugins.updater.pubkey - public, not a secret)
 const UPDATER_PUBKEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDYwRDk3QzlDNzIzQzQ5NkYKUldSdlNUeHluSHpaWUhIc2d0NVR2cThJRXBISXh2aCtuUm5MTmRKTDBOT1FSVkRYRjNiZGxQK2QK";
 
-const TOUR: [(&str, &str, &str); 6] = [
-    ("Your clips", "All your clips are here. Hover over one to see its buttons. Hold Ctrl to show them on every clip.", "library"),
-    ("Your save key", "Press it in a game and the last minutes become a clip. Click a key to change it.", "library"),
-    ("Save without a key", "Saves a clip right now. Record next to it records until you press it again.", "library"),
-    ("Find clips fast", "Filter by game, cloud or type, or search for a clip.", "library"),
-    ("Share links", "With a free Echo Cloud account you get links that play in Discord.", "settings"),
-    ("Watermark & storage", "Choose where clips go and how big they get. You can also turn off the small Echo logo on shares here.", "settings"),
-];
-
 thread_local! {
     static MODEL: RefCell<Option<(Rc<VecModel<SBox>>, Vec<Rc<VecModel<SRow>>>)>> = const { RefCell::new(None) };
     static STORE: RefCell<Option<Rc<RefCell<Store>>>> = const { RefCell::new(None) };
+    /// the guide came after the setup: at its end Home shows what comes next
+    static TOUR_HOME: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static TOUR_SEEN: RefCell<Vec<&'static str>> = const { RefCell::new(vec![]) };
     static PENDING: RefCell<Option<Update>> = const { RefCell::new(None) };
     static TIMERS: RefCell<Vec<slint::Timer>> = const { RefCell::new(vec![]) };
     /// the window (focused() comes from winit's handler) + the Settings page refresh
@@ -93,18 +87,17 @@ pub fn refresh(a: &AppWindow, st: &Store) {
 
 /// (heading, intro, optional, icon) of a setup step, by its name in the list. The icons are the ones the same things
 /// have elsewhere in Echo (Settings menu, title bar, library); the globe is the only one drawn for this.
-fn step_text(title: &str) -> SuStep {
+pub fn step_text(title: &str) -> SuStep {
     let (head, intro, optional, icon) = match title {
         "Language" => ("Your language", "Echo uses your PC's language if it has it. You can pick another one here.", false, GLOBE),
         "Save key" => ("Your save key", "Press it in any game and Echo saves what just happened.", false, nav_icon("hotkeys")),
         "Microphone" => ("Your microphone", "Your voice gets its own track. You can turn it down or off later in the editor.", false, MIC),
         "Quality" => ("Your recordings", "Choose what Echo records and how sharp it looks.", false, nav_icon("quality")),
+        "Auto-clips" => ("Auto-clips", "Echo can save your kills, goals and achievements by itself, without a key. Turn on what you play.", false, nav_icon("auto")),
         "Old clips" => ("Your old clips", "If you used another clip app, you can copy your clips to Echo. You can also do this later.", false, MOVE_IN),
         "Community" => ("Do you want Community in Echo?", "Adds clips from other players to Home.", false, nav_icon("community")),
-        "Start with PC" => ("Start with your PC?", "When on, Echo is ready to clip without you opening it first.", true, POWER),
-        "Controller" => ("Your controller", "If you play with a controller, set a button combo that saves a clip like your save key.", true, nav_icon("games")),
+        "Start with PC" => ("Start with your PC", "Echo starts when you sign in and stays in the background. When this is off, your save key does nothing until you open Echo.", false, POWER),
         "Disk space" => ("Disk space", "Echo can shrink old clips while your PC is idle, stay under a storage limit or delete old clips. Favourites are always kept.", true, nav_icon("storage")),
-        "Test it" => ("Test it", "A short check that game sound and your mic get recorded.", true, PLAY),
         _ => (title, "", true, ""),
     };
     SuStep { name: title.into(), head: head.into(), intro: intro.into(), optional, lang: title == "Language", icon: icon.into() }
@@ -115,8 +108,6 @@ const GLOBE: &str = "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z M3.5 9h17 M3.5 15h17 M
 const MIC: &str = "M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z M5 11a7 7 0 0 0 14 0 M12 18v3";
 /// Ic.move (Move to folder)
 const MOVE_IN: &str = "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z M10 13h6 M13 10l3 3-3 3";
-/// Ic.play
-const PLAY: &str = "M7 4v16l13-8z";
 /// shared icon la-power (on / off): the Start with your PC step
 const POWER: &str = "M12 3v8M6.3 6.3a8 8 0 1 0 11.4 0";
 
@@ -226,13 +217,28 @@ pub fn wire(app: &AppWindow, store: Rc<RefCell<Store>>, r: Refresh) {
         let (w, store) = (app.as_weak(), store.clone());
         app.global::<Su>().on_done(move || {
             let Some(a) = w.upgrade() else { return };
-            let _ = store.borrow_mut().write(&[("setup_done", serde_json::json!(true)), ("lang_asked", serde_json::json!(true))]);
+            let mut keys = vec![("setup_done", serde_json::json!(true)), ("lang_asked", serde_json::json!(true))];
+            // the first time only: opened again from Settings, everything in it was picked before
+            let (first, on, steps) = { let s = store.borrow(); (!s.b("setup_done"), s.b(crate::pcstart::KEY), s.titles_of("setup")) };
+            if first {
+                keys.push((crate::pcstart::KEY, serde_json::json!(on)));
+            }
+            let _ = store.borrow_mut().write(&keys);
+            if first {
+                crate::firstday::begin();
+                // Start with your PC is applied now: the watch loop sees only later changes, and in the Flatpak nobody asked for it
+                crate::lib_set::changed(true);
+            }
+            if first && crate::pcstart::unseen(&steps, a.global::<Su>().get_reached(), on) {
+                crate::toast(&a, crate::i18n::tr(crate::pcstart::SAID));
+            }
             crate::home_inbox::choice::setup_done();
             a.global::<Su>().set_open(false);
             store.borrow_mut().listening.clear();
             let w = a.as_weak();
             slint::Timer::single_shot(Duration::from_millis(600), move || {
                 if let Some(a) = w.upgrade() {
+                    TOUR_HOME.with(|h| h.set(first));
                     start_tour(&a);
                 }
             });
@@ -294,35 +300,7 @@ pub fn wire(app: &AppWindow, store: Rc<RefCell<Store>>, r: Refresh) {
             }
         });
     }
-    // tour buttons
-    {
-        let w = app.as_weak();
-        app.global::<Tour>().on_next(move || {
-            if let Some(a) = w.upgrade() {
-                let s = a.global::<Tour>().get_step();
-                tour_go(&a, s + 1);
-            }
-        });
-    }
-    {
-        let w = app.as_weak();
-        app.global::<Tour>().on_skip(move || {
-            if let Some(a) = w.upgrade() {
-                a.global::<Tour>().set_step(-1);
-            }
-        });
-    }
-    if let Ok(at) = std::env::var("ECHO_TOUR") {
-        let w = app.as_weak();
-        slint::Timer::single_shot(Duration::from_millis(1200), move || {
-            if let Some(a) = w.upgrade() {
-                match at.parse::<i32>() {
-                    Ok(n) if n > 1 => tour_go(&a, n - 1),
-                    _ => start_tour(&a),
-                }
-            }
-        });
-    }
+    wire_tour(app);
     // microphones (the list takes a moment: ffmpeg / pactl on a thread)
     {
         let (store, r) = (store.clone(), r.clone());
@@ -435,35 +413,71 @@ fn set_upd_state(s: impl Into<String>) {
     }
 }
 
-// ---------- tour ----------
-pub fn start_tour(a: &AppWindow) {
-    let has_clips = crate::LIB.with(|l| l.borrow().as_ref().is_some_and(|l| l.view_len() > 0));
-    tour_go(a, if has_clips { 0 } else { 1 });
+// ---------- "Show me around" (its steps: tour.rs) ----------
+fn start_tour(a: &AppWindow) {
+    TOUR_SEEN.with(|s| s.borrow_mut().clear());
+    tour_on(a);
 }
 
-fn tour_go(a: &AppWindow, i: i32) {
+/// The last steps open Settings. After the setup it ends on Home, started from Settings it stays there.
+fn tour_over(a: &AppWindow) {
+    a.global::<Tour>().set_step(-1);
+    if TOUR_HOME.with(|h| h.replace(false)) {
+        a.invoke_page("Home".into());
+    }
+}
+
+fn tour_on(a: &AppWindow) {
+    use crate::tour::Page;
+    let clips = crate::LIB.with(|l| l.borrow().as_ref().is_some_and(|l| l.view_len() > 0));
+    let list = crate::tour::steps(clips, a.get_keys_seen(), crate::community::mode::shows);
+    let Some((s, i, count)) = TOUR_SEEN.with(|x| crate::tour::next(list, &x.borrow())) else { return tour_over(a) };
+    TOUR_SEEN.with(|x| x.borrow_mut().push(s.at));
+    let view = a.get_view();
+    match s.page {
+        Page::Library if view != "library" || a.get_player_open() => a.invoke_pick_filter("all".into()),
+        Page::Home if view != "home" || a.get_player_open() => a.invoke_page("Home".into()),
+        Page::Settings if view != "settings" => a.invoke_page("Settings".into()),
+        _ => {}
+    }
     let t = a.global::<Tour>();
-    if i < 0 || i as usize >= TOUR.len() {
-        t.set_step(-1);
-        return;
-    }
-    let (title, text, page) = TOUR[i as usize];
-    if page == "library" && (a.get_view() != "library" || a.get_player_open()) {
-        a.invoke_pick_filter("all".into());
-    }
-    if page == "settings" && a.get_view() != "settings" {
-        a.invoke_page("Settings".into());
-    }
-    t.set_count(TOUR.len() as i32);
-    t.set_title(title.into());
-    t.set_text(text.into());
-    t.set_step(i);
+    t.set_count(count as i32);
+    t.set_at(s.at.into());
+    t.set_title(s.title.into());
+    t.set_text(s.text.into());
+    t.set_step(i as i32);
     let w = a.as_weak();
     slint::Timer::single_shot(Duration::from_millis(50), move || {
         if let Some(a) = w.upgrade() {
             a.invoke_focus_tour();
         }
     });
+}
+
+fn wire_tour(app: &AppWindow) {
+    let w = app.as_weak();
+    app.global::<Tour>().on_next(move || {
+        if let Some(a) = w.upgrade() {
+            tour_on(&a);
+        }
+    });
+    let w = app.as_weak();
+    app.global::<Tour>().on_skip(move || {
+        if let Some(a) = w.upgrade() {
+            tour_over(&a);
+        }
+    });
+    if let Ok(at) = std::env::var("ECHO_TOUR") {
+        let w = app.as_weak();
+        slint::Timer::single_shot(Duration::from_millis(2500), move || {
+            if let Some(a) = w.upgrade() {
+                start_tour(&a);
+                for _ in 1..at.parse::<i32>().unwrap_or(1) {
+                    tour_on(&a);
+                }
+            }
+        });
+    }
 }
 
 // ---------- microphones + mic test ----------
@@ -936,9 +950,12 @@ pub fn report_on_quit() {
         return;
     }
     let os = if cfg!(windows) { "windows" } else { "linux" };
-    let url = format!("{}/update/{os}/x86_64/{cur}{q}", crate::lib_net::ec_api());
+    let said = crate::dayone::take(false);
+    let url = format!("{}/update/{os}/x86_64/{cur}{q}{}", crate::lib_net::ec_api(), said.q);
     // the install number too, or the server would count this request as another PC (pcid.rs)
-    match crate::lib_net::request("GET", &url, crate::pcid::header(), None, 3) {
+    let answer = crate::lib_net::request("GET", &url, crate::pcid::header(), None, 3);
+    said.told(answer.as_ref().is_ok_and(|a| a.0 == 200 || a.0 == 204));
+    match answer {
         Ok((code, _)) => echo_core::recorder::log_line(&format!("stats: sent on quit ({code})")),
         Err(e) => echo_core::recorder::log_line(&format!("stats: not sent on quit ({e})")),
     }
@@ -1064,7 +1081,12 @@ pub fn check_updates(a: &AppWindow, by_hand: bool) {
                 url.push_str(if url.contains('?') { "&" } else { "?" });
                 url.push_str(&format!("lang={lang}&lv={}", crate::i18n::pack_version(&lang)));
             }
-            let (code, body) = crate::lib_net::request("GET", &url, headers, None, 30)?;
+            // whether Echo starts with the PC, how many clips saved, a clip on a later day (dayone.rs)
+            let said = crate::dayone::take(first);
+            url.push_str(&said.q);
+            let answer = crate::lib_net::request("GET", &url, headers, None, 30);
+            said.told(answer.as_ref().is_ok_and(|a| a.0 == 200 || a.0 == 204));
+            let (code, body) = answer?;
             if first && (code == 200 || code == 204) {
                 let _ = std::fs::write(&counted, b"1");
             }
@@ -1148,8 +1170,7 @@ pub fn check_updates(a: &AppWindow, by_hand: bool) {
                 }
                 // 16 Dec 2026 (bug hunt A16): only a newer version is offered by itself - a broken or taken-over server
                 // could name a signed old build (the list of older versions stays a choice you make)
-                // (2.0.72 was an internal build before 2.0.0: older, as the server counts it)
-                Ok(Some((v, _))) if !ver_gt(v["version"].as_str().unwrap_or(""), if cur == "2.0.72" { "1.99.0" } else { &cur }) => {
+                Ok(Some((v, _))) if !ver_gt(v["version"].as_str().unwrap_or(""), &cur) => {
                     crate::lib_net::log_line(&format!("update: the server offered {} - not newer than {cur}, ignored", v["version"].as_str().unwrap_or("?")));
                     crate::autoupd::none();
                     offer_gone(&a);
@@ -1255,6 +1276,10 @@ fn verify(file: &std::path::Path, sig_b64: &str) -> Result<(), String> {
 pub fn fetch(u: &Update) -> Result<PathBuf, String> {
     let name = u.url.rsplit('/').next().unwrap_or("echo-update").split('?').next().unwrap_or("echo-update").to_string();
     let f = std::env::temp_dir().join(format!("echo-update-{}-{name}", u.version));
+    // loaded before (a try that waited, or that went wrong): the signature says it's whole and this version
+    if cfg!(windows) && f.is_file() && verify(&f, &u.signature).is_ok() {
+        return Ok(f);
+    }
     crate::lib_net::download(&u.url, &f)?;
     if let Err(e) = verify(&f, &u.signature) {
         let _ = std::fs::remove_file(&f);
@@ -1283,7 +1308,7 @@ pub fn clear_old_downloads() {
     }
 }
 
-/// Start the downloaded update. `quiet` = nobody clicked: no installer window; Echo stays until the installer closes it, so
+/// Start the downloaded update; on Windows only when the way that looks like a restart isn't taken (updrun.rs). `quiet` = nobody clicked: no installer window; Echo stays until the installer closes it, so
 /// an installer that can't start leaves a running Echo behind. False = it couldn't start.
 pub fn run_update(f: &std::path::Path, quiet: bool) -> bool {
     crate::lib_net::log_line(&format!("update: installing {}", f.display()));
@@ -1292,11 +1317,18 @@ pub fn run_update(f: &std::path::Path, quiet: bool) -> bool {
     {
         // the NSIS installer like Tauri's passive mode: progress only, reopens Echo when done; silent when quiet
         // /UPDATE like Tauri's updater: shortcuts the person deleted aren't made again
-        if std::process::Command::new(f).args([if quiet { "/S" } else { "/P" }, "/R", "/UPDATE"]).spawn().is_err() {
+        let mut c = std::process::Command::new(f);
+        c.args([if quiet { "/S" } else { "/P" }, "/R", "/UPDATE"]);
+        // this Echo's folder, whatever Windows' list of programs says: last and without quotes (updrun.rs `written`)
+        if let Some(d) = crate::updrun::home() {
+            std::os::windows::process::CommandExt::raw_arg(&mut c, format!("/D={}", d.display()));
+        }
+        if c.spawn().is_err() {
             return false;
         }
         if !quiet {
             let _ = slint::quit_event_loop();
+            crate::popup::leave();
             std::process::exit(0);
         }
         true
@@ -1359,10 +1391,18 @@ pub fn install(a: &AppWindow) {
         crate::open_url("https://echoclip.link/download");
         return;
     }
-    // Echo's updInstall - "Updating…" (no second click), "Try again" when it fails
+    // Echo restarts for it: edits in the editor would be gone
+    crate::autoupd::swap::leave_once(a, load_and_start);
+}
+
+/// Downloads the update and starts it. Echo's updInstall - "Updating…" (no second click), "Try again" when it fails
+fn load_and_start(a: &AppWindow) {
     let card = a.global::<Upd>();
     if card.get_busy() {
-        return;
+        return crate::autoupd::swap::click(a);
+    }
+    if !crate::updrun::room() {
+        return crate::toast(a, crate::updrun::NO_ROOM);
     }
     card.set_busy(true);
     card.set_btn("Updating…".into());
@@ -1378,6 +1418,9 @@ fn install_now(a: &AppWindow) {
         a.global::<Upd>().set_busy(false);
         return;
     };
+    if crate::autoupd::swap::resume(a, &u.version, false) {
+        return;
+    }
     let card = a.global::<Upd>();
     card.set_busy(true);
     card.set_btn("Updating…".into());
@@ -1389,7 +1432,7 @@ fn install_now(a: &AppWindow) {
     };
     let id = crate::prog_box(&format!("Downloading Echo {}…", u.version));
     crate::prog_set(id, None, None, Some(-1.0));
-    let w = a.as_weak();
+    let (w, version) = (a.as_weak(), u.version.clone());
     crate::lib_net::bg(
         move || fetch(&u),
         move |r| {
@@ -1403,15 +1446,10 @@ fn install_now(a: &AppWindow) {
                     check_updates(&a, false);
                 }
                 Err(e) => failed(&a, e),
+                Ok(f) if crate::autoupd::swap::go(&a, &f, &version, false) => {} // Windows: it looks like a restart
                 Ok(f) => {
-                    let w = a.as_weak();
-                    crate::savewait::when_saved(move || {
-                        if !run_update(&f, false) {
-                            if let Some(a) = w.upgrade() {
-                                failed(&a, "The update couldn't be installed. Download Echo from echoclip.link.".into());
-                            }
-                        }
-                    });
+                    // asked again when there are new edits: a clip may have been opened while it loaded
+                    crate::autoupd::swap::once_free(&a, move |a| crate::autoupd::install_over(a, &f));
                 }
             }
         },

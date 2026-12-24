@@ -11,7 +11,7 @@ import html, json, os, re
 
 SITE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "site")
 ORIGIN = "https://echoclip.link"
-PICTURE = f"{ORIGIN}/og-card.jpg?v=1"   # drawn by shared/cards/page_cards.py; raise v when it changes
+PICTURE = f"{ORIGIN}/og-card.jpg?v=3"   # drawn by shared/cards/page_cards.py; raise v when it changes
 EDGE = "#6a4cf5"
 NONE = {"404.html"}
 # the home page says it shorter here than a search result needs it

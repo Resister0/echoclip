@@ -6,7 +6,7 @@ import { picNo } from "./picno.js";
 import { wallMode } from "./wall.js";
 import { sizeOf, STRIP } from "./linkcard.js";
 import { linkOf, songLink, songOf } from "./song.js";
-import { BOX_KEYS, cleanTheme, DEFAULT, nameLook, pictureCss, presetsNow, SCHEMA, themeColumns, themeOf, themeStyle } from "./theme.js";
+import { BOX_KEYS, cleanTheme, DEFAULT, nameLook, pictureCss, presetsNow, SCHEMA, seasonInk, themeColumns, themeOf, themeStyle } from "./theme.js";
 const now = () => Math.floor(Date.now() / 1000);
 
 export const LOOK_COLUMNS = [["bg", "TEXT"], ["bgv", "INTEGER NOT NULL DEFAULT 0"], ["bgstill", "TEXT"], ["banner", "TEXT"], ["bannerv", "INTEGER NOT NULL DEFAULT 0"],
@@ -109,7 +109,7 @@ export async function lookFile(req, env, handle, kind) {
   return new Response(req.method === "HEAD" ? null : o.body, { headers: { ...h, "content-length": String(o.size) } });
 }
 
-/// the boxes as kept: { order, off, moments: [{id, label}], setup: {...}, about: { text, links: [{k, v}] }, note: { title, text }, favgame }
+/// the boxes as kept: { order, off, moments: [{id, label}], setup: {...}, about: { links: [{k, v}] }, note: { title, text }, favgame }
 export function casesOf(p) {
   let c = {};
   try { c = JSON.parse(p.cases || "{}") || {}; } catch { c = {}; }
@@ -118,7 +118,7 @@ export function casesOf(p) {
   for (const b of BOXES) if (!order.includes(b)) { order.push(b); if (NEW_BOXES.has(b) && Array.isArray(c.order) && !off.includes(b)) off.push(b); }
   const note = c.note && typeof c.note === "object" ? { title: String(c.note.title || ""), text: String(c.note.text || "") } : { title: "", text: "" };
   return { order, off, moments: Array.isArray(c.moments) ? c.moments : [], note, favgame: typeof c.favgame === "string" ? c.favgame : "", song: songOf(c.song),
-    setup: c.setup && typeof c.setup === "object" ? c.setup : {}, about: c.about && typeof c.about === "object" ? c.about : { text: "", links: [] } };
+    setup: c.setup && typeof c.setup === "object" ? c.setup : {}, about: c.about && typeof c.about === "object" ? c.about : { links: [] } };
 }
 
 /// POST /profile/look: { featured, grad, ringstyle, order, off, moments, setup, about, theme }
@@ -167,7 +167,7 @@ export async function lookSave(req, user, env, L) {
       // a pasted address (twitch.tv/mira, youtube.com/@mira) keeps only the name at the end
       .map((x) => ({ k: String(x && x.k || ""), v: String(x && x.v || "").trim().replace(/[?#].*$/, "").split("/").filter(Boolean).pop()?.replace(/^@/, "") || "" }))
       .filter((x) => LINKS[x.k] && /^[A-Za-z0-9_.\-]{2,40}$/.test(x.v));
-    about = { text: t(b.about.text, 300), links };
+    about = { links };
   }
   const note = b.note && typeof b.note === "object" ? { title: t(b.note.title, 32), text: t(b.note.text, 500) } : old.note;
   // the favourite game: one of the games on my own clips
@@ -185,7 +185,7 @@ export async function lookSave(req, user, env, L) {
     song = songOf({ ...(s || {}), title: t(b.song.title, 60) });
   }
   // the word list looks at what people write here, like a bio
-  const words = [song ? song.title : "", about.text, note.title, note.text, ...Object.values(setup), ...moments.map((x) => x.label), ...about.links.map((x) => x.v)].join(" ");
+  const words = [song ? song.title : "", note.title, note.text, ...Object.values(setup), ...moments.map((x) => x.label), ...about.links.map((x) => x.v)].join(" ");
   const no = await L.checkProfile(env, { handle: p.handle, old: true, name: "", bio: words });
   if (no) return L.fail(no);
   let grad = b.grad !== undefined ? (b.grad ? 1 : 0) : p.grad || 0;
@@ -237,7 +237,7 @@ export async function lookCard(env, handle, L) {
   const top = !pro ? "" : p.card ? url("ncard", "cardv") : p.banner ? url("banner", "bannerv") : p.bgstill ? url("bgstill", "bgv") : p.bg && p.bg.startsWith("image/") ? url("bg", "bgv") : "";
   const color = L.cleanColor(p.color), color2 = pro && p.color2 ? L.cleanColor(p.color2) : "";
   // the name and frame as on the profile page (theme.js): the name's style, and the frame's kind and colours
-  const th = themeOf(p), av = th.av, frame = pro ? av.frame : "none";
+  const th = themeOf(p), av = seasonInk(th.av), frame = pro ? av.frame : "none";
   return new Response(JSON.stringify({
     namestyle: nameLook(p, pro).name, frame, fc1: av.c1 || color, fc2: av.c2 || color2 || "", turn: av.turn, hc1: th.head.c1 || color, hc2: th.head.c2 || color2 || "",
     handle: p.handle, name: p.name || p.handle, bio: (p.bio || "").slice(0, 140), color, color2, grad: pro && !!p.grad,

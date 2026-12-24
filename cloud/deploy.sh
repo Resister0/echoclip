@@ -10,7 +10,7 @@ echo "== tests"
 node --test test/*.test.mjs > /tmp/echo-deploy-tests.log 2>&1 || { tail -30 /tmp/echo-deploy-tests.log; echo "STOP - a server test failed, nothing was deployed."; exit 1; }
 grep -E "^# (pass|fail)" /tmp/echo-deploy-tests.log
 if ! out=$(bash ../.claude/skills/echo-build-test/check.sh server 2>&1); then
-  echo "$out" | tail -20; echo "STOP - the local server checks failed, nothing was deployed."; exit 1
+  echo "$out" | grep -E "FAIL|already in use" || true; echo "$out" | tail -20; echo "STOP - the local server checks failed, nothing was deployed."; exit 1
 fi
 echo "$out" | tail -2
 echo "== restore point"

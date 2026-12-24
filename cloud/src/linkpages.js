@@ -1,7 +1,7 @@
 // The big Discord cards of pages the server draws itself: a person's page (/u/<name>), an invite (/i/<code>), Community and a
 // game's page (/clips). The strip of a person is the one on their share links (linkcard.js), so a profile looks the same everywhere.
 // The site's own files get theirs from tools/pagecards.py. Anything that goes wrong = no tag, then the og: tags are used.
-import { CARD_MAX, LINKCARD, VIOLET, personStrip, plain } from "./linkcard.js";
+import { CARD_MAX, VIOLET, personStrip, plain } from "./linkcard.js";
 import { flagsFor } from "./switches.js";
 import { pageColours } from "./theme.js";
 
@@ -24,16 +24,18 @@ const guarded = async (what, make, env) => {
 };
 
 /// A card about a person. p = the row of profiles, c = { title, line, about, buttons, more }, L = { pro, suspension }.
-/// Somebody who picked Basic for their links gets no big card here either.
+/// Without "My banner" there is no banner here either.
 export const personCard = (env, p, origin, c, L) => guarded("person", async () => {
-  if (Number(p.linkcard) === LINKCARD.basic) return "";
   const strip = (await flagsFor(env, "site")).includes("off:card_banner") ? { path: "" } : await personStrip(env, p, origin, L);
   const face = strip.named ? "" : p.avatar ? `${origin}/u/${p.handle}/avatar.jpg?v=${p.avatar}` : `${origin}/echo-card.png`;
   return pageTag({ ...c, pics: strip.path ? [origin + strip.path] : [], face, color: pageColours(p, false).main });
 }, env);
 
+/// A card with Echo's own picture, for a page that is about nobody in particular
+export const echoCard = (env, origin, c) => guarded("echo", async () => pageTag({ ...c, pics: [`${origin}/og-card.jpg?v=3`] }), env);
+
 /// Community or a game's page: the pictures of its first clips
 export const clipsCard = (env, origin, { title, line, rows, path }) => guarded("clips", async () => {
   const pics = rows.filter((r) => r.thumb).slice(0, 3).map((r) => `${origin}/s/${r.id}.jpg`);
-  return pageTag({ pics: pics.length ? pics : [`${origin}/og-card.jpg?v=1`], title, line, buttons: [["Watch the clips", origin + path], ["Get Echo", `${origin}/download`]] });
+  return pageTag({ pics: pics.length ? pics : [`${origin}/og-card.jpg?v=3`], title, line, buttons: [["Watch the clips", origin + path], ["Get Echo", `${origin}/download?via=card`]] });
 }, env);

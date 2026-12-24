@@ -2,7 +2,7 @@
 //! and the export (ffmpeg - same filter graph as Echo's recorder.rs render_edit: pieces, other files, layers,
 //! zoom / blur / colour boxes, stickers, texts, separated audio + layer sound).
 
-use crate::editor::{ass_k, fmt_t, text_em, BoxFx, Drag, Editor, Ovl, Sel, Txt};
+use crate::editor::{ass_k, text_em, BoxFx, Drag, Editor, Ovl, Sel, Txt};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -1216,7 +1216,8 @@ impl Editor {
             g.push(wm);
             last = "vwm".into();
         }
-        g.push(format!("[{last}]scale=out_color_matrix=bt709:out_range=tv,format=yuv420p[vtv]"));
+        // even sizes: a video from another program can be 641 wide, and H.264 has no half colour pixels
+        g.push(format!("[{last}]scale=trunc(iw/2)*2:trunc(ih/2)*2:out_color_matrix=bt709:out_range=tv,format=yuv420p[vtv]"));
         last = "vtv".into();
         if audio {
             // separated audio clips (U): their own track, delayed to their spot, mixed over the main audio (Echo)
@@ -1630,14 +1631,8 @@ impl Editor {
     }
 }
 
-/// GPU encoders that can't work here are skipped (AMF / QSV Windows only, NVENC needs NVIDIA's libcuda)
-fn skip_enc(venc: &[&str]) -> bool {
-    if cfg!(windows) {
-        return false;
-    }
-    let cuda = ["/usr/lib64/libcuda.so.1", "/usr/lib/x86_64-linux-gnu/libcuda.so.1", "/usr/lib/libcuda.so.1", "/usr/lib64/nvidia/libcuda.so.1"].iter().any(|p| Path::new(p).exists());
-    venc.iter().any(|a| a.ends_with("_amf") || a.ends_with("_qsv") || (a.ends_with("_nvenc") && !cuda))
-}
+/// GPU encoders that can't work here are skipped (encgpu.rs)
+pub use echo_core::encgpu::cant_work as skip_enc;
 
 /// runs the export (on a worker thread); `progress` gets 0..1. Ok(out file) / Err(reason)
 pub fn run_export(plan: &ExportPlan, progress: &dyn Fn(f64), log: &dyn Fn(String)) -> Result<PathBuf, String> {
@@ -1645,6 +1640,9 @@ pub fn run_export(plan: &ExportPlan, progress: &dyn Fn(f64), log: &dyn Fn(String
     let b = format!("{}k", plan.kbps);
     let run = |graph: &str, last: &str, venc: &[&str]| -> bool {
         if skip_enc(venc) {
+            if cfg!(windows) {
+                log(format!("editor: {} left out, its graphics card isn't in this PC", venc.get(1).unwrap_or(&"?")));
+            }
             return false;
         }
         let mut c = hidden_cmd(&plan.ff);
@@ -1656,7 +1654,7 @@ pub fn run_export(plan: &ExportPlan, progress: &dyn Fn(f64), log: &dyn Fn(String
         for (args, f) in &plan.inputs {
             c.args(args).arg("-i").arg(f);
         }
-        c.args(["-filter_complex", graph]);
+        c.args(crate::ed_tracks::graph_args(graph, &plan.out.with_extension("graph.tmp"), echo_core::recorder::ffmpeg_major()));
         if let Some(f) = plan.sound.as_deref() {
             c.args(["-map", "[ao]", "-vn"]);
             c.args(if f == "wav" { &["-c:a", "pcm_s16le", "-ar", "48000", "-f", "wav"][..] } else { &["-c:a", "libmp3lame", "-b:a", "192k", "-f", "mp3"][..] });
@@ -1671,7 +1669,13 @@ pub fn run_export(plan: &ExportPlan, progress: &dyn Fn(f64), log: &dyn Fn(String
         }
         c.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
         // ends with Echo: it kept writing the export after a quit or a crash (16 Dec 2026, bug hunt E8)
-        let Ok(mut ch) = echo_core::childtie::spawn(c) else { return false };
+        let mut ch = match echo_core::childtie::spawn(c) {
+            Ok(ch) => ch,
+            Err(e) => {
+                log(format!("editor: ffmpeg didn't start: {e}"));
+                return false;
+            }
+        };
         let errp = ch.stderr.take();
         let errt = std::thread::spawn(move || {
             let mut s = String::new();
@@ -1717,6 +1721,7 @@ pub fn run_export(plan: &ExportPlan, progress: &dyn Fn(f64), log: &dyn Fn(String
             log("editor: export with texts failed - trying without them".into());
         }
     }
+    let _ = std::fs::remove_file(plan.out.with_extension("graph.tmp"));
     if !ok && plan.graph_ass.is_some() {
         let _ = std::fs::remove_file(&tmp_out);
         return Err("the texts couldn't be drawn (ffmpeg without libass?) - see the log".into());
@@ -1726,11 +1731,13 @@ pub fn run_export(plan: &ExportPlan, progress: &dyn Fn(f64), log: &dyn Fn(String
     } else if !ok {
         ok = encode(&plan.graph_plain.0, &plan.graph_plain.1);
     }
+    let _ = std::fs::remove_file(plan.out.with_extension("graph.tmp"));
     if !ok {
         let _ = std::fs::remove_file(&tmp_out);
         return Err("export failed - see the log".into());
     }
-    std::fs::rename(&tmp_out, &plan.out).map_err(|e| e.to_string())?;
+    // a virus scanner looks at the new file first: the export was done and still counted as failed
+    echo_core::recorder::rename_patient(&tmp_out, &plan.out)?;
     progress(1.0);
     Ok(plan.out.clone())
 }
@@ -1950,9 +1957,9 @@ pub fn transcribe(ff: &Path, clip: &Path, tracks: u32, log: &dyn Fn(String)) -> 
     // took "small if it's there"), listens to the mic + the Discord track when Discord had sound (friends' voices
     // get captions too), downloads the chosen model with Echo's checksums. The code below is only the fallback.
     if let Some(r) = crate::rec_core::rec() {
-        let model = r.settings().caption_model;
-        log(format!("captions: Echo's transcribe, model {model}"));
-        return r.transcribe(&clip.to_string_lossy(), &model).map(|w| w.into_iter().map(|w| (w.text, w.start, w.end)).collect());
+        let (model, lang) = (r.settings().caption_model, r.settings().caption_lang);
+        log(format!("captions: Echo's transcribe, model {model}, language {lang}"));
+        return r.transcribe_in(&clip.to_string_lossy(), &model, &lang, &[crate::i18n::current(), crate::i18n::system_code()]).map(|w| w.into_iter().map(|w| (w.text, w.start, w.end)).collect());
     }
     if tracks == 0 {
         return Err("this clip has no audio".into());
@@ -2037,11 +2044,6 @@ pub fn transcribe(ff: &Path, clip: &Path, tracks: u32, log: &dyn Fn(String)) -> 
         }
     }
     Ok(vec![])
-}
-
-#[allow(dead_code)]
-pub fn describe(e: &Editor) -> String {
-    format!("{} pieces, {} texts, {}", e.p.segs.len(), e.p.texts.len(), fmt_t(e.total()))
 }
 
 #[cfg(test)]

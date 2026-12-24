@@ -3,8 +3,10 @@
 //! it as before. Rows split off with U go into their own track; a muted row stays silent there too, so a voice muted in
 //! the editor isn't hidden in a track nobody hears. Only the plain export keeps them: YouTube / TikTok / Discord files
 //! stay one track. 7 Dec 2026: the export kept only the mix, so an edit lost the tracks (GitHub #5).
-//! Also: how many sound tracks an MP4 has, read from its box headers only (cleanup warns when an edit has fewer).
+//! For the tests: how many sound tracks an MP4 has, read from its box headers only.
+#[cfg(test)]
 use std::io::{Read, Seek, SeekFrom};
+#[cfg(test)]
 use std::path::Path;
 
 const AF: &str = "aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo";
@@ -93,6 +95,7 @@ impl crate::editor::Editor {
 
 /// how many sound tracks an MP4 has, from its box headers (a few small reads, the media itself is skipped).
 /// None = not an MP4 this can read.
+#[cfg(test)]
 pub fn sound_tracks(path: &Path) -> Option<u32> {
     let mut f = std::fs::File::open(path).ok()?;
     let len = f.metadata().ok()?.len();
@@ -111,6 +114,7 @@ pub fn sound_tracks(path: &Path) -> Option<u32> {
 }
 
 /// the boxes between `from` and `to`: (type, where its contents start, where it ends)
+#[cfg(test)]
 fn kids(f: &mut std::fs::File, from: u64, to: u64) -> Vec<([u8; 4], u64, u64)> {
     let mut out = vec![];
     let mut at = from;
@@ -153,6 +157,17 @@ pub fn split_rows(tracks: u32, levels: &[f64]) -> Option<u32> {
         (1..tracks).filter(|&t| loud(t)).count() as u32
     };
     (n >= 2).then_some(n)
+}
+
+/// The edit for ffmpeg. Windows takes 32,767 characters for a whole command, and an edit with a hundred cuts is longer than
+/// that: the export failed at once, with every encoder. A long one goes into a file (`-/filter_complex` came with ffmpeg 7,
+/// and the option before it is on its way out).
+pub fn graph_args(graph: &str, file: &std::path::Path, major: u32) -> Vec<String> {
+    if graph.len() > 16_000 && std::fs::write(file, graph).is_ok() {
+        let how = if major == 0 || major >= 7 { "-/filter_complex" } else { "-filter_complex_script" };
+        return vec![how.into(), file.to_string_lossy().into()];
+    }
+    vec!["-filter_complex".into(), graph.into()]
 }
 
 #[cfg(test)]

@@ -5,9 +5,11 @@
 
 pub mod acts;
 pub mod clip;
+pub mod backdrop;
 pub mod clip_draw;
 pub mod draw;
 pub mod feed;
+pub mod hold;
 pub mod hover;
 pub mod mode;
 pub mod moderate;
@@ -17,6 +19,7 @@ pub mod play;
 pub mod choice;
 pub mod post;
 pub mod privacy;
+pub mod sheets;
 pub mod state;
 pub mod gamelist;
 pub mod suggest;

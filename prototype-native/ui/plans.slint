@@ -1,4 +1,4 @@
-// Settings > Cloud > Upgrade / Plans: how long and how to pay on top, one card per size, who takes the payment, and what
+// Settings > Cloud > Upgrade / Plans: by the month or the year on top, one card per size, who takes the payment, and what
 // every plan adds. Filled by `plans` in src/cloud_live.rs, the rules are in src/ec_plan.rs. The same plans as on echoclip.link/pricing.
 import { T, Ic, Icon, Btn } from "theme.slint";
 import { Tr } from "i18n.slint";
@@ -7,10 +7,10 @@ import { SegBox, SegPart } from "segs.slint"; // choice rows as one box cut into
 export struct EcPlan {
     gb: int,
     size: string,      // "250 GB"
-    about: string,     // "For daily clippers"
-    price: string,     // "€14.85"
-    per: string,       // "a month", "for 3 months"
-    monthly: string,   // "€4.95", what that is for one month ("" = it is for one month)
+    about: string,     // "About 280 hours of clips"
+    price: string,     // "€4.95"
+    per: string,       // "a month", "a year"
+    monthly: string,   // "€4.13", what that is for one month ("" = it is for one month)
     mine: bool,        // the plan this account has now
     label: string,     // the button, "" = none
 }
@@ -20,19 +20,15 @@ export global EcPlans {
     in-out property <string> state;  // "" = hidden, "loading", "shown"
     in-out property <int> busy;      // the size whose page is being opened, 0 = none
     in-out property <bool> year;
-    in-out property <bool> coin;
-    in-out property <bool> ways;     // card or crypto can be chosen
     in-out property <string> save;   // "-17%"
     in-out property <string> note;
-    callback pick(/* year */ bool, /* crypto */ bool);
+    callback pick(/* year */ bool);
     callback buy(int);
 }
 
 component Choice inherits SegPart {
     in property <string> text;
     in property <string> extra;      // "-17%" behind the word
-    in property <bool> cards;        // the card logos in front
-    in property <bool> coin;         // the Bitcoin logo in front
     callback clicked;
     height: 38px;
     width: row.preferred-width;
@@ -46,11 +42,6 @@ component Choice inherits SegPart {
         padding-left: 14px;
         padding-right: 14px;
         spacing: 7px;
-        if root.cards: VerticalLayout { alignment: center; Rectangle { width: 30px; height: 19px; border-radius: T.r-s; background: white;
-            Image { source: @image-url("pay/visa.png"); width: 22px; image-fit: contain; } } }
-        if root.cards: VerticalLayout { alignment: center; Rectangle { width: 30px; height: 19px; border-radius: T.r-s; background: white;
-            Image { source: @image-url("pay/mastercard.png"); height: 13px; image-fit: contain; } } }
-        if root.coin: VerticalLayout { alignment: center; Image { source: @image-url("pay/bitcoin.png"); width: 19px; height: 19px; } }
         Text {
             text: root.text;
             font-size: T.fs-s;
@@ -185,12 +176,8 @@ export component PlansBox inherits VerticalLayout {
             spacing: 10px;
             alignment: start;
             Choices {
-                Choice { text: Tr.t(EcPlans.coin ? "3 months" : "Monthly"); on: !EcPlans.year; clicked => { EcPlans.pick(false, EcPlans.coin); } }
-                Choice { text: Tr.t("Yearly"); extra: EcPlans.save; on: EcPlans.year; clicked => { EcPlans.pick(true, EcPlans.coin); } }
-            }
-            if EcPlans.ways: Choices {
-                Choice { text: Tr.t("Card"); cards: true; on: !EcPlans.coin; clicked => { EcPlans.pick(EcPlans.year, false); } }
-                Choice { text: Tr.t("Crypto"); coin: true; on: EcPlans.coin; clicked => { EcPlans.pick(EcPlans.year, true); } }
+                Choice { text: Tr.t("Monthly"); on: !EcPlans.year; clicked => { EcPlans.pick(false); } }
+                Choice { text: Tr.t("Yearly"); extra: EcPlans.save; on: EcPlans.year; clicked => { EcPlans.pick(true); } }
             }
         }
         HorizontalLayout {

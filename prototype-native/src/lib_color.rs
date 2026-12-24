@@ -77,7 +77,6 @@ fn apply_live(a: &AppWindow, st: &Store, over: &[(String, String)]) {
     t.set_g2(p.grad[2]);
     // RGB mode turns the accent: the text on it follows (dark on yellow / cyan, white on blue / red)
     t.set_on_accent(p.on_accent);
-    t.set_on_hi(p.on_hi);
     t.set_hi_text(p.hi_text);
     t.set_accent_text(p.accent_text);
 }
@@ -120,36 +119,6 @@ pub fn keep_turning(a: &AppWindow, st: &Store) {
     }
 }
 
-// the Echo Profile's own colours: they live in the profile form (saved with Save), not in the settings
-const PF_KEY: &str = "pf_color";
-const PF_KEY2: &str = "pf_color2"; // the banner's second colour (Echo Premium)
-
-fn is_pf(key: &str) -> bool {
-    key == PF_KEY || key == PF_KEY2
-}
-
-fn pf_get(a: &AppWindow, key: &str) -> String {
-    let pf = a.global::<crate::Pf>();
-    match pf.get_color2() {
-        c if key == PF_KEY2 && !c.is_empty() => c.to_string(),
-        _ => pf.get_color().to_string(), // no second colour yet: start at the first
-    }
-}
-
-fn pf_set(a: &AppWindow, key: &str, hex: &str) {
-    let pf = a.global::<crate::Pf>();
-    let (r, g, b) = parse(hex);
-    if key == PF_KEY2 {
-        pf.set_color2(hex.into());
-        pf.set_col2(col(r, g, b));
-        pf.set_own2(true);
-    } else {
-        pf.set_color(hex.into());
-        pf.set_col(col(r, g, b));
-        pf.set_own(true);
-    }
-}
-
 fn show(a: &AppWindow, st: &Store, key: &str, h: f32, s: f32, v: f32) {
     let cp = a.global::<Cp>();
     let (r, g, b) = hsv_to_rgb(h, s, v);
@@ -182,8 +151,7 @@ pub fn wire(app: &AppWindow, store: Rc<RefCell<Store>>, r: Rc<dyn Fn()>) {
         cp.on_open_at(move |key, x, y| {
             let Some(a) = w.upgrade() else { return };
             let st = store.borrow();
-            let cur = if is_pf(&key) { pf_get(&a, &key) } else { st.s(&key) };
-            let (r, g, b) = parse(&cur);
+            let (r, g, b) = parse(&st.s(&key));
             let (h, s, v) = rgb_to_hsv(r, g, b);
             let cp = a.global::<Cp>();
             cp.set_key(key.clone());
@@ -201,10 +169,6 @@ pub fn wire(app: &AppWindow, store: Rc<RefCell<Store>>, r: Rc<dyn Fn()>) {
             let (cr, cg, cb) = hsv_to_rgb(h, s, v);
             let hex = to_hex(cr, cg, cb);
             show(&a, &store.borrow(), &key, h, s, v);
-            if is_pf(&key) {
-                pf_set(&a, &key, &hex);
-                return;
-            }
             if fin {
                 DRAG.with(|d| *d.borrow_mut() = None);
                 let _ = store.borrow_mut().set(&key, &hex);
@@ -224,12 +188,8 @@ pub fn wire(app: &AppWindow, store: Rc<RefCell<Store>>, r: Rc<dyn Fn()>) {
             let key = a.global::<Cp>().get_key().to_string();
             let c = |x: i32| x.clamp(0, 255) as f32 / 255.0;
             let hex = to_hex(c(cr), c(cg), c(cb));
-            if is_pf(&key) {
-                pf_set(&a, &key, &hex);
-            } else {
-                let _ = store.borrow_mut().set(&key, &hex);
-                r();
-            }
+            let _ = store.borrow_mut().set(&key, &hex);
+            r();
             let (h, s, v) = rgb_to_hsv(c(cr), c(cg), c(cb));
             show(&a, &store.borrow(), &key, h, s, v);
         });
@@ -239,9 +199,6 @@ pub fn wire(app: &AppWindow, store: Rc<RefCell<Store>>, r: Rc<dyn Fn()>) {
         cp.on_toggle_rgb(move || {
             let Some(a) = w.upgrade() else { return };
             let key = a.global::<Cp>().get_key().to_string();
-            if is_pf(&key) {
-                return; // a profile colour doesn't cycle
-            }
             let mut keys = rgb_keys(&store.borrow());
             let on = if let Some(p) = keys.iter().position(|k| *k == key) {
                 keys.remove(p);

@@ -54,6 +54,7 @@ fn ask_to_show(a: &SocketAddr) -> bool {
 #[derive(Debug, PartialEq)]
 enum Said {
     Show,
+    Save,
     Token(String),
     Other,
 }
@@ -61,6 +62,7 @@ enum Said {
 fn said(b: &[u8]) -> Said {
     match b {
         b"show" => Said::Show,
+        b"save" => Said::Save,
         _ => match std::str::from_utf8(b).ok().and_then(|t| t.strip_prefix("tok:")) {
             Some(t) if !t.is_empty() => Said::Token(t.to_string()),
             _ => Said::Other,
@@ -74,6 +76,17 @@ pub fn show_token() -> Option<String> {
     (t.1.elapsed() < std::time::Duration::from_secs(5)).then_some(t.0)
 }
 
+/// `echo-clips --save` (linuxhelp.rs): what the running Echo does then
+static ON_SAVE: OnceLock<fn()> = OnceLock::new();
+pub fn on_save(f: fn()) {
+    let _ = ON_SAVE.set(f);
+}
+
+/// Asks the running Echo to save a clip; false = none runs. One from before this doesn't know the word and does nothing
+pub fn ask_to_save() -> bool {
+    addr().and_then(|a| UnixStream::connect_addr(&a).ok()).is_some_and(|mut s| s.write_all(b"save").is_ok())
+}
+
 /// Calls `cb` whenever a second launch asks the running Echo to show itself.
 pub fn listen_show(cb: impl Fn() + Send + 'static) {
     let Some(l) = LISTENER.get() else { return };
@@ -84,6 +97,7 @@ pub fn listen_show(cb: impl Fn() + Send + 'static) {
             let _ = s.take(1024).read_to_end(&mut b);
             match said(&b) {
                 Said::Show => cb(),
+                Said::Save => { if let Some(f) = ON_SAVE.get() { std::thread::spawn(f); } }
                 Said::Token(t) => *SHOW_TOKEN.lock().unwrap_or_else(|e| e.into_inner()) = Some((t, std::time::Instant::now())),
                 Said::Other => {}
             }
@@ -233,8 +247,9 @@ pub fn notify(title: &str, sub: &str, ok: bool) {
     let (title, sub) = (title.to_string(), sub.to_string());
     std::thread::spawn(move || {
         use dbus::arg::{PropMap, RefArg, Variant};
-        let sent = (|| -> Option<u32> {
-            let c = dbus::blocking::Connection::new_session().ok()?;
+        // Err(true) = the desktop shows no more popups for a moment
+        let sent = (|| -> Result<u32, bool> {
+            let c = dbus::blocking::Connection::new_session().map_err(|_| false)?;
             let p = c.with_proxy("org.freedesktop.Notifications", "/org/freedesktop/Notifications", std::time::Duration::from_secs(3));
             // KDE turns on Do Not Disturb by itself while the screen is shared - and the Flatpak records THROUGH screen
             // sharing, so nothing pops up. Remember it: the window shows a one-time tip (desktop_dnd).
@@ -248,23 +263,31 @@ pub fn notify(title: &str, sub: &str, ok: bool) {
             hints.insert("desktop-entry".into(), Variant(Box::new(if in_flatpak() { "link.echoclip.Echo" } else { "echo" }.to_string()) as Box<dyn RefArg>));
             let icon = if in_flatpak() { "link.echoclip.Echo" } else { "echo-clips" };
             let (id,): (u32,) = p.method_call("org.freedesktop.Notifications", "Notify",
-                ("Echo", LAST.load(Ordering::Relaxed), icon, title.as_str(), sub.as_str(), Vec::<String>::new(), hints, 2500i32))
+                ("Echo", LAST.load(Ordering::Relaxed), icon, title.as_str(), sub.as_str(), Vec::<String>::new(), hints, if ok { 2500i32 } else { 5000 }))
                 .map_err(|e| { static SAID: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-                    if !SAID.swap(true, Ordering::Relaxed) { crate::recorder::log_line(&format!("notify: the desktop refused the notification: {e}")); } }).ok()?;
-            Some(id)
+                    if !SAID.swap(true, Ordering::Relaxed) { crate::recorder::log_line(&format!("notify: the desktop refused the notification: {e}")); }
+                    too_many(e.name()) })?;
+            Ok(id)
         })();
         // every notification in the log (none showed in the Flatpak, no error either)
-        crate::recorder::log_line(&format!("notify: \"{title}\" -> {}", sent.map_or("not sent (no session bus?) - trying notify-send".to_string(), |id| format!("shown as #{id}{}",
+        crate::recorder::log_line(&format!("notify: \"{title}\" -> {}", sent.map_or_else(|limit| String::from(if limit { "not shown (the desktop limits popups)" } else { "not sent (no session bus?) - trying notify-send" }), |id| format!("shown as #{id}{}",
             match DND.load(Ordering::Relaxed) { 2 => " - but the desktop's Do Not Disturb is ON (popups only in the history)", 1 => " (Do Not Disturb off)", _ => "" }))));
         match sent {
-            Some(id) => LAST.store(id, Ordering::Relaxed),
-            None => {   // no notification service on the bus: the old way
+            Ok(id) => LAST.store(id, Ordering::Relaxed),
+            Err(true) => {} // notify-send asks the same service
+            Err(false) => {   // no notification service on the bus, or it didn't like something in Echo's: the old way
                 let _ = crate::recorder::sys_cmd("notify-send")
-                    .args(["-a", "Echo", "-i", "echo-clips", "-t", "2500", "-u", if ok { "low" } else { "normal" }, "-h", "string:x-canonical-private-synchronous:echo", &title, &sub])
+                    .args(["-a", "Echo", "-i", "echo-clips", "-t", if ok { "2500" } else { "5000" }, "-u", if ok { "low" } else { "normal" }, "-h", "string:x-canonical-private-synchronous:echo", &title, &sub])
                     .stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn();
             }
         }
     });
+}
+
+/// KDE's answer to many popups within a few seconds, by the error's name: its text comes in the desktop's language. Every other refusal
+/// keeps notify-send, which may be the only thing that works there.
+fn too_many(error: Option<&str>) -> bool {
+    error == Some("org.freedesktop.Notifications.Error.ExcessNotificationGeneration")
 }
 
 pub fn pid_alive(pid: u32) -> bool {
@@ -311,11 +334,28 @@ pub static X11GRAB_OFF: std::sync::atomic::AtomicBool = std::sync::atomic::Atomi
 ///   desktops keep the portal; Echo outside the Flatpak keeps gpu-screen-recorder (its helper asks for the rights there).
 ///   17 Dec 2026: "NVIDIA" = every connected monitor is on an NVIDIA card - a hybrid laptop whose panel is on the Intel
 ///   / AMD chip (PRIME) had the NVIDIA driver loaded, skipped the grab, and gsr's KMS path never recorded.
+/// 23 Dec 2026: also Echo outside the Flatpak when gpu-screen-recorder isn't installed (Linux Mint 22 and Ubuntu 24.04 don't have it in
+/// their stores). It only needs ffmpeg. Looked for at every start, so gpu-screen-recorder is used once it's there.
+/// And when gpu-screen-recorder answers nothing and gives no picture (gsrask.rs).
 /// Test hook: ECHO_X11GRAB=1 takes this path outside the Flatpak too.
 pub fn x11_grab() -> bool {
+    x11_grab_if(in_flatpak() || gsr_missing() || crate::gsrask::hung() || std::env::var_os("ECHO_X11GRAB").is_some())
+}
+
+/// `needed` = gpu-screen-recorder can't record here. Is this a screen the grab can take?
+pub fn x11_grab_if(needed: bool) -> bool {
     let nvidia = std::path::Path::new("/proc/driver/nvidia/version").exists() && nvidia_screen_from(&drm_outputs());
-    x11_grab_from(in_flatpak() || std::env::var_os("ECHO_X11GRAB").is_some(), x11_session(), nvidia,
+    x11_grab_from(needed, x11_session(), nvidia,
         X11GRAB_OFF.load(std::sync::atomic::Ordering::Relaxed))
+}
+
+/// gpu-screen-recorder isn't in any of the PATH's folders
+pub fn gsr_missing() -> bool {
+    not_in_path("gpu-screen-recorder", std::env::var_os("PATH"))
+}
+
+fn not_in_path(name: &str, path: Option<std::ffi::OsString>) -> bool {
+    path.is_some_and(|p| !std::env::split_paths(&p).any(|d| d.join(name).is_file()))
 }
 
 /// every monitor output the kernel knows: (its card's PCI vendor id, connected) - /sys/class/drm, readable in the Flatpak
@@ -337,6 +377,7 @@ fn nvidia_screen_from(outputs: &[(String, bool)]) -> bool {
     on.is_empty() || on.iter().all(|v| v.as_str() == "0x10de")
 }
 
+/// `flatpak` = gpu-screen-recorder can't record here: the Flatpak, or it isn't installed
 fn x11_grab_from(flatpak: bool, x11: bool, nvidia: bool, off: bool) -> bool {
     flatpak && x11 && !nvidia && !off
 }
@@ -353,6 +394,13 @@ mod session_tests {
         assert!(!nv(&[o("0x8086", true), o("0x10de", false)]), "PRIME laptop: the panel on Intel");
         assert!(!nv(&[o("0x8086", true), o("0x10de", true)]), "a panel on Intel + a monitor on NVIDIA");
         assert!(nv(&[]), "nothing readable: as before");
+    }
+
+    #[test]
+    fn a_program_is_looked_for_in_the_path() {
+        assert!(!super::not_in_path("sh", Some("/nowhere:/bin:/usr/bin".into())));
+        assert!(super::not_in_path("no-such-program-here", Some("/bin:/usr/bin".into())));
+        assert!(!super::not_in_path("sh", None), "nothing known: as if it's there");
     }
 
     #[test]
@@ -537,15 +585,9 @@ pub fn portal_pick(title: &str, filter: Option<(&str, &str)>, folder: bool) -> O
 }
 
 /// Start with the computer, Flatpak style: the Background portal writes the autostart entry for us
-/// (~/.config/autostart is outside the sandbox). Fire and forget - the desktop may ask you once.
-pub fn portal_autostart(on: bool) {
-    std::thread::spawn(move || {
-        let _ = portal_autostart_wait(on);
-    });
-}
-
-/// The same, waiting for the desktop's answer: Ok = the portal said yes, Err = no portal / it said no (logged either
-/// way). 17 Dec 2026: without xdg-desktop-portal the switch showed on and nothing started with the PC, silently.
+/// (~/.config/autostart is outside the sandbox); the desktop may ask you once. Waits for its answer: Ok = the portal said
+/// yes, Err = no portal / it said no (logged either way). 17 Dec 2026: without xdg-desktop-portal the switch showed on
+/// and nothing started with the PC, silently.
 pub fn portal_autostart_wait(on: bool) -> Result<(), String> {
     {
         use dbus::arg::{PropMap, RefArg, Variant};
@@ -780,6 +822,7 @@ mod show_tests {
         assert_eq!(said(b"tok:kwin-1234_abc"), Said::Token("kwin-1234_abc".into()));
         assert_eq!(said(b"tok:"), Said::Other);
         assert_eq!(said(b"sho"), Said::Other);
+        assert_eq!(said(b"save"), Said::Save);
         // an Echo from before reads 8 bytes: the token's message is never its "show"
         assert_ne!(&b"tok:kwin-1234_abc"[..8], b"show");
     }
@@ -794,5 +837,13 @@ mod show_tests {
         let l = std::os::unix::net::UnixListener::bind_addr(&a).unwrap();
         assert!(super::ask_to_show(&a));
         drop(l);
+    }
+
+    #[test]
+    fn only_kdes_own_limit_leaves_a_popup_out() {
+        assert!(super::too_many(Some("org.freedesktop.Notifications.Error.ExcessNotificationGeneration")));
+        for other in [None, Some("org.freedesktop.DBus.Error.InvalidArgs"), Some("org.freedesktop.DBus.Error.ServiceUnknown"), Some("org.freedesktop.DBus.Error.NoReply")] {
+            assert!(!super::too_many(other), "{other:?}: notify-send is tried");
+        }
     }
 }

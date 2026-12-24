@@ -100,3 +100,16 @@ test("a tester is someone with the Tester badge", async () => {
   assert.equal(await isTester(env, "x"), false);
   assert.equal(await isTester({ DB: { prepare() { throw new Error("no such table: badges"); } } }, "a"), false);
 });
+
+// Hat-trick is the next step of Clipper of the week (23 Dec 2026): both showed, while views and friends only show their highest
+test("a higher step takes the place of the lower one", async () => {
+  const { BADGES, STEPS } = await import("../src/badges.js");
+  const env = (given, kinds = []) => ({ DB: { prepare: (sql) => ({ bind() { return this; }, async first() { return null; },
+    async all() { return { results: /badge_kinds/.test(sql) ? kinds : /FROM badges/.test(sql) ? given.map((badge) => ({ badge, at: 5, note: "" })) : [] }; } }) } });
+  assert.deepEqual(await ids(env(["clipper", "tester"]), "u"), ["clipper", "tester"]);
+  assert.deepEqual(await ids(env(["clipper", "hattrick", "tester"]), "u"), ["hattrick", "tester"]);
+  assert.deepEqual(await ids(env(["clipper", "hattrick"], [{ id: "hattrick", def: "{}", gone: 9 }]), "u"), ["clipper"], "a step that's gone hides nothing");
+  const early = (await badgesOf(env([]), prof("u"), { on: true, since: 5, early: true, years: 1 })).map((b) => b.id);
+  assert.deepEqual(early, ["early_premium", "years", "premium"], "those say different things and all stay");
+  for (const [high, low] of Object.entries(STEPS)) assert.ok(BADGES[high] && BADGES[low], high);
+});

@@ -18,7 +18,7 @@ pub(super) fn set_app_device(k: usize, off: bool, now: u64) {
     let was = OFF_AT[k].load(Ordering::Relaxed) > ON_AT[k].load(Ordering::Relaxed);
     (if off { &OFF_AT[k] } else { &ON_AT[k] }).store(now, Ordering::Relaxed);
     if was != off {
-        super::log_line(&format!("audio: {} plays to {} - {}", super::audio::APP_TRACKS[k],
+        super::log_later(&format!("audio: {} plays to {} - {}", super::audio::APP_TRACKS[k],
             if off { "another output device than the recorded default" } else { "the recorded default device" },
             if off { "saved clips mix its track in" } else { "the mix has it already" }));
     }

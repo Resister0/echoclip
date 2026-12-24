@@ -12,15 +12,15 @@ const rows = async (env, sql, ...v) => { try { return ((await env.DB.prepare(sql
 /// one account row (+ what the other tables say about it) -> what the admin page gets
 export function personOf(u, x) {
   const sub = String(u.polar_sub || "");
-  const gift = sub.startsWith("gift:"), coin = sub.startsWith("coin:");
+  const gift = sub.startsWith("gift:");
   return {
     email: u.email, plan: u.plan, used: u.used || 0, quota: u.quota || 0, created: u.created, seen: u.seen || 0,
     handle: u.handle || "", name: u.name || "", avatar: u.handle && u.avatar ? `/u/${u.handle}/avatar.jpg?v=${u.avatar}` : "",
     listed: u.handle ? u.listed !== 0 : true, counts: u.counts !== 0, followers: u.followers || 0, links: u.links || 0, discord: u.discord_name || "", did: u.discord_id || "", dmade: u.discord_made === 1,
-    // paid = a running Polar subscription; coin = 3 months or a year paid with crypto, gift = Premium given by hand (until = its end, 0 = until taken away)
-    pay: gift ? "gift" : coin ? "coin" : sub && u.plan !== "free" ? "paid" : "", until: gift || coin ? u.plan_until || 0 : u.plan_ends || 0,
+    // paid = a running Polar subscription; gift = Premium given by hand (until = its end, 0 = until taken away)
+    pay: gift ? "gift" : sub && u.plan !== "free" ? "paid" : "", until: gift ? u.plan_until || 0 : u.plan_ends || 0,
     // what the subscription brings in a month, in cents (-1 = from before that was kept)
-    ...(sub && !gift && !coin ? { cents: u.sub_cents ?? -1, cur: (u.sub_currency || "EUR").toUpperCase() } : {}),
+    ...(sub && !gift ? { cents: u.sub_cents ?? -1, cur: (u.sub_currency || "EUR").toUpperCase() } : {}),
     // a plan given by hand next to a paid one (planstate.js): its GB while it's on, 0 = none
     given: !gift && u.gift_gb > 0 && (!u.gift_until || u.gift_until > now()) ? u.gift_gb : 0,
     over: u.over_since || 0, ...(u.invite_n || u.invite_own || u.invite_wait ? { inv: { n: u.invite_n, own: u.invite_own ? "yes" : u.invite_wait ? "open" : "", gb: extraGb(u) } } : {}), badges: x.badges || {}, auto: x.auto || [], ...(x.tips ? { tips: x.tips } : {}), mod: x.mod || "", susp: x.susp === undefined ? null : x.susp,
@@ -39,7 +39,7 @@ export async function peopleList(env) {
   const by = {};
   const of = (id) => (by[id] = by[id] || { badges: {} });
   for (const b of await rows(env, "SELECT user_id, badge, at FROM badges")) of(b.user_id).badges[b.badge] = b.at;
-  for (const x of await rows(env, "SELECT user_id, COUNT(*) AS n, SUM(cents) AS cents, MAX(currency) AS cur, MAX(at) AS at FROM (SELECT user_id, cents, currency, at FROM tips WHERE state = 'paid' AND test = 0 UNION ALL SELECT user_id, cents, currency, paid_at AS at FROM coinpays WHERE state = 'paid' AND kind = 'tip') WHERE user_id IS NOT NULL GROUP BY user_id")) of(x.user_id).tips = { n: x.n, cents: x.cents, cur: x.cur, at: x.at };
+  for (const x of await rows(env, "SELECT user_id, COUNT(*) AS n, SUM(cents) AS cents, MAX(currency) AS cur, MAX(at) AS at FROM tips WHERE state = 'paid' AND test = 0 AND user_id IS NOT NULL GROUP BY user_id")) of(x.user_id).tips = { n: x.n, cents: x.cents, cur: x.cur, at: x.at };
   for (const m of await rows(env, "SELECT user_id, level FROM mods")) of(m.user_id).mod = m.level || "mod";
   const B = await book(env);
   // the badges that come by themselves, worked out for everyone at once (autoBadges has the rules)

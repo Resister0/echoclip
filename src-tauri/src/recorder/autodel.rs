@@ -27,13 +27,146 @@ impl CloudState {
     }
 }
 
+/// What Echo makes again by itself goes with the clip. Its tags, note, bookmarks, captions and own thumbnail stay: Undo and the
+/// Trash bring the clip back, and it came back bare (the library's own Delete keeps them too).
+pub(super) fn drop_caches(thumbs: &Path, stem: &str) {
+    let tracks = (0..6).map(|t| format!("a{t}.m4a"));
+    for end in ["jpg", "dur", "strip.jpg", "strip3.jpg", "levels.json"].map(String::from).into_iter().chain(tracks) {
+        let _ = fs::remove_file(thumbs.join(format!("{stem}.{end}")));
+    }
+}
+
+/// what the editor has open: the clip and the other files of the edit
+static EDITING: Mutex<Vec<String>> = Mutex::new(Vec::new());
+pub fn editing(files: Vec<String>) {
+    *EDITING.lock().unwrap_or_else(|e| e.into_inner()) = files;
+}
+/// is an edit open right now?
+pub fn editor_open() -> bool {
+    !EDITING.lock().unwrap_or_else(|e| e.into_inner()).is_empty()
+}
+/// The edit needs this file. "Free up space after uploading" took it away under it, and with it the edit (23 Dec 2026).
+pub(super) fn is_edited(path: &str) -> bool {
+    let one = |p: &str| p.replace('\\', "/");
+    EDITING.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|f| one(f) == one(path))
+}
+
+/// Which of the waiting clips go now, and which keep waiting (still open in the editor). One that is gone, isn't in the cloud any
+/// more or whose setting was switched off is forgotten: the next upload decides again.
+fn sort_waiting(list: &std::collections::BTreeSet<String>, on: bool, ready: &dyn Fn(&str) -> bool, edited: &dyn Fn(&str) -> bool) -> (Vec<String>, std::collections::BTreeSet<String>) {
+    let (mut now, mut wait) = (vec![], std::collections::BTreeSet::new());
+    for rel in list.iter().filter(|r| on && ready(r)) {
+        if edited(rel) { wait.insert(rel.clone()); } else { now.push(rel.clone()); }
+    }
+    (now, wait)
+}
+
+/// said when the list of favourites is there and can't be read
+pub const NO_FAVS: &str = "Your favourites can't be read right now. Try again in a moment.";
+/// favorites.json: nothing yet = empty, None = it's there and can't be read (a sync program holds it, or it's damaged). Written back as
+/// empty then, one star later every other favourite was gone and the Storage limit could delete them (K7 check, 23 Dec 2026)
+pub fn read_favs(p: &Path) -> Option<Vec<String>> {
+    match fs::read_to_string(p) {
+        Ok(s) => serde_json::from_str(&s).ok(),
+        Err(e) => (e.kind() == std::io::ErrorKind::NotFound).then(Vec::new),
+    }
+}
+
+/// The list for a click on a star. A damaged one (cut off by a power cut) would refuse every star for ever: it's put aside, and the new one
+/// starts with `have` (what Echo still knows) and every name that can be read in the old one. One that is only held right now stays an error.
+pub fn favs_to_change(p: &Path, have: Vec<String>) -> Result<Vec<String>, String> {
+    if let Some(l) = read_favs(p) {
+        return Ok(l);
+    }
+    let old = match fs::read(p) {
+        Ok(b) => String::from_utf8_lossy(&b).into_owned(),
+        Err(_) => return Err(NO_FAVS.into()),
+    };
+    let secs = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    fs::rename(p, p.with_file_name(format!("favorites.damaged-{secs}.json"))).map_err(|_| NO_FAVS.to_string())?;
+    let mut all = names_in(&old);
+    let more: Vec<String> = have.into_iter().filter(|h| !all.contains(h)).collect();
+    all.extend(more);
+    log_line(&format!("favorites.json was damaged - put aside, {} favourites kept", all.len()));
+    Ok(all)
+}
+/// the whole strings in a piece of a JSON list
+fn names_in(s: &str) -> Vec<String> {
+    let (mut out, mut at) = (vec![], 0);
+    while let Some(i) = s[at..].find('"') {
+        let mut one = serde_json::Deserializer::from_str(&s[at + i..]).into_iter::<String>();
+        let Some(Ok(name)) = one.next() else { break };
+        at += i + one.byte_offset();
+        out.push(name);
+    }
+    out
+}
+
 impl Recorder {
+    /// "Free up space after uploading": this PC's copy goes, with a later sync when the editor has it open. true = it went
+    pub(super) fn free_or_later(&self, rel: &str, path: &str) -> bool {
+        if !is_edited(path) {
+            match self.cloud_remove_local(path) {
+                Ok(()) => return true,
+                Err(_) if !is_edited(path) => return false,
+                Err(_) => {} // the editor opened it while the cloud answered: later, like the others
+            }
+        }
+        let _held = super::statelock::hold();
+        let mut st = self.cloud_state();
+        if st.free_later.insert(rel.to_string()) {
+            self.save_cloud_state(&st);
+        }
+        false
+    }
+    /// every sync: the ones that were open last time. It stayed on the PC for good (23 Dec 2026). true = one went
+    pub(super) fn free_waiting(&self, on: bool, in_cloud: &std::collections::HashSet<String>) -> bool {
+        let list = self.cloud_state().free_later;
+        if list.is_empty() {
+            return false;
+        }
+        let root = self.clips_dir();
+        let at = |rel: &str| root.join(rel).to_string_lossy().to_string();
+        let (now, wait) = sort_waiting(&list, on, &|r| in_cloud.contains(r) && root.join(r).exists(), &|r| is_edited(&at(r)));
+        // the ones that go stay on the list until they're gone: a file in use or no connection, and the next sync tries again
+        let stay: std::collections::BTreeSet<String> = wait.into_iter().chain(now.iter().cloned()).collect();
+        if stay != list {
+            let _held = super::statelock::hold();
+            let mut st = self.cloud_state();
+            st.free_later = stay;
+            self.save_cloud_state(&st);
+        }
+        let mut any = false;
+        for r in &now {
+            let ok = self.cloud_remove_local(&at(r)).is_ok();
+            any |= ok;
+            if ok || !root.join(r).exists() {
+                let _held = super::statelock::hold();
+                let mut st = self.cloud_state();
+                st.free_later.remove(r);
+                self.save_cloud_state(&st);
+            }
+        }
+        any
+    }
+
+    /// The favourites for anything that deletes or shrinks by itself. None = the list is there and can't be read: then nothing goes,
+    /// a favourite could be among them.
+    pub(super) fn favorites_sure(&self) -> Option<Vec<String>> {
+        let p = self.favs_path();
+        let list = read_favs(&p);
+        if list.is_none() {
+            log_line("favorites.json can't be read - no clip is deleted or made smaller by itself");
+        }
+        list
+    }
+
     /// Auto-cleanup: send clips older than `days` to the Recycle Bin (favourites are kept). Returns how many.
     pub fn cleanup_old(&self, days: u32) -> u32 {
         if days == 0 {
             return 0;
         }
-        let favs = self.favorites();
+        let Some(favs) = self.favorites_sure() else { return 0 };
         let cutoff = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
             .saturating_sub(days as u64 * 86400);
         let (mut n, mut kept) = (0, None);
@@ -70,10 +203,74 @@ impl Recorder {
 
 #[cfg(test)]
 mod delete_tests {
-    use super::came_in;
-    use crate::recorder::{CloudFile, CloudState};
+    use super::*;
+
+    #[test]
+    fn a_damaged_list_of_favourites_is_put_aside_with_what_can_be_read() {
+        let d = std::env::temp_dir().join(format!("echo-favs-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        let p = d.join("favorites.json");
+        assert_eq!(favs_to_change(&p, vec!["x".into()]), Ok(vec![]), "none yet");
+        fs::write(&p, r#"["Clip 1","Say \"hi\" 2","Cut o"#).unwrap();
+        assert_eq!(read_favs(&p), None);
+        assert_eq!(favs_to_change(&p, vec!["Clip 1".into(), "Clip 9".into()]), Ok(vec!["Clip 1".into(), "Say \"hi\" 2".into(), "Clip 9".into()]));
+        assert!(!p.exists() && fs::read_dir(&d).unwrap().flatten().any(|e| e.file_name().to_string_lossy().starts_with("favorites.damaged-")));
+        fs::write(&p, "").unwrap();
+        assert_eq!(favs_to_change(&p, vec!["a".into()]), Ok(vec!["a".into()]), "emptied by a power cut");
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_clip_that_was_open_in_the_editor_goes_with_a_later_sync() {
+        let list: std::collections::BTreeSet<String> = ["CS2/a.mp4", "b.mp4", "gone.mp4"].map(String::from).into();
+        let ready = |r: &str| r != "gone.mp4";
+        let (now, wait) = sort_waiting(&list, true, &ready, &|r| r == "b.mp4");
+        assert_eq!((now, wait.iter().cloned().collect::<Vec<_>>()), (vec!["CS2/a.mp4".to_string()], vec!["b.mp4".to_string()]));
+        assert_eq!(sort_waiting(&list, false, &ready, &|_| false), (vec![], Default::default()), "switched off meanwhile: they stay");
+    }
+
+    /// 23 Dec 2026: a list that is there and can't be read counted as "no favourites", and they went to the Bin
+    #[test]
+    fn a_damaged_favourites_list_stops_the_automatic_deletes() {
+        let root = std::env::temp_dir().join(format!("echo-favs-{}", std::process::id()));
+        let rec = Recorder::new(Settings { clips_dir: root.to_string_lossy().into(), ..Default::default() });
+        fs::create_dir_all(rec.thumbs_dir()).unwrap();
+        assert_eq!(rec.favorites_sure(), Some(vec![]), "none yet");
+        rec.set_favorite("Clip 1", true).unwrap();
+        assert_eq!(rec.favorites_sure(), Some(vec!["Clip 1".to_string()]));
+        fs::write(rec.favs_path(), "").unwrap();
+        assert_eq!(rec.favorites_sure(), None);
+        let was = fs::read(rec.favs_path()).unwrap();
+        assert_eq!(rec.set_favorite("Clip 2", true), Err(NO_FAVS.to_string()));
+        assert_eq!(fs::read(rec.favs_path()).unwrap(), was, "a star over a list that can't be read leaves it alone");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_clip_open_in_the_editor_is_left_alone() {
+        editing(vec!["D:\\Clips\\CS2\\a.mp4".into(), "/c/b.mp4".into()]);
+        assert!(is_edited("D:/Clips/CS2/a.mp4") && is_edited("/c/b.mp4") && !is_edited("/c/c.mp4"));
+        editing(vec![]);
+        assert!(!is_edited("/c/b.mp4") && !editor_open());
+    }
+    #[test]
+    fn a_clip_that_comes_back_still_has_its_captions() {
+        let dir = std::env::temp_dir().join(format!("echo-caches-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let all = ["Clip 1.jpg", "Clip 1.a5.m4a", "Clip 1.strip3.jpg", "Clip 1.thumbt", "Clip 1.marks.json", "Clip 1.words.json", "Clip 10.jpg", "meta.json"];
+        for f in all {
+            fs::write(dir.join(f), "x").unwrap();
+        }
+        drop_caches(&dir, "Clip 1");
+        let left: Vec<_> = all.into_iter().filter(|f| dir.join(f).exists()).collect();
+        assert_eq!(left, ["Clip 1.thumbt", "Clip 1.marks.json", "Clip 1.words.json", "Clip 10.jpg", "meta.json"]);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn an_imported_old_clip_is_not_cleaned_up() {
+        use super::super::shrink::{old_enough, unchanged};
         let p = std::env::temp_dir().join(format!("echo-came-in-{}.mp4", std::process::id()));
         std::fs::write(&p, b"x").unwrap();
         // what an import does: the source's date from 2024
@@ -81,8 +278,13 @@ mod delete_tests {
         std::fs::File::options().write(true).open(&p).unwrap().set_modified(old).unwrap();
         let now = std::time::SystemTime::now().duration_since(std::time::SystemTime::UNIX_EPOCH).unwrap().as_secs();
         assert!(came_in(&p) + 60 >= now, "it came in just now, not in 2024");
+        assert!(!old_enough(1_704_067_200, &p, now - 86400) && old_enough(1_704_067_200, &p, now + 60), "nor made smaller the day it came");
+        // "Make smaller" only replaces the file it read
+        let m = std::fs::metadata(&p).unwrap();
+        assert!(unchanged(&p, m.len(), m.modified().ok()) && !unchanged(&p, m.len() + 1, m.modified().ok()) && !unchanged(&p, m.len(), Some(std::time::SystemTime::now())));
         let _ = std::fs::remove_file(&p);
         assert_eq!(came_in(&p), u64::MAX, "a clip that's gone is left alone");
+        assert!(!unchanged(&p, m.len(), m.modified().ok()), "deleted meanwhile: it doesn't come back");
     }
     // 15 Dec 2026: a clip the Storage limit removed came back from the cloud at the next sync and was removed again
     #[test]

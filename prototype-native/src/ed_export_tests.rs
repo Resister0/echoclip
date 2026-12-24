@@ -275,3 +275,54 @@ fn a_piece_shows_its_own_part_of_the_picture() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// 23 Dec 2026: Windows starts no command longer than 32,767 characters, so an edit with many cuts never exported there
+#[test]
+fn an_edit_with_very_many_cuts_exports() {
+    let dir = std::env::temp_dir().join(format!("echo-edmany-{}", std::process::id()));
+    let Some(c) = clip(&dir) else { return };
+    let mut e = Editor::new(c.clone(), "clip".into(), 20.0, 64, 64);
+    let one = e.p.segs[0].clone();
+    e.p.segs = (0..190).map(|i| {
+        let mut s = one.clone();
+        (s.start, s.end, s.at) = (i as f64 * 0.1, i as f64 * 0.1 + 0.1, i as f64 * 0.1);
+        s
+    }).collect();
+    let mut plan = e.export_plan(&ff(), "").expect("plan");
+    plan.out = dir.join("many.mp4");
+    assert!(plan.graph_plain.0.len() > 16_000, "{}", plan.graph_plain.0.len());
+    let out = crate::edrender::run_export(&plan, &|_| {}, &|l| eprintln!("{l}")).expect("export");
+    assert!((length(&out) - 19.0).abs() < 0.3, "{}", length(&out));
+    assert!(!plan.out.with_extension("graph.tmp").exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// a video from another program can have an odd size; H.264 can't
+#[test]
+fn an_odd_size_exports() {
+    let dir = std::env::temp_dir().join(format!("echo-edodd-{}", std::process::id()));
+    let _ = std::fs::create_dir_all(&dir);
+    let c = dir.join("odd.mp4");
+    let made = Command::new(ff()).args(["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=641x361:r=30:d=2,format=yuv444p", "-f", "lavfi", "-i", "sine=d=2:r=48000", "-c:v", "libx264", "-preset", "ultrafast"]).arg(&c).status().is_ok_and(|s| s.success());
+    if !made {
+        return;
+    }
+    let e = Editor::new(c, "odd".into(), 2.0, 641, 361);
+    let out = export(&e, &dir);
+    let o = Command::new("ffprobe").args(["-v", "error", "-select_streams", "v", "-show_entries", "stream=width,height", "-of", "csv=p=0"]).arg(&out).output().unwrap();
+    assert_eq!(String::from_utf8_lossy(&o.stdout).trim(), "640,360");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn cutting_a_freeze_frame_keeps_one_transition() {
+    let mut e = Editor::new("/nowhere/clip.mp4".into(), "clip".into(), 20.0, 64, 64);
+    e.t = 4.0;
+    e.freeze_frame().unwrap();
+    let i = e.p.segs.iter().position(|s| s.freeze()).unwrap();
+    e.p.segs[i].extra.insert("tr".into(), serde_json::json!({ "type": "black" }));
+    e.t = e.p.segs[i].at + 1.0;
+    e.split().unwrap();
+    let tr: Vec<bool> = e.p.segs.iter().filter(|s| s.freeze()).map(|s| s.extra.contains_key("tr")).collect();
+    assert_eq!(tr, [true, false], "a second dip to black came in the middle of the picture");
+}

@@ -21,6 +21,34 @@ pub fn opened() {
     SESSION.with(|x| x.set(x.get() + 1));
 }
 
+/// The files this edit needs: the recorder leaves them alone ("Free up space after uploading", the storage limit)
+pub fn holds(e: &crate::editor::Editor) {
+    thread_local! { static WAS: std::cell::RefCell<((std::path::PathBuf, [usize; 3]), Vec<String>)> = std::cell::RefCell::default(); }
+    let now = (e.clip.clone(), [e.p.segs.len(), e.p.audio.len(), e.p.over.len()]);
+    WAS.with(|w| {
+        let (was, files) = &mut *w.borrow_mut();
+        if *was != now {
+            if was.0 != now.0 {
+                files.clear();
+            }
+            // a file whose piece was taken out stays on the list: Undo brings the piece back
+            files.extend(e.other_files().into_iter().chain([e.clip.to_string_lossy().into()]));
+            files.sort();
+            files.dedup();
+            echo_core::recorder::editing(files.clone());
+            *was = now;
+        }
+    });
+}
+/// the editor closed
+pub fn lets_go(e: Option<crate::editor::Editor>) {
+    if let Some(mut e) = e {
+        (e.clip, e.p.segs, e.p.audio, e.p.over) = Default::default();
+        holds(&e);
+        echo_core::recorder::editing(vec![]);
+    }
+}
+
 /// an export starts: the session it belongs to
 pub fn export_starts() -> u64 {
     EXPORTING.with(|x| x.set(true));

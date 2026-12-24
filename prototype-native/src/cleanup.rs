@@ -1,7 +1,5 @@
-//! Session cleanup (10 Nov 2026): more ways to free space, for Tidy up (tidy.rs) and Echo Cloud's
-//! Manage space (cloud.rs space manager).
+//! 10 Nov 2026: ways to free space in Echo Cloud's Manage space (cloud.rs space manager).
 //! - an edit and its original ("x" + "x (edit)" / "x (trim 2)"), by name
-//! - clips on this PC with a full copy in the cloud (cloud.json)
 //! - when a clip was last opened in Echo's player (.thumbs/opened.json - new, nothing tracked it before)
 //! - share links Echo made and whether the clip was uploaded only for that link (.thumbs/link_hist.json - new;
 //!   links.json forgets a link once it expired, so the history is kept here)
@@ -67,20 +65,6 @@ pub fn edit_pairs(named: &[(usize, String)]) -> Vec<Vec<usize>> {
         .collect();
     out.sort();
     out
-}
-
-/// cloud.json's list: rel (lower-case, "/") -> size of the cloud copy
-pub fn cloud_sizes(thumbs: &Path) -> HashMap<String, u64> {
-    let v = read(&thumbs.join("cloud.json"));
-    // 10 Nov 2026: a cloud copy that isn't the clip itself (Echo Cloud's smaller copy, an AV1
-    // clip's H.264 copy) is complete when it's the one Echo uploaded: "smaller" = {rel: [cloud size, PC size]}
-    let copy = |rel: &str, size: u64| {
-        v["smaller"][rel].as_array().and_then(|a| (a.first()?.as_u64()? == size).then(|| a.get(1)?.as_u64()).flatten()).unwrap_or(size)
-    };
-    v["files"]
-        .as_array()
-        .map(|a| a.iter().filter_map(|f| { let rel = f["rel"].as_str()?; Some((norm(rel), copy(rel, f["size"].as_u64()?))) }).collect())
-        .unwrap_or_default()
 }
 
 // ---------- when a clip was last opened ----------
@@ -184,9 +168,8 @@ pub struct Why {
     pub note: String,
 }
 
-/// the chips above the list: key, label (Echo's words), what they free
-pub const CATS: [(&str, &str); 4] =
-    [("exp", "Share link expired"), ("old", "Not watched in 90+ days"), ("pair", "Original + edit"), ("pc", "Already on this PC")];
+/// the tips above the list: share link expired, not watched in 90+ days, original + edit, already on this PC
+pub const CATS: [&str; 4] = ["exp", "old", "pair", "pc"];
 
 const DAY: u64 = 86400;
 const OLD_DAYS: u64 = 90;

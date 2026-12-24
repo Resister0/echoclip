@@ -7,8 +7,11 @@ export const TEXT_COLUMNS = [["about", "TEXT"], ["named", "INTEGER NOT NULL DEFA
 // eslint-disable-next-line no-control-regex
 const ODD = /[\u0000-\u0009\u000b-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g;
 export const cleanTitle = (t) => String(t ?? "").replace(/\s+/g, " ").replace(ODD, "").trim().slice(0, TITLE_MAX).trim();
+// GeForce NOW's window says "Resident Evil 4 on GeForce NOW"; Echo up to 2.0.62 took all of it as the game (streamed.rs in the app)
+const STREAMED = /\s+(?:(?:on|auf|sur|en|su|em|no|na|op|på|w|в|[-–—|])\s+)?geforce now$/i;
+const ownGame = (t) => t.replace(STREAMED, "");
 /// a game's name, also as it came from a folder
-export const cleanGame = (t) => cleanTitle(t).slice(0, GAME_MAX).trim();
+export const cleanGame = (t) => ownGame(cleanTitle(t)).slice(0, GAME_MAX).trim();
 /// line breaks stay, at most one empty line in a row
 export const cleanAbout = (t) => String(t ?? "").replace(/\r\n?/g, "\n").replace(ODD, " ").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim().slice(0, ABOUT_MAX).trim();
 
@@ -19,7 +22,7 @@ export const titleOf = (row) => row.title || String(row.key || "").split("/").po
 const MONTH = /^(january|february|march|april|may|june|july|august|september|october|november|december)\b/i;
 export function folderGame(key) {
   const p = String(key || "").split("/"), f = p.length > 2 ? p[p.length - 2] : "";
-  return f && !/^[.\d]/.test(f) && !MONTH.test(f) && f !== "Echo" ? f : "";
+  return f && !/^[.\d]/.test(f) && !MONTH.test(f) && f !== "Echo" ? ownGame(f) : "";
 }
 
 /// { set } = the columns to write, or { error }. b = { title?, about?, game? }.

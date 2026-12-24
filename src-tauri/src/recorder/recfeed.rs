@@ -14,6 +14,8 @@ const RATE: u32 = 48_000;
 const AAC_PRIMING: u32 = 1024;
 /// a piece with more sound tracks than the first ones within this many pieces restarts the sound (see `Feed::take`)
 const EARLY: u32 = 6;
+/// what a Record leaves free on its drive (bytes)
+const SPARE: u64 = 300_000_000;
 pub(super) const SOUND: &str = "audio.m4a";
 pub(super) const LENS: &str = "lens.txt";
 pub(super) const ENDS: &str = "ends.txt";
@@ -188,11 +190,13 @@ pub(super) struct Feed {
     raw: bool,
     said: bool,
     empty: u32,
+    /// the drive had no room at the last look
+    full: bool,
 }
 
 impl Feed {
     pub fn new(dir: PathBuf) -> Feed {
-        Feed { dir, enc: None, tracks: 0, written: 0, vpos: 0.0, n: 0, raw: false, said: false, empty: 0 }
+        Feed { dir, enc: None, tracks: 0, written: 0, vpos: 0.0, n: 0, raw: false, said: false, empty: 0, full: false }
     }
 
     fn append(&self, file: &str, line: &str) {
@@ -226,6 +230,18 @@ impl Feed {
                 }
             }
         }
+    }
+
+    /// Room for this piece? On a full drive it was dropped and counted as taken, and the rest of the Record switched to whole pieces,
+    /// which are bigger. The recorder's own buffer may be on the same drive, so some space stays free for it.
+    pub fn room(&mut self, piece: &Path) -> bool {
+        let need = fs::metadata(piece).map_or(0, |m| m.len()) * 2 + SPARE;
+        let ok = super::free_space(&self.dir).is_none_or(|free| free > need);
+        if ok == self.full {
+            self.full = !ok;
+            log_line(if ok { "session: there is room again, the Record goes on" } else { "session: the drive is full, the Record waits for room" });
+        }
+        ok
     }
 
     /// Takes one finished buffer piece. `end` = when it was finished (unix seconds), `av1_len` = its listed video
@@ -372,29 +388,73 @@ impl Feed {
     }
 }
 
-/// what's in a Record's folder: (video pieces with their lengths, whole pieces)
-pub(super) fn contents(dir: &Path) -> (Vec<(PathBuf, f64)>, Vec<PathBuf>) {
-    let v: Vec<(PathBuf, f64)> = fs::read_to_string(dir.join(LENS)).unwrap_or_default().lines().filter_map(|l| {
+/// the .ts files right in `dir`, in no order
+fn pieces_in(dir: &Path) -> Vec<PathBuf> {
+    fs::read_dir(dir).map(|rd| rd.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "ts")).collect()).unwrap_or_default()
+}
+
+/// Somebody else holds the file open, or the drive dropped out: that says nothing about what's in it, so the folder has to stay
+fn not_now(p: &Path, e: &std::io::Error) -> String {
+    format!("{} can't be read right now ({e})", p.file_name().unwrap_or_default().to_string_lossy()) // English for everybody
+}
+
+pub(super) type Pieces = (Vec<(PathBuf, f64)>, Vec<PathBuf>);
+
+/// What's in a Record's folder: (video pieces with their lengths, whole pieces). An error = a piece can't be read right now: without it
+/// the Record would be saved with a hole, and the piece deleted with the folder.
+pub(super) fn contents(dir: &Path) -> Result<Pieces, String> {
+    let mut v: Vec<(PathBuf, f64)> = fs::read_to_string(dir.join(LENS)).unwrap_or_default().lines().filter_map(|l| {
         let (n, len) = l.trim().split_once(',')?;
         let p = dir.join("v").join(n);
         (p.is_file()).then_some((p, len.parse().ok()?))
     }).collect();
-    let mut raw: Vec<PathBuf> = fs::read_dir(dir.join("raw")).map(|rd| rd.flatten().map(|e| e.path())
-        .filter(|p| p.extension().is_some_and(|x| x == "ts")).collect()).unwrap_or_default();
+    // A power cut can take the end of that list, or all of it, while the pieces are there. They were left out then, and a Record without
+    // one line in its list counted as empty: its folder was deleted (23 Dec 2026). A piece that isn't listed is measured itself. Not
+    // without the sound's file: `only_the_rest` took it and the list away, and pieces it couldn't remove are saved already.
+    if dir.join(SOUND).exists() {
+        let listed: std::collections::HashSet<PathBuf> = v.iter().map(|x| x.0.clone()).collect();
+        let mut found: Vec<(PathBuf, Option<f64>)> = v.into_iter().map(|(p, len)| (p, Some(len))).collect();
+        for p in pieces_in(&dir.join("v")).into_iter().filter(|p| !listed.contains(p)) {
+            let data = fs::read(&p).map_err(|e| not_now(&p, &e))?;
+            found.push((p, piece_timing(&data).map(|t| t.vlen)));
+        }
+        found.sort_by(|a, b| a.0.cmp(&b.0));
+        v = with_lengths(found);
+    }
+    let mut raw = pieces_in(&dir.join("raw"));
     // a Record from before 2.0.49 kept its whole pieces right in .session
     if raw.is_empty() && v.is_empty() {
-        raw = fs::read_dir(dir).map(|rd| rd.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "ts")).collect()).unwrap_or_default();
+        raw = pieces_in(dir);
     }
     raw.sort();
-    (v, raw)
+    Ok((v, raw))
+}
+
+/// A piece that can't be measured (a power cut) has no picture to show, but the Record's sound goes on through its 2 seconds: the piece
+/// before it gets them, or everything after it would be 2 s out of step. In front of all the others it stays in the list, and
+/// `join_encoded` starts the sound later for it. At the end it's left out, there the sound was cut off too.
+fn with_lengths(found: Vec<(PathBuf, Option<f64>)>) -> Vec<(PathBuf, f64)> {
+    let upto = found.iter().rposition(|x| x.1.is_some()).map_or(0, |i| i + 1);
+    let mut v: Vec<(PathBuf, f64)> = vec![];
+    for (p, len) in found.into_iter().take(upto) {
+        if len.is_none() {
+            log_line(&format!("session: {} can't be measured", p.file_name().unwrap_or_default().to_string_lossy()));
+        }
+        match (len, v.last_mut()) {
+            (None, Some(before)) => before.1 += SEG as f64,
+            _ => v.push((p, len.unwrap_or(SEG as f64))),
+        }
+    }
+    v
 }
 
 /// concat list for the video pieces with their exact lengths (their own timing starts with the video)
 fn video_list(v: &[(PathBuf, f64)]) -> String {
     let mut s = String::new();
+    let options = ffmpeg_major() >= 5;
     for (k, (p, len)) in v.iter().enumerate() {
         s += &format!("file '{}'\n", p.to_string_lossy().replace('\\', "/").replace('\'', "'\\''"));
-        if ffmpeg_major() >= 5 {
+        if options {
             s += "option analyzeduration 0\noption probesize 65536\noption skip_estimate_duration_from_pts 1\n";
         }
         if k + 1 < v.len() {
@@ -415,7 +475,7 @@ pub(super) struct JoinOpts<'a> {
 
 /// The video pieces + the sound file -> `out` (mp4). Only copies, except the first track when `mix` has tracks. A piece
 /// ffmpeg can't open (a power cut) shows the picture before it a little longer, so the sound still fits. Returns how many
-/// pieces had to go from the start.
+/// pieces had to go from the start. A file that only can't be read right now is an error: the folder stays for the next try.
 pub(super) fn join_encoded(dir: &Path, v: &[(PathBuf, f64)], out: &Path, o: &JoinOpts, progress: Option<&dyn Fn(f64)>) -> Result<usize, String> {
     let (mut v, mut from, mut late) = (v.to_vec(), 0, 0.0);
     loop {
@@ -424,6 +484,7 @@ pub(super) fn join_encoded(dir: &Path, v: &[(PathBuf, f64)], out: &Path, o: &Joi
             Some(msg) => msg,
         };
         let Some(k) = recjoin::stopped_at(&msg, &v) else { return Err(msg.trim().lines().next().unwrap_or("ffmpeg failed to join the recording").to_string()) };
+        brokenpiece::piece_starts(&v[k].0).map_err(|e| not_now(&v[k].0, &e))?;
         let (p, len) = v.remove(k);
         log_line(&format!("session: ffmpeg can't open {} - left out", p.file_name().unwrap_or_default().to_string_lossy()));
         if k > 0 {
@@ -440,12 +501,17 @@ fn join_encoded_once(dir: &Path, v: &[(PathBuf, f64)], late: f64, out: &Path, o:
     fs::write(&list, video_list(v)).map_err(err)?;
     let shift = format!("-{:.6}", AAC_PRIMING as f64 / RATE as f64);
     let tracks = probe_tracks(&dir.join(SOUND));
-    let run = |mix: &[u32], names: &[String]| {
+    let run = |mix: &[u32], names: &[String], sound: bool| {
         let mut c = super::save::ffmpeg_save();
-        c.args(["-hide_banner", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i"]).arg(&list)
-            .args(if late > 0.0 { vec!["-ss".to_string(), format!("{late:.6}")] } else { vec![] })
-            .args(["-itsoffset", &shift, "-i"]).arg(dir.join(SOUND)).args(["-map", "0:v"]);
-        if mix.is_empty() {
+        c.args(["-hide_banner", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i"]).arg(&list);
+        if sound {
+            c.args(if late > 0.0 { vec!["-ss".to_string(), format!("{late:.6}")] } else { vec![] })
+                .args(["-itsoffset", &shift, "-i"]).arg(dir.join(SOUND));
+        }
+        c.args(["-map", "0:v"]);
+        if !sound {
+            c.args(["-c", "copy"]);
+        } else if mix.is_empty() {
             c.args(["-map", "1:a", "-c", "copy"]);
         } else {
             let ins: String = mix.iter().map(|t| format!("[1:a:{t}]")).collect();
@@ -462,14 +528,33 @@ fn join_encoded_once(dir: &Path, v: &[(PathBuf, f64)], late: f64, out: &Path, o:
         super::save::run_reporting(c, progress)
     };
     let mix: Vec<u32> = o.mix.iter().copied().filter(|&t| (t as usize) < tracks).collect();
-    let mut st = run(&mix, o.names).map_err(err)?;
+    let mut st = run(&mix, o.names, true).map_err(super::ffstart::cant_start)?;
     if !mix.is_empty() && !st.status.success() {
         log_line(&format!("session: mixing the other-device app tracks in failed ({}) - saved without", String::from_utf8_lossy(&st.stderr).trim().lines().next().unwrap_or("")));
-        st = run(&[], o.names).map_err(err)?;
+        st = run(&[], o.names, true).map_err(super::ffstart::cant_start)?;
+    }
+    if !st.status.success() && tracks == 0 && sound_is_lost(&dir.join(SOUND), &String::from_utf8_lossy(&st.stderr))? {
+        log_line("session: the sound file is broken or gone (a power cut?) - the picture is saved without it");
+        st = run(&[], &[], false).map_err(super::ffstart::cant_start)?;
     }
     let _ = fs::remove_file(&list);
     let msg = String::from_utf8_lossy(&st.stderr).to_string();
     Ok((!st.status.success() || recjoin::stopped_early(&msg)).then_some(msg))
+}
+
+/// Is there no sound to save any more? A power cut can leave its file empty, cut off in its first bytes, or take it away; that stopped
+/// every try to save the Record, at every start. The folder goes after the save, so it takes proof (STANDARDS K7): the file is gone, or it
+/// can be read and ffmpeg (`msg`) found nothing in it. A virus scanner or a backup program that holds it open, or a drive that dropped
+/// out, is an error instead, and the next start tries again. Asked only when ffprobe finds no track in it either.
+fn sound_is_lost(sound: &Path, msg: &str) -> Result<bool, String> {
+    if msg.contains("Impossible to open") {
+        return Ok(false); // ffmpeg stopped at a piece
+    }
+    match brokenpiece::piece_starts(sound) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(true),
+        Err(e) => Err(not_now(sound, &e)),
+        Ok(_) => Ok(["moov atom not found", "Invalid data found", "matches no streams"].iter().any(|w| msg.contains(w))), // English for everybody
+    }
 }
 
 fn probe_tracks(f: &Path) -> usize {
@@ -533,7 +618,7 @@ impl Recorder {
     }
 
     fn finish_pieces(&self, dir: &Path, out: &Path, progress: &dyn Fn(f64, f64)) -> Result<recjoin::Times, String> {
-        let (v, mut raw) = contents(dir);
+        let (v, mut raw) = contents(dir)?;
         let mut times = recjoin::Times::of(dir, v.first().map(|x| &x.0).or(raw.first()));
         let bad = recjoin::drop_broken(&mut raw, &mut times)?;
         if bad > 0 {
@@ -541,6 +626,9 @@ impl Recorder {
         }
         if v.is_empty() && raw.is_empty() {
             return Err("nothing was recorded".into());
+        }
+        if let Some(e) = recjoin::no_room(dir, v.iter().map(|x| &x.0), &raw) {
+            return Err(e);
         }
         // AV1 pieces 2.0.53 / 2.0.54 wrote without a readable picture
         av1mend::mend_all(&raw);
@@ -562,7 +650,8 @@ impl Recorder {
         let names = self.track_names(&times.ends());
         // the tag from the pieces, not today's settings: a Record recorded in H.264 and saved after a switch to HEVC (a
         // restart cut it off, the codec changed in the middle) got "hvc1" and failed at every start (16 Dec 2026)
-        let hevc = v.first().map(|x| &x.0).or(raw.first()).and_then(|p| piece_is_hevc(p)).unwrap_or_else(|| self.hevc_tag());
+        // (the first one can be broken: then the next says it)
+        let hevc = v.iter().map(|x| &x.0).chain(&raw).take(3).find_map(|p| piece_is_hevc(p)).unwrap_or_else(|| self.hevc_tag());
         let opts = JoinOpts { hevc_tag: hevc, names: &names, mix: &mix };
         let raw_list: Vec<(SystemTime, PathBuf)> = raw.iter().map(|p| (SystemTime::UNIX_EPOCH, p.clone())).collect();
         let mut halves = recjoin::Halves::new(dir);
@@ -579,7 +668,7 @@ impl Recorder {
         let done = std::cell::Cell::new(vtime);
         let all = halves.join(&raw_list, &mut |segs, to| {
             let at = done.get();
-            let ok = self.join_tagged(segs, &to.to_path_buf(), Some(&|t| progress(at + t, total)), Some(hevc)).unwrap_or(false)
+            let ok = self.join_tagged(segs, &to.to_path_buf(), Some(&|t| progress(at + t, total)), Some(hevc)).is_ok_and(|j| j == joinwhy::Join::Worked)
                 && recjoin::long_enough(to, segs.len());
             if ok {
                 done.set(at + segs.len() as f64 * SEG as f64);
@@ -635,6 +724,12 @@ impl Recorder {
         if RECOVERING.swap(true, Ordering::SeqCst) {
             return vec![];
         }
+        // Clips on a USB or network drive: right after signing in it can still be missing, and its Records waited for another start, which
+        // went the same way. Anybody else's folder is there at the first look, or the recorder makes it in the next seconds.
+        let began = Instant::now();
+        while !self.clips_dir().is_dir() && began.elapsed() < Duration::from_secs(600) {
+            std::thread::sleep(Duration::from_secs(5));
+        }
         let root = self.clips_dir().join(".session");
         let mut dirs: Vec<PathBuf> = fs::read_dir(&root).map(|rd| rd.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect()).unwrap_or_default();
         dirs.sort();
@@ -642,29 +737,47 @@ impl Recorder {
         if fs::read_dir(&root).is_ok_and(|rd| rd.flatten().any(|e| e.path().extension().is_some_and(|x| x == "ts"))) {
             dirs.insert(0, root.clone());
         }
-        let mut saved = vec![];
+        let (mut saved, mut tools) = (vec![], false);
         for d in dirs {
             if LIVE.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|l| *l == d) {
                 continue;
             }
-            let (v, raw) = contents(&d);
+            let (v, raw) = match contents(&d) {
+                Ok(c) => c,
+                Err(e) => {
+                    log_line(&format!("session: a cut-off Record waits for the next start: {e}"));
+                    continue;
+                }
+            };
             if v.is_empty() && raw.is_empty() {
-                if d != root {
+                // a drive that dropped out: a piece that can't be read now isn't an empty one
+                if d != root && pieces_in(&d.join("v")).iter().all(|p| brokenpiece::piece_starts(p).is_ok()) {
                     let _ = fs::remove_dir_all(&d);
                 }
                 continue;
+            }
+            // 23 Dec 2026: this runs before the recorder's first start, and only that start told Windows where Echo's ffmpeg is. So on
+            // every PC without an ffmpeg of its own no cut-off Record was ever saved ("program not found", error reports of two PCs)
+            if !std::mem::replace(&mut tools, true) {
+                ensure_ffmpeg();
             }
             let started = fs::read_to_string(d.join(INFO)).ok().and_then(|s| s.trim().parse::<i64>().ok())
                 .or_else(|| raw.first().or(v.first().map(|x| &x.0)).and_then(|p| modified(p)).map(|t| unix_secs(t) as i64))
                 .unwrap_or_else(|| chrono::Local::now().timestamp());
             let when = chrono::DateTime::from_timestamp(started, 0).map(|t| t.with_timezone(&chrono::Local)).unwrap_or_else(chrono::Local::now);
-            let Ok(out) = self.record_path(None, when) else { continue };
+            let out = match self.record_path(None, when) {
+                Ok(o) => o,
+                Err(e) => {
+                    log_line(&format!("session: no folder to save a cut-off Record in ({e}) - kept for the next start"));
+                    continue;
+                }
+            };
             let tmp = out.with_extension("saving.tmp");
             let r = self.finish_record(&d, &tmp, &|_, _| {});
-            match r.and_then(|times| fs::rename(&tmp, &out).map_err(err).map(|_| times)) {
+            match r.and_then(|times| super::rename_patient(&tmp, &out).map(|_| times)) {
                 Ok(times) => {
                     let out = out.to_string_lossy().to_string();
-                    log_line(&format!("session: a Record cut off at {} saved after the restart -> {out}", when.format("%Y-%m-%d %H:%M")));
+                    log_line(&format!("session: a Record started at {} was cut off, saved after the restart -> {out}", when.format("%Y-%m-%d %H:%M")));
                     let _ = self.thumb(&out);
                     let marks = times.marks(&read_marks(&d.join(MARKS)));
                     if !marks.is_empty() {
@@ -683,7 +796,7 @@ impl Recorder {
                 Err(e) => {
                     let _ = fs::remove_file(&tmp);
                     // kept for the next start: a full disk may be the reason
-                    log_line(&format!("session: a Record cut off at {} couldn't be saved yet: {e}", when.format("%Y-%m-%d %H:%M")));
+                    log_line(&format!("session: a Record started at {} was cut off and couldn't be saved yet: {e}", when.format("%Y-%m-%d %H:%M")));
                 }
             }
         }
@@ -744,7 +857,7 @@ mod tests {
         }
         fs::write(d.join(LENS), "000000.ts,2.000000\n000001.ts,1.991667\n000002.ts,2.0\n").unwrap();
         fs::write(d.join("raw").join("000003.ts"), b"x").unwrap();
-        let (v, raw) = contents(&d);
+        let (v, raw) = contents(&d).unwrap();
         assert_eq!(v.len(), 2, "a listed piece that isn't on disk is left out");
         assert!((v[1].1 - 1.991667).abs() < 1e-9);
         assert_eq!(raw.len(), 1);
@@ -752,8 +865,134 @@ mod tests {
         let old = d.join("old");
         fs::create_dir_all(&old).unwrap();
         fs::write(old.join("000000.ts"), b"x").unwrap();
-        assert_eq!(contents(&old).1.len(), 1);
+        assert_eq!(contents(&old).unwrap().1.len(), 1);
         let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_piece_without_a_length_keeps_its_place_in_the_sound() {
+        let list = |lens: &[Option<f64>]| with_lengths(lens.iter().enumerate().map(|(i, l)| (PathBuf::from(format!("{i:06}.ts")), *l)).collect());
+        let got = |lens: &[Option<f64>]| list(lens).into_iter().map(|(p, l)| (p.to_string_lossy()[..6].parse::<usize>().unwrap(), l)).collect::<Vec<_>>();
+        let two = SEG as f64;
+        assert_eq!(got(&[Some(2.0), Some(1.99), Some(2.0)]), [(0, 2.0), (1, 1.99), (2, 2.0)]);
+        assert_eq!(got(&[Some(2.0), None, None, Some(1.99)]), [(0, 2.0 + 2.0 * two), (3, 1.99)]);
+        assert_eq!(got(&[None, None, Some(2.0)]), [(0, 2.0 * two), (2, 2.0)], "join_encoded takes the first one out, with its time");
+        assert_eq!(got(&[Some(2.0), None]), [(0, 2.0)]);
+        assert!(got(&[None, None]).is_empty() && got(&[]).is_empty());
+    }
+
+    /// what ffmpeg 8.1 says about each
+    #[test]
+    fn the_sound_is_given_up_only_when_its_file_is_broken_or_gone() {
+        let d = std::env::temp_dir().join(format!("echo-recfeed-sound-{}", std::process::id()));
+        fs::create_dir_all(&d).unwrap();
+        let f = d.join(SOUND);
+        assert_eq!(sound_is_lost(&f, "Error opening input: No such file or directory\nError opening input file d/audio.m4a."), Ok(true));
+        fs::write(&f, b"").unwrap();
+        assert_eq!(sound_is_lost(&f, "[in#1 @ 0x5] moov atom not found\n[in#1 @ 0x5] Error opening input: Invalid data found when processing input"), Ok(true));
+        assert_eq!(sound_is_lost(&f, "Stream map '' matches no streams."), Ok(true), "cut off in its first bytes");
+        assert_eq!(sound_is_lost(&f, "Error opening input: Permission denied\nError opening input file d/audio.m4a."), Ok(false), "it was held open a moment ago");
+        assert_eq!(sound_is_lost(&f, "Impossible to open 'd/v/000001.ts'\nd/vlist.txt: Invalid data found when processing input"), Ok(false), "a piece");
+        // a folder in its place opens and can't be read, like a file on a drive with an error
+        fs::remove_file(&f).unwrap();
+        fs::create_dir_all(&f).unwrap();
+        assert!(sound_is_lost(&f, "Invalid data found when processing input").is_err());
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_piece_that_cant_be_read_right_now_isnt_left_out() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let d = std::env::temp_dir().join(format!("echo-recfeed-locked-{}", std::process::id()));
+        fs::create_dir_all(d.join("v")).unwrap();
+        fs::write(d.join(SOUND), b"x").unwrap();
+        let p = d.join("v").join("000000.ts");
+        fs::write(&p, b"x").unwrap();
+        assert!(contents(&d).unwrap().0.is_empty(), "read, and nothing in it");
+        fs::set_permissions(&p, fs::Permissions::from_mode(0o000)).unwrap();
+        if fs::File::open(&p).is_err() { // root reads everything
+            assert!(contents(&d).unwrap_err().contains("000000.ts"));
+        }
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    /// At Echo's start nobody has said yet where its ffmpeg is, and there's no buffer folder: the recovery has to manage alone. Runs in
+    /// a second copy of this test program (brokenpiece.rs `in_scratch`), with an ffmpeg only in Echo's own folder.
+    #[cfg(unix)]
+    #[test]
+    fn a_cut_off_record_is_saved_before_the_recorders_first_start() {
+        brokenpiece::tests::in_scratch("cutrecord", "recorder::recfeed::tests::recover_inside_scratch");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    #[ignore]
+    fn recover_inside_scratch() {
+        let Some(root) = brokenpiece::tests::scratch() else { return };
+        let on_path = |n: &str| std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).map(|d| d.join(n)).find(|p| p.is_file());
+        let (Some(ff), Some(probe)) = (on_path("ffmpeg"), on_path("ffprobe")) else {
+            eprintln!("no ffmpeg here - skipped");
+            return;
+        };
+        let (buf, clips) = (root.join("buf"), root.join("clips"));
+        fs::create_dir_all(&buf).unwrap();
+        let made = Command::new(&ff).args(["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=160x90:r=30:d=8", "-f", "lavfi", "-i", "sine=f=440:r=48000:d=8",
+            "-map", "0:v", "-map", "1:a", "-map", "1:a", "-map", "1:a", "-c:v", "libx264", "-g", "60", "-keyint_min", "60", "-sc_threshold", "0", "-bf", "0",
+            "-pix_fmt", "yuv420p", "-c:a", "s302m", "-strict", "-2", "-ac", "2", "-f", "segment", "-segment_time", "2", "-segment_format", "mpegts", "-reset_timestamps", "1"])
+            .arg(buf.join("seg_%04d.ts")).output().is_ok_and(|o| o.status.success());
+        if !made {
+            eprintln!("no ffmpeg with libx264 here - skipped");
+            return;
+        }
+        let mut segs = pieces_in(&buf);
+        segs.sort();
+        // one Record with its sound encoded while it ran, one with whole pieces
+        let session = clips.join(".session");
+        let (one, two) = (session.join("1766000000"), session.join("1766003600"));
+        fs::create_dir_all(&one).unwrap();
+        fs::create_dir_all(two.join("raw")).unwrap();
+        let mut f = Feed::new(one.clone());
+        for (i, p) in segs.iter().enumerate() {
+            assert!(f.take(p, 1_766_000_002.0 + i as f64 * 2.0, None), "piece {i}");
+            fs::copy(p, two.join("raw").join(format!("{i:06}.ts"))).unwrap();
+        }
+        f.close();
+        write_info(&one, 1_766_000_000);
+        write_info(&two, 1_766_003_600);
+
+        let tools = app_dir().join("ffmpeg");
+        fs::create_dir_all(&tools).unwrap();
+        for (name, real) in [("ffmpeg", &ff), ("ffprobe", &probe), ("ffmpeg.exe", &ff), ("ffprobe.exe", &probe)] {
+            std::os::unix::fs::symlink(real, tools.join(name)).unwrap();
+        }
+        let nowhere = root.join("nowhere").into_os_string();
+        std::env::set_var("PATH", &nowhere);
+        let rec = |clips: &Path| Recorder::new(Settings { clips_dir: clips.to_string_lossy().into(), app_tracks: false, ..Default::default() });
+        // without a cut-off Record nothing is looked for
+        assert!(rec(&root).recover_records().is_empty());
+        assert_eq!(std::env::var_os("PATH"), Some(nowhere));
+
+        // the first one's sound is held open by another program: nothing of it is saved or deleted, the next start gets all of it
+        use std::os::unix::fs::PermissionsExt as _;
+        let sound = one.join(SOUND);
+        fs::set_permissions(&sound, fs::Permissions::from_mode(0o000)).unwrap();
+        let held = fs::File::open(&sound).is_err(); // root reads everything
+        let mut saved = rec(&clips).recover_records();
+        if held {
+            assert_eq!(saved.len(), 1, "{}", fs::read_to_string(log_path()).unwrap_or_default());
+            assert!(sound.is_file() && !pieces_in(&one.join("v")).is_empty());
+            fs::set_permissions(&sound, fs::Permissions::from_mode(0o644)).unwrap();
+            saved.extend(rec(&clips).recover_records());
+        }
+        assert_eq!(saved.len(), 2, "{}", fs::read_to_string(log_path()).unwrap_or_default());
+        for f in &saved {
+            let o = Command::new(&probe).args(["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0"]).arg(f).output().unwrap();
+            let secs: f64 = String::from_utf8_lossy(&o.stdout).trim().parse().unwrap_or(0.0);
+            assert!((7.0..9.0).contains(&secs), "{f} is {secs} s");
+            assert!(probe_tracks(Path::new(f)) > 0, "{f} has its sound");
+        }
+        assert_eq!(fs::read_dir(&session).unwrap().count(), 0, "saved, so the pieces go");
     }
 
     /// Real ffmpeg (skipped without one): 30 s of 120 fps buffer pieces written the way the buffer writes them (7 sound
@@ -806,7 +1045,7 @@ mod tests {
                     e.stdin = None;
                 }
             }
-            let (v, raw) = contents(&dir);
+            let (v, raw) = contents(&dir).unwrap();
             assert!(raw.is_empty());
             let out = d.join(format!("{name}.mp4"));
             join_encoded(&dir, &v, &out, &JoinOpts { hevc_tag: false, names: &[], mix: &[] }, None).unwrap();
@@ -853,6 +1092,16 @@ mod tests {
         let cut = run("cut", 10, false, None);
         let len: f64 = probe(&cut, "format=duration").trim().parse().unwrap_or(0.0);
         assert!(len > 15.0, "the cut-off Record is {len} s");
+        // a power cut that took the list of lengths and the sound's file too: the pieces are found and still make a recording
+        let dir = d.join("cut");
+        fs::write(dir.join(LENS), [0u8; 64]).unwrap();
+        fs::write(dir.join(SOUND), b"").unwrap();
+        let v = contents(&dir).unwrap().0;
+        assert_eq!(v.len(), 10);
+        let (out, names) = (d.join("nosound.mp4"), ["-metadata:s:a:0".to_string(), "handler_name=Mix".to_string()]);
+        join_encoded(&dir, &v, &out, &JoinOpts { hevc_tag: false, names: &names, mix: &[] }, None).unwrap();
+        let len: f64 = probe(&out, "format=duration").trim().parse().unwrap_or(0.0);
+        assert!(len > 15.0, "without its sound it is {len} s");
         let _ = fs::remove_dir_all(&d);
     }
 }

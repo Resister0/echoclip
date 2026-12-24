@@ -26,7 +26,7 @@
     btn: { bg: "Colour", ink: "Text colour", corner: "Corners" },
     fx: { pulse: "Boxes glow in and out", shimmer: "Light passes over the boxes", shift: "Colours drift slowly", speed: "Speed" },
   };
-  const CHOICE = { narrow: "Narrow", normal: "Normal", wide: "Wide", short: "Short", tall: "Tall", none: "None", ring: "Ring", square: "Square", glow: "Glow", double: "Double", dashed: "Dashed",
+  const CHOICE = { narrow: "Narrow", normal: "Normal", wide: "Wide", short: "Short", tall: "Tall", none: "None", ring: "Ring", square: "Square", glow: "Glow", double: "Double", dashed: "Dashed", frost: "Frost",
     plain: "One colour", grad: "Gradient", 500: "Regular", 600: "Semi-bold", 700: "Bold", s: "Small", m: "Medium", l: "Large", round: "Round", slow: "Slow", fast: "Fast" };
   const BOXNAME = { numbers: "Numbers", moments: "Best moments", setup: "Setup", note: "Text box", favgame: "Favourite game", toplike: "Most liked clip" };
   // what an empty colour means, said on its swatch

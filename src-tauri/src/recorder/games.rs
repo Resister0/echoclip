@@ -9,10 +9,13 @@ use super::*;
 /// load files), from a clip file stem like "FiveM 2026-11-04 15-50-51 (Echo)".
 pub fn toast_game(stem: &str) -> (Option<String>, String) {
     let Some(g) = game_of_name(stem) else { return (None, String::new()) };
-    let icon = fs::read(app_dir().join("icons").join(format!("{}.png", safe_name(&g)))).ok()
-        .filter(|b| !b.is_empty() && b.len() < 200_000)
-        .map(|b| format!("data:image/png;base64,{}", base64(&b))).unwrap_or_default();
+    let icon = toast_icon(&g);
     (Some(g), icon)
+}
+pub(super) fn toast_icon(game: &str) -> String {
+    fs::read(app_dir().join("icons").join(format!("{}.png", safe_name(game)))).ok()
+        .filter(|b| !b.is_empty() && b.len() < 200_000)
+        .map(|b| format!("data:image/png;base64,{}", base64(&b))).unwrap_or_default()
 }
 
 /// "Valorant 2026-10-31 23-39-26 (edit)" -> Some("Valorant"); "Clip ..." / other names -> None.
@@ -276,9 +279,15 @@ mod one_name_tests {
         assert_eq!(seen_as(&seen(&[("emu", "emu")]), "emu"), None);
         assert_eq!(game_name_raw("SCPSL", "SCPSL", true).as_deref(), Some("SCP Secret Laboratory"));
         assert_eq!(game_name_raw("SCPSL", "SCP: Secret Laboratory", true).as_deref(), Some("SCP Secret Laboratory"));
+        // its title carries the edition and a version, too long for a name
+        assert_eq!(game_name_raw("isaac-ng", "Binding of Isaac: Repentance+ v1.9.7.12", false).as_deref(), Some("The Binding of Isaac"));
         // unknown programs as before: the title, else the tidied file name
         assert_eq!(game_name_raw("NewOne-Win64-Shipping", "New One", true).as_deref(), Some("New One"));
         assert_eq!(game_name_raw("NewOne-Win64-Shipping", "", true).as_deref(), Some("NewOne"));
+        // GeForce NOW: the game's own name, also one longer than a title may be; its menu as before
+        assert_eq!(game_name_raw("GeForceNOW", "Resident Evil 4 on GeForce NOW", true).as_deref(), Some("Resident Evil 4"));
+        assert_eq!(game_name_raw("GeForceNOW", "The Elder Scrolls V: Skyrim Special Edition on GeForce NOW", true).as_deref(), Some("The Elder Scrolls V Skyrim Special Edition"));
+        assert_eq!(game_name_raw("GeForceNOW", "GeForce NOW", true).as_deref(), Some("GeForce NOW"));
     }
 }
 
@@ -444,7 +453,9 @@ pub fn remember_game_pid(name: &str, exe: &str, pid: u32) {
     if bare.is_empty() && m.get(name).map_or(false, |e| e == exe) {
         // Linux: a game seen before still without an icon gets another try (once per run)
         #[cfg(target_os = "linux")]
-        linux_game_icon(name, exe, pid, &icon);
+        if super::streamed::own_icon(exe) {
+            linux_game_icon(name, exe, pid, &icon);
+        }
         return;
     }
     for k in &bare {
@@ -454,6 +465,9 @@ pub fn remember_game_pid(name: &str, exe: &str, pid: u32) {
     keep_seen(&m);
     let _ = fs::create_dir_all(app_dir());
     let _ = fs::write(&p, serde_json::to_string_pretty(&m).unwrap_or_default());
+    if !super::streamed::own_icon(exe) {
+        return; // the streaming program's icon isn't the game's: the folder keeps its letter
+    }
     #[cfg(target_os = "linux")]
     linux_game_icon(name, exe, pid, &icon);
     // exe icon -> png (once)
@@ -496,7 +510,7 @@ pub fn backfill_game_icons() {
     #[cfg(target_os = "linux")]
     {
         let games: std::collections::BTreeMap<String, String> = games_seen();
-        for (name, exe) in &games {
+        for (name, exe) in games.iter().filter(|(_, e)| super::streamed::own_icon(e)) {
             linux_game_icon(name, exe, 0, &app_dir().join("icons").join(format!("{}.png", safe_name(name))));
         }
     }
@@ -548,7 +562,7 @@ pub(super) fn game_name_raw(stem: &str, title: &str, fullscreen: bool) -> Option
         ("eft", "Escape from Tarkov"), ("project8", "Deadlock"), ("deadlock", "Deadlock"), ("bf2042", "Battlefield 2042"),
         ("rdr2", "Red Dead Redemption 2"), ("minecraft", "Minecraft"), ("thefinals", "The Finals"), ("discovery", "The Finals"),
         ("palworld", "Palworld"), ("sotgame", "Sea of Thieves"), ("warframe", "Warframe"), ("forzahorizon5", "Forza Horizon 5"),
-        ("scpsl", "SCP Secret Laboratory"),
+        ("scpsl", "SCP Secret Laboratory"), ("isaac-ng", "The Binding of Isaac"),
     ];
     for (k, name) in KNOWN {
         if s.starts_with(k) {
@@ -562,13 +576,15 @@ pub(super) fn game_name_raw(stem: &str, title: &str, fullscreen: bool) -> Option
     if s == "javaw" || s == "java" || !fullscreen || !super::mygames::fullscreen_games() {
         return None;
     }
+    let streamed = super::streamed::game(stem, title);
+    let title = streamed.as_deref().unwrap_or(title);
     // unknown: short window title if it looks like a name, else a tidied exe name
     let clean = |x: &str| -> String {
         x.chars().filter(|c| !r#"\/:*?"<>|"#.contains(*c)).collect::<String>().trim().to_string()
     };
     let t = clean(title);
     let untitled = t.is_empty();
-    let t = if t.chars().count() <= 32 && t.chars().any(|c| c.is_alphabetic()) { t } else { String::new() };
+    let t = if (t.chars().count() <= 32 || streamed.is_some()) && t.chars().any(|c| c.is_alphabetic()) { t } else { String::new() };
     let n = clean(tidy_stem(stem));
     // no title, or one that is only the program's file name ("NewOne" while it loads): the same name written out, as
     // it was seen before ("New One"), wins, so one game never gets two folders
@@ -598,7 +614,7 @@ fn keep_seen(m: &std::collections::BTreeMap<String, String>) {
     *SEEN.lock().unwrap() = m.iter().map(|(name, exe)| (exe_stem(exe), name.clone())).collect();
 }
 
-fn exe_stem(exe: &str) -> String {
+pub(super) fn exe_stem(exe: &str) -> String {
     Path::new(&exe.replace('\\', "/")).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default()
 }
 
@@ -690,14 +706,11 @@ impl Recorder {
         names.retain(|n| !not.iter().any(|x| x.eq_ignore_ascii_case(n)));
         names.into_iter().map(|name| {
             // the file's path (the window loads it like a thumbnail) instead of the whole picture as base64
-            // in every library refresh; the change time makes a new icon show up straight away
+            // in every library refresh
             let p = app_dir().join("icons").join(format!("{}.png", safe_name(&name)));
-            let (icon, icon_v) = match fs::metadata(&p).and_then(|m| m.modified()) {
-                Ok(t) => (p.to_string_lossy().to_string(), t.duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)),
-                Err(_) => (String::new(), 0),
-            };
+            let icon = if p.exists() { p.to_string_lossy().to_string() } else { String::new() };
             let game = is_game(&name) || !icon.is_empty();
-            GameInfo { name, icon, icon_v, game }
+            GameInfo { name, icon, game }
         }).collect()
     }
 

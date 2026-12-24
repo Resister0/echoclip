@@ -90,11 +90,13 @@ pub fn quiet_start() -> bool {
 }
 
 pub fn start(app: &AppWindow) {
+    swap::hook(app);
     if !crate::setup::can_self_update() {
         return;
     }
     // not right at the start: the installer that started this Echo may still be closing
     slint::Timer::single_shot(Duration::from_secs(15 * 60), || crate::lib_net::bg(crate::setup::clear_old_downloads, |_| ()));
+    slint::Timer::single_shot(Duration::from_secs(90), || crate::lib_net::bg(crate::updrun::tidy, |_| ()));
     let w = app.as_weak();
     let t = slint::Timer::default();
     t.start(slint::TimerMode::Repeated, Duration::from_secs(60), move || {
@@ -124,6 +126,13 @@ fn tick(a: &AppWindow) {
     }
     if s["v"].as_str() != Some(v.as_str()) || !due(&s, unix(), &crate::setup::channel().0) {
         return waits("not out long enough");
+    }
+    // before the quiet minutes are counted, not after them: they started over each time, and each time the server was asked again
+    if crate::updrun::no_start(&v) {
+        return waits("this version doesn't start here");
+    }
+    if !crate::updrun::room() {
+        return waits("the drive is nearly full");
     }
     // in the tray only: an open window, the player or an editor with work in it is never closed
     if !crate::tray::exists() || a.window().is_visible() || a.global::<Ed>().get_open() {
@@ -192,64 +201,570 @@ fn pc_quiet(idle_s: u64) -> Option<&'static str> {
     None
 }
 
+/// Right before an update nobody clicked: a game or a call may have started since, or somebody came back
+pub fn not_quiet() -> Option<&'static str> {
+    pc_quiet((QUIET_MIN as u64 - 1) * 60)
+}
+
+/// Nothing went wrong, it only wasn't the moment (somebody came back, a clip was being saved): that is none of the three tries. After three
+/// of those a version was never tried again.
+fn no_try() {
+    let mut s = crate::lib_fx::ui_get("auto_upd");
+    if let Some(n) = s["tries"].as_u64().filter(|n| *n > 0) {
+        s["tries"] = json!(n - 1);
+        crate::lib_fx::ui_set("auto_upd", s);
+    }
+}
+
 fn install(a: &AppWindow) {
     let mut s = crate::lib_fx::ui_get("auto_upd");
     let Some(u) = crate::setup::pending() else { return };
     s["tries"] = json!(s["tries"].as_u64().unwrap_or(0) + 1);
     crate::lib_fx::ui_set("auto_upd", s);
     echo_core::recorder::log_line(&format!("update: {} installs itself now (Echo is in the tray, nothing is running)", u.version));
+    swap::quietly();
     a.global::<Upd>().set_busy(true);
-    let w = a.as_weak();
+    if swap::resume(a, &u.version, true) {
+        return;
+    }
+    let (w, version) = (a.as_weak(), u.version.clone());
     crate::lib_net::bg(
         move || {
             let f = crate::setup::fetch(&u)?;
-            // a game or a call may have started during the download, or somebody came back
-            if let Some(why) = pc_quiet((QUIET_MIN as u64 - 1) * 60) {
-                return Err(why.to_string());
+            if let Some(why) = not_quiet() {
+                return Ok((f, Some(why)));
             }
             crate::setup::report_on_quit();
-            Ok(f)
+            Ok((f, None))
         },
-        move |r: Result<std::path::PathBuf, String>| {
+        move |r: Result<(std::path::PathBuf, Option<&'static str>), String>| {
             let Some(a) = w.upgrade() else { return };
-            // a line in the log, and the button works again
-            let log = |why: &str| {
+            // a line in the log, and the button works again. A click that came meanwhile goes on from here, with the file that is loaded
+            let not_now = |why: &str| {
                 echo_core::recorder::log_line(&format!("update: not installed - {why}"));
                 a.global::<Upd>().set_busy(false);
+                no_try();
+                if swap::clicked() {
+                    crate::setup::install(&a);
+                }
             };
             match r {
                 Err(e) => {
-                    log(&e);
+                    echo_core::recorder::log_line(&format!("update: not installed - {e}"));
+                    a.global::<Upd>().set_busy(false);
                     // 16 Dec 2026: the offer may be old (taken back, or the file replaced by a newer build with another
                     // signature): the next try works from a fresh answer
-                    crate::setup::check_updates(&a, false);
-                }
-                Ok(_) if a.window().is_visible() => log("the window was opened"),
-                // (the installer closes Echo: not in the middle of a save - the next quiet try installs it; bug hunt 2 W4)
-                Ok(_) if crate::rec_core::rec().is_some_and(|r| r.saving()) => log("a clip is being saved"),
-                Ok(f) => {
-                    crate::lib_fx::ui_set("quiet_update", json!(unix()));
-                    if !crate::setup::run_update(&f, true) {
-                        crate::lib_fx::ui_set("quiet_update", serde_json::Value::Null);
-                        return log("the update couldn't start");
+                    if swap::clicked() {
+                        crate::setup::install(&a);
+                    } else {
+                        crate::setup::check_updates(&a, false);
                     }
-                    // Windows: the installer closes Echo. Its tray icon goes first: the icon of a program that was closed stays
-                    // next to the new one until the mouse is over it.
-                    crate::tray::stop();
-                    // Still here after three minutes = it didn't work; Echo just goes on.
-                    let w = a.as_weak();
-                    slint::Timer::single_shot(Duration::from_secs(180), move || {
-                        crate::lib_fx::ui_set("quiet_update", serde_json::Value::Null);
-                        echo_core::recorder::log_line("update: the installer didn't replace Echo");
-                        crate::tray::start();
-                        if let Some(a) = w.upgrade() {
-                            a.global::<Upd>().set_busy(false);
-                        }
-                    });
                 }
+                Ok((_, Some(why))) => not_now(why),
+                Ok(_) if a.window().is_visible() => not_now("the window was opened"),
+                // (the installer closes Echo: not in the middle of a save - the next quiet try installs it; bug hunt 2 W4)
+                Ok(_) if crate::rec_core::rec().is_some_and(|r| r.saving()) => not_now("a clip is being saved"),
+                // Windows: made ready while this Echo goes on, then it restarts into the tray (updrun.rs)
+                Ok((f, _)) if swap::go(&a, &f, &version, true) => {}
+                Ok((f, _)) => over(&a, &f),
             }
         },
     );
+}
+
+/// The way updates always went, by a click: a clip being saved is waited for, then Echo ends and the setup (or the new AppImage) goes on
+pub fn install_over(a: &AppWindow, f: &std::path::Path) {
+    a.global::<Upd>().set_busy(true);
+    a.global::<Upd>().set_btn("Updating…".into());
+    let (w, f) = (a.as_weak(), f.to_path_buf());
+    crate::savewait::when_saved(move || {
+        w.upgrade().iter().for_each(back::remember);
+        if !crate::setup::run_update(&f, false) {
+            if let Some(a) = w.upgrade() {
+                let card = a.global::<Upd>();
+                card.set_busy(false);
+                card.set_btn("Try again".into());
+                crate::toast(&a, crate::updrun::NOT_INSTALLED);
+            }
+        }
+    });
+}
+
+/// The old way without a click: the setup closes Echo, writes over it and starts it again in the tray
+fn over(a: &AppWindow, f: &std::path::Path) {
+    back::remember(a);
+    crate::lib_fx::ui_set("quiet_update", json!(unix()));
+    if !crate::setup::run_update(f, true) {
+        crate::lib_fx::ui_set("quiet_update", serde_json::Value::Null);
+        echo_core::recorder::log_line("update: not installed - the update couldn't start");
+        return a.global::<Upd>().set_busy(false);
+    }
+    // Windows: the installer closes Echo. Its tray icon goes first: the icon of a program that was closed stays
+    // next to the new one until the mouse is over it.
+    crate::tray::stop();
+    // Still here after three minutes = it didn't work; Echo just goes on.
+    let w = a.as_weak();
+    slint::Timer::single_shot(Duration::from_secs(180), move || {
+        crate::lib_fx::ui_set("quiet_update", serde_json::Value::Null);
+        echo_core::recorder::log_line("update: the installer didn't replace Echo");
+        crate::tray::start();
+        if let Some(a) = w.upgrade() {
+            a.global::<Upd>().set_busy(false);
+        }
+    });
+}
+
+/// An update on Windows that looks like a restart, by a click or by itself: the card, the questions, and the order of the steps in
+/// updrun.rs. (Texts for people are there: this file has only log lines, i18n/extract.py leaves it out.)
+pub mod swap {
+    use super::*;
+    use crate::updrun::{self, No};
+    use std::path::{Path, PathBuf};
+
+    /// a new version that lies ready
+    #[derive(Clone)]
+    struct Ready {
+        version: String,
+        stage: PathBuf,
+        /// where it came from, for the old way
+        setup: PathBuf,
+    }
+
+    thread_local! {
+        /// It stays when "Leave editor?" was answered with Cancel, or somebody came back to the PC
+        static READY: RefCell<Option<Ready>> = const { RefCell::new(None) };
+        /// an update nobody clicked is at work / somebody clicked meanwhile
+        static QUIETLY: Cell<bool> = const { Cell::new(false) };
+        static CLICKED: Cell<bool> = const { Cell::new(false) };
+        static LATER: RefCell<Option<slint::Timer>> = const { RefCell::new(None) };
+    }
+
+    /// Update was clicked while Echo is busy with one: when that is the quiet one, it goes on as a clicked one
+    pub fn click(a: &AppWindow) {
+        if QUIETLY.with(|q| q.get()) {
+            CLICKED.with(|c| c.set(true));
+            a.global::<Upd>().set_btn("Updating…".into());
+        }
+    }
+
+    /// was there one? (once)
+    pub fn clicked() -> bool {
+        QUIETLY.with(|q| q.set(false));
+        CLICKED.with(|c| c.replace(false))
+    }
+
+    /// an update starts now, with a click or without one
+    fn begins(quiet: bool) {
+        QUIETLY.with(|q| q.set(quiet));
+        CLICKED.with(|c| c.set(false));
+    }
+
+    /// `install` above: nobody clicked
+    pub fn quietly() {
+        begins(true);
+    }
+
+    /// The downloaded setup, if it may go this way (else false, and the caller starts it as always). Everything after that is done
+    /// here, the card's button too. `quiet` = nobody clicked.
+    pub fn go(a: &AppWindow, setup: &Path, version: &str, quiet: bool) -> bool {
+        let Some(stage) = updrun::way(setup, version) else {
+            if !updrun::no_start(version) {
+                return false;
+            }
+            // the old way would bring it all the same, over the Echo that works
+            failed(a, version, quiet, &No::DoesNotStart("it was tried before".into())); // English for everybody
+            return true;
+        };
+        if !quiet {
+            begins(false);
+        }
+        a.global::<Upd>().set_busy(true);
+        let id = (!quiet).then(|| {
+            a.global::<Upd>().set_btn("Updating…".into());
+            let id = crate::prog_box(&updrun::installing(version));
+            crate::prog_set(id, None, Some(updrun::STAYS_OPEN), Some(-1.0));
+            id
+        });
+        updrun::note(version, None, true);
+        let ready = Ready { version: version.to_string(), stage, setup: setup.to_path_buf() };
+        let (w, new) = (a.as_weak(), ready.clone());
+        crate::lib_net::bg(
+            // without a click nobody may have started a game or a call meanwhile, or come back
+            move || (updrun::make_ready(&new.setup, &new.stage), quiet.then(not_quiet).flatten()),
+            move |(r, busy)| {
+                if let Some(id) = id {
+                    crate::prog_done(id, 400);
+                }
+                let Some(a) = w.upgrade() else { return };
+                let quiet = quiet && !CLICKED.with(|c| c.get());
+                match r {
+                    Ok(()) => {
+                        // it may lie there for hours now
+                        updrun::note(&ready.version, Some(&No::NotNow("")), false);
+                        let version = ready.version.clone();
+                        READY.with(|x| *x.borrow_mut() = Some(ready));
+                        match busy.filter(|_| quiet) {
+                            Some(why) => failed(&a, &version, true, &No::NotNow(why)),
+                            None => finish(&a, quiet),
+                        }
+                    }
+                    Err(no) => fall_back(&a, ready, quiet, no),
+                }
+            },
+        );
+        true
+    }
+
+    /// This version lies ready already: no second download. Not when the server switched this way off since: then it's loaded again and
+    /// goes the other one.
+    pub fn resume(a: &AppWindow, version: &str, quiet: bool) -> bool {
+        let fits = |r: &Ready| r.version == version && !updrun::off() && crate::updswap::whole(&r.stage).is_ok();
+        let there = READY.with(|x| x.borrow().as_ref().is_some_and(fits));
+        if there {
+            finish(a, quiet);
+        } else if let Some(old) = READY.with(|x| x.borrow_mut().take()) {
+            crate::lib_net::bg(move || std::fs::remove_dir_all(old.stage), |_| ());
+        }
+        there
+    }
+
+    /// Everything lies ready. Asked again about edits when there are new ones (a clip may have been opened meanwhile), and what runs is
+    /// waited for.
+    fn finish(a: &AppWindow, quiet: bool) {
+        if quiet {
+            let why = if a.window().is_visible() { "the window was opened" } else { "a clip is being saved" };
+            if !a.window().is_visible() && !crate::rec_core::rec().is_some_and(|r| r.saving()) {
+                return exchange(a, true);
+            }
+            let Some(version) = READY.with(|x| x.borrow().as_ref().map(|r| r.version.clone())) else { return };
+            // the files stay where they are: the next quiet moment or a click only has to exchange them
+            return failed(a, &version, true, &No::NotNow(why));
+        }
+        once_free(a, |a| exchange(a, false));
+    }
+
+    /// Echo ends for a clicked update as soon as it may: first the question about edits, then what runs is waited for. The button works until
+    /// the answer: after Cancel nothing else would free it.
+    pub fn once_free(a: &AppWindow, then: impl FnOnce(&AppWindow) + 'static) {
+        let card = a.global::<Upd>();
+        card.set_busy(false);
+        card.set_btn(crate::setup::install_label().into());
+        leave_once(a, |a| when_free(a, then));
+    }
+
+    thread_local! {
+        /// the edits "Leave editor?" got a yes for
+        static LEFT: RefCell<Option<(PathBuf, usize)>> = const { RefCell::new(None) };
+    }
+
+    /// nothing to ask about: no edits, or the ones that were asked about
+    fn asked() -> bool {
+        let now = crate::edui::edits();
+        now.is_none() || LEFT.with(|l| *l.borrow() == now)
+    }
+
+    /// "Leave editor?" once for the same edits: asked at the click, it came again when everything was ready
+    pub fn leave_once(a: &AppWindow, then: impl FnOnce(&AppWindow) + 'static) {
+        if asked() {
+            return then(a);
+        }
+        let now = crate::edui::edits();
+        crate::lib_set::leave_first(a, crate::rec_core::show_window, move |a| {
+            LEFT.with(|l| *l.borrow_mut() = now);
+            then(a)
+        });
+    }
+
+    /// Echo stayed usable for the minute or two since the click. A Record that runs is never cut, however long it takes; an upload, an
+    /// export and the like get two minutes, a clip being saved its 30 seconds. Edits made meanwhile are asked about.
+    fn when_free(a: &AppWindow, then: impl FnOnce(&AppWindow) + 'static) {
+        a.global::<Upd>().set_busy(true);
+        a.global::<Upd>().set_btn("Updating…".into());
+        let recording = || crate::rec_core::rec().is_some_and(|r| r.session_secs().is_some());
+        let at_work = || crate::notes::working() || !crate::cloud::idle() || echo_core::recorder::upload_running() || crate::perf::jobs_running();
+        // an Echo that dies in its first minute, again and again, may not live to the end of a wait: this update is its way out
+        let most = if crate::crashmark::looping() { 0u32 } else { 120 };
+        let (w, then, left, told) = (a.as_weak(), Cell::new(Some(then)), Cell::new(most), Cell::new(false));
+        let look = move || {
+            let Some(a) = w.upgrade() else { return true };
+            if recording() {
+                if !told.replace(true) {
+                    echo_core::recorder::log_line("update: a recording runs - the update waits for it");
+                    crate::toast(&a, updrun::AFTER_RECORD);
+                }
+                return false;
+            }
+            if at_work() && left.get() > 0 {
+                left.set(left.get() - 1);
+                return false;
+            }
+            if let Some(then) = then.take() {
+                if !asked() {
+                    once_free(&a, then);
+                    return true;
+                }
+                let w = a.as_weak();
+                crate::savewait::when_saved(move || {
+                    if let Some(a) = w.upgrade() {
+                        then(&a)
+                    }
+                });
+            }
+            true
+        };
+        if look() {
+            return;
+        }
+        let t = slint::Timer::default();
+        t.start(slint::TimerMode::Repeated, Duration::from_secs(1), move || {
+            if look() {
+                LATER.with(|l| l.borrow().iter().for_each(|t| t.stop()));
+            }
+        });
+        LATER.with(|l| *l.borrow_mut() = Some(t));
+    }
+
+    fn exchange(a: &AppWindow, quiet: bool) {
+        let Some(ready) = READY.with(|x| x.borrow_mut().take()) else {
+            return a.global::<Upd>().set_busy(false);
+        };
+        updrun::note(&ready.version, None, true);
+        // it stands there until the new Echo opens
+        let id = (!quiet).then(|| {
+            let id = crate::prog_box(&updrun::installing(&ready.version));
+            crate::prog_set(id, None, Some(updrun::STAYS_OPEN), Some(-1.0));
+            id
+        });
+        let (w, stage) = (a.as_weak(), ready.stage.clone());
+        crate::lib_net::bg(
+            move || {
+                let _turn = updrun::files_turn();
+                updrun::exchange(&stage).map_err(No::Broken).and_then(|files| updrun::start_new(files, &stage))
+            },
+            move |r| match r {
+                // Echo recorded on and took clips until here: one that is being saved is waited for
+                Ok(new) => {
+                    updrun::note(&ready.version, None, false);
+                    crate::savewait::when_saved(move || leave(&w, new));
+                }
+                Err(no) => {
+                    if let Some(id) = id {
+                        crate::prog_done(id, 0);
+                    }
+                    // the setup would close Echo and find the same file held: it's for the next try
+                    updrun::note(&ready.version, Some(&no), false);
+                    if let Some(a) = w.upgrade() {
+                        failed(&a, &ready.version, quiet && !CLICKED.with(|c| c.get()), &no);
+                    }
+                }
+            },
+        );
+    }
+
+    /// The new Echo is there and only waits for this one to end: where it goes on is written down in this moment
+    fn leave(w: &slint::Weak<AppWindow>, new: std::process::Child) {
+        if let Some(a) = w.upgrade() {
+            // in the tray it stays there (quiet_start)
+            let tray = !a.window().is_visible() && crate::tray::exists();
+            crate::lib_fx::ui_set("quiet_update", if tray { json!(unix()) } else { serde_json::Value::Null });
+            back::remember(&a);
+        }
+        crate::crashmark::start_done(); // the update ends this start on purpose
+        updrun::leave(new)
+    }
+
+    /// Making it ready didn't work here: straight on with the old way and the setup that is on the drive, in the same click. Only when the version itself
+    /// is to blame this Echo stays as it is.
+    fn fall_back(a: &AppWindow, ready: Ready, quiet: bool, no: No) {
+        updrun::note(&ready.version, Some(&no), false);
+        let No::Broken(why) = &no else { return failed(a, &ready.version, quiet, &no) };
+        echo_core::recorder::log_line(&format!("update: {why} - the setup does it the way it always did"));
+        if !updrun::room() {
+            return failed(a, &ready.version, quiet, &No::NotNow("the drive is nearly full"));
+        }
+        if !quiet {
+            begins(false);
+            return once_free(a, move |a| install_over(a, &ready.setup));
+        }
+        // nobody may have come back while this was tried
+        let w = a.as_weak();
+        crate::lib_net::bg(not_quiet, move |busy| {
+            let Some(a) = w.upgrade() else { return };
+            let busy = busy.or_else(|| a.window().is_visible().then_some("the window was opened"));
+            match busy.or_else(|| crate::rec_core::rec().is_some_and(|r| r.saving()).then_some("a clip is being saved")) {
+                Some(why) => failed(&a, &ready.version, true, &No::NotNow(why)),
+                None => over(&a, &ready.setup),
+            }
+        });
+    }
+
+    /// This Echo goes on as if nothing had been. A click that came during a quiet update starts its own.
+    fn failed(a: &AppWindow, version: &str, quiet: bool, no: &No) {
+        let (why, text) = no.says();
+        echo_core::recorder::log_line(&format!("update: {version} not installed, this Echo goes on - {why}"));
+        let card = a.global::<Upd>();
+        card.set_busy(false);
+        let click = clicked();
+        if quiet && matches!(no, No::NotNow(_)) {
+            no_try();
+            if click {
+                return crate::setup::install(a);
+            }
+        }
+        if !quiet || click {
+            card.set_btn("Try again".into());
+            // (only a full drive has no text of its own for a click)
+            crate::toast(a, if text.is_empty() { updrun::NO_ROOM } else { text });
+        }
+    }
+
+    /// Test hook for ci/test-update.ps1: ECHO_UPDATE_CLICK="2 audio" opens Settings > Audio and clicks Update as soon as one is offered,
+    /// in this Echo and in the next one it becomes.
+    pub fn hook(app: &AppWindow) {
+        let Ok(v) = std::env::var("ECHO_UPDATE_CLICK") else { return };
+        let Some((n, page)) = v.split_once(' ').and_then(|(n, p)| Some((n.parse::<u32>().ok()?, p.to_string()))).filter(|x| x.0 > 0) else { return };
+        let w = app.as_weak();
+        let t: &'static slint::Timer = Box::leak(Box::new(slint::Timer::default()));
+        t.start(slint::TimerMode::Repeated, Duration::from_secs(3), move || {
+            let Some(a) = w.upgrade() else { return };
+            if crate::setup::pending().is_none() || a.global::<Upd>().get_busy() {
+                return;
+            }
+            t.stop();
+            std::env::set_var("ECHO_UPDATE_CLICK", format!("{} {page}", n - 1));
+            crate::focus::go(&a, crate::navstep::Place::Settings(page.clone()));
+            // the page is open a moment later
+            let w = a.as_weak();
+            slint::Timer::single_shot(Duration::from_secs(1), move || w.upgrade().iter().for_each(crate::setup::install));
+        });
+    }
+}
+
+/// After an update Echo is where it was (updback.rs): what the window has to do for it
+pub mod back {
+    use crate::navstep::Place;
+    use crate::updback::{community, now, read, write, Back, Win, KEY, SMALL};
+    use crate::{AppWindow, Co, Su};
+    use slint::winit_030::WinitWindowAccessor;
+    use slint::ComponentHandle;
+    use std::cell::Cell;
+    use std::sync::atomic::Ordering;
+    use std::time::Duration;
+
+    thread_local! {
+        static PAGE: slint::Timer = slint::Timer::default();
+        static WINDOW: slint::Timer = slint::Timer::default();
+    }
+
+    /// right before the old Echo ends for an update
+    pub fn remember(a: &AppWindow) {
+        let w = a.window();
+        let window = w.is_visible().then(|| {
+            // in the taskbar Windows says 160x28 far off the screen: that is no place to come back to
+            if crate::uiscale::minimized(w) {
+                return crate::uiscale::small::get(w);
+            }
+            let (p, s) = (w.position(), w.size());
+            // a clip over the whole screen: the window comes back maximized
+            Win { x: p.x, y: p.y, w: s.width, h: s.height, max: w.is_maximized() || w.is_fullscreen(), min: false }
+        });
+        crate::lib_fx::ui_set(KEY, write(&Back { at: now(), page: crate::focus::here(), window }));
+    }
+
+    /// rec_core::run, before the window shows: brings the page back, and the window. True = the window's place is taken care of here.
+    pub fn after(a: &AppWindow, hidden: bool) -> bool {
+        let v = crate::lib_fx::ui_get(KEY);
+        if v.is_null() {
+            return false;
+        }
+        crate::lib_fx::ui_set(KEY, serde_json::Value::Null);
+        let Some(b) = read(&v, now()) else { return false };
+        // a Community page loads what is on it, and a clip starts to play: not where nobody sees it
+        if b.page != Place::Home && !(hidden && matches!(b.page, Place::Page(_))) {
+            page(a, b.page.clone());
+        }
+        let win = b.window.filter(|_| !hidden);
+        SMALL.store(win.is_some_and(|w| w.min), Ordering::Relaxed);
+        window(a, win, b.at, if hidden { "the tray" } else if win.is_some_and(|w| w.min) { "the taskbar" } else { "its window" });
+        win.is_some()
+    }
+
+    /// A folder is there once the library was read, Community once it's on: tried for five seconds, unless somebody went elsewhere
+    fn page(a: &AppWindow, to: Place) {
+        let (w, tries) = (a.as_weak(), Cell::new(0u32));
+        PAGE.with(|t| {
+            t.start(slint::TimerMode::Repeated, Duration::from_millis(100), move || {
+                let Some(a) = w.upgrade() else { return };
+                tries.set(tries.get() + 1);
+                let open = crate::focus::here() == Place::Home && !a.global::<Su>().get_open();
+                if open && !crate::focus::there(&a, &to) && tries.get() < 50 {
+                    return;
+                }
+                PAGE.with(|t| t.stop());
+                if !open || !crate::focus::there(&a, &to) {
+                    return;
+                }
+                // a folder's or a clip's name stays out of the log
+                echo_core::recorder::log_line(&format!("update: back on {}", if let Place::Settings(s) = &to { format!("settings {s}") } else { to.parts().0.to_string() }));
+                match &to {
+                    // this Echo hasn't had a Community page open yet, so `go` finds none to go back to
+                    Place::Page(p) => {
+                        if let Some((what, arg)) = community(p) {
+                            a.global::<Co>().invoke_act(what.into(), arg.into());
+                        }
+                    }
+                    _ => crate::focus::go(&a, to.clone()),
+                }
+            });
+        });
+    }
+
+    /// The window once it's really on the screen: placed before that, Windows put it somewhere else (as rec_core's open_maximized).
+    /// First the place, then the size: on another screen Echo has another size of its own (uiscale.rs), and that is worked out anew with
+    /// the window's size. Set too early, the window grew or shrank a bit with every update.
+    fn window(a: &AppWindow, win: Option<Win>, gone: u64, how: &'static str) {
+        let (w, tries, placed) = (a.as_weak(), Cell::new(0u32), Cell::new(None::<u32>));
+        WINDOW.with(|t| {
+            t.start(slint::TimerMode::Repeated, Duration::from_millis(20), move || {
+                let Some(a) = w.upgrade() else { return };
+                let n = tries.get() + 1;
+                tries.set(n);
+                if let Some(to) = win {
+                    let shown = a.window().with_winit_window(|w| w.is_visible() != Some(false)).unwrap_or(false) && a.window().size().width > 0;
+                    if !shown && n < 150 {
+                        return;
+                    }
+                    if shown && placed.get().is_none() {
+                        place(a.window(), to);
+                        placed.set(Some(n));
+                    }
+                    if shown && !to.max && !to.min {
+                        // two seconds at most: Wayland says late which screen it is
+                        if !crate::uiscale::settled(a.window()) && placed.get().is_some_and(|p| n < p + 100) {
+                            return;
+                        }
+                        a.window().set_size(slint::PhysicalSize::new(to.w, to.h));
+                        place(a.window(), to);
+                    }
+                }
+                WINDOW.with(|t| t.stop());
+                echo_core::recorder::log_line(&format!("update: Echo is back in {how} after {:.1} s", now().saturating_sub(gone) as f64 / 1000.0));
+            });
+        });
+    }
+
+    fn place(w: &slint::Window, to: Win) {
+        if to.min {
+            SMALL.store(false, Ordering::Relaxed);
+            crate::uiscale::small::put(w, to);
+        } else if to.max {
+            // only so it fills the same screen; un-maximized it has the size every start gives it
+            w.set_position(slint::PhysicalPosition::new(to.x + 60, to.y + 60));
+            w.set_maximized(true);
+        } else {
+            w.set_position(slint::PhysicalPosition::new(to.x, to.y));
+        }
+    }
 }
 
 #[cfg(test)]

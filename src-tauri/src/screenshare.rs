@@ -29,9 +29,10 @@ fn answer(r: Result<(), String>) -> Option<bool> {
 pub const NO_FLATPAK: &str = "Recorder failed to start: this desktop doesn't let Flatpak apps record the screen (Cinnamon, MATE and Xfce don't have it) - use Echo's AppImage instead (echoclip.link/linux)";
 
 /// gpu-screen-recorder is missing: the Flatpak has it inside, where it can record.
-pub fn recorder_missing(immutable: bool, offered: Option<bool>) -> &'static str {
+/// `x11`: an X11 desktop, where the Flatpak records without the portal
+pub fn recorder_missing(immutable: bool, offered: Option<bool>, x11: bool) -> &'static str {
     match (immutable, offered) {
-        (_, Some(false)) => "Recorder failed to start: gpu-screen-recorder isn't installed - install it, then restart Echo (echoclip.link/linux says how). Echo's Flatpak can't record on this desktop",
+        (_, Some(false)) if !x11 => "Recorder failed to start: gpu-screen-recorder isn't installed - install it, then restart Echo (echoclip.link/linux says how). Echo's Flatpak can't record on this desktop",
         // Bazzite / Silverblue / SteamOS don't install programs like other distros (8 Dec 2026)
         (true, _) => "Recorder failed to start: gpu-screen-recorder isn't on this PC, and this system doesn't install programs the usual way - use Echo's Flatpak instead, it has it built in (echoclip.link/download)",
         // "from your software store" sent an Ubuntu player looking for something Ubuntu doesn't have (8 Dec 2026)
@@ -56,9 +57,10 @@ mod tests {
     #[test]
     fn the_flatpak_is_only_suggested_where_it_records() {
         for immutable in [true, false] {
-            assert!(recorder_missing(immutable, Some(false)).contains("can't record on this desktop"));
-            for o in [Some(true), None] {
-                assert!(recorder_missing(immutable, o).contains("use Echo's Flatpak") || recorder_missing(immutable, o).contains("fix is Echo's Flatpak"));
+            assert!(recorder_missing(immutable, Some(false), false).contains("can't record on this desktop"));
+            for (o, x11) in [(Some(true), false), (None, false), (Some(false), true)] {
+                let t = recorder_missing(immutable, o, x11);
+                assert!(t.contains("use Echo's Flatpak") || t.contains("fix is Echo's Flatpak"));
             }
         }
     }

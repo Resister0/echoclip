@@ -4,9 +4,15 @@
 //! The same error once a day, five a day in all. Nothing with "Send anonymous performance numbers" off, from a build made
 //! by hand, or with the server switch off:error_reports.
 //! What isn't a fault of Echo's (a closed question, a full disk) is left out.
+use echo_core::recorder::{log_line, Recorder};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 const A_DAY: usize = 5;
+/// the server takes this many characters
+const MOST: usize = 400;
+/// one that couldn't be sent goes once more after this long
+const LATER: Duration = Duration::from_secs(600);
 
 /// What a person did or has to do; the message on screen says it already.
 const THEIRS: [&str; 9] = [
@@ -34,6 +40,23 @@ fn unquote(s: &str) -> String {
     out
 }
 
+/// The clips folder, and a clip in it, where nothing quotes them: ffmpeg writes "Error opening output <folder>/Counter-Strike 2/...", and
+/// only the words with a folder's sign in them go in `clean_line`. The rest of the game's name and the clip's time stayed.
+fn no_clips(text: &str, clips: &str) -> String {
+    const END: &str = ".saving.tmp"; // a clip on its way (save.rs)
+    if clips.is_empty() {
+        return text.into();
+    }
+    let mut parts = text.split(clips);
+    let mut out = parts.next().unwrap_or("").to_string();
+    for p in parts {
+        let line = p.find('\n').unwrap_or(p.len());
+        out.push_str("<name>");
+        out.push_str(p[..line].find(END).map_or(p, |i| &p[i + END.len()..]));
+    }
+    out
+}
+
 /// the text as it goes out, None = nothing to tell
 fn clean(text: &str) -> Option<String> {
     if THEIRS.iter().any(|t| text.contains(t)) {
@@ -41,7 +64,21 @@ fn clean(text: &str) -> Option<String> {
     }
     // names first: a path with spaces inside quotes goes as a whole
     let s = echo_core::failtext::boil(&unquote(text));
-    (s != "no error text").then(|| s.chars().take(400).collect())
+    (s != "no error text").then(|| s.chars().take(MOST).collect())
+}
+
+/// Several short texts as they go out: all of them, in this order. `clean` keeps three lines and puts the ones that sound like an error first.
+fn clean_parts(parts: &[String]) -> Option<String> {
+    if parts.iter().any(|p| THEIRS.iter().any(|t| p.contains(t))) {
+        return None;
+    }
+    let mut out: Vec<String> = vec![];
+    for p in parts.iter().map(|p| echo_core::failtext::clean_line(&unquote(p))) {
+        if !p.is_empty() && !out.contains(&p) {
+            out.push(p);
+        }
+    }
+    (!out.is_empty()).then(|| echo_core::failtext::fit(&out, MOST))
 }
 
 /// "day\nkey\nkey…" of what went out today -> the new text of that file, None = not this one
@@ -61,15 +98,41 @@ fn sent_file() -> PathBuf {
 
 /// kind = record, save, player or crash (errreports.js KINDS)
 pub fn tell(kind: &'static str, text: &str) {
+    send(kind, clean(text));
+}
+
+/// the same with several texts that belong together
+pub fn tell_parts(kind: &'static str, parts: &[String]) {
+    send(kind, clean_parts(parts));
+}
+
+/// neither the person nor the server switched the reports off
+fn may() -> bool {
+    crate::perf::enabled() && !crate::crashmark::off("error_reports")
+}
+
+/// Sends after each wait until it's through. Asked again before each one: a lot can be switched off in ten minutes.
+fn tries(waits: [Duration; 2], may: impl Fn() -> bool, mut through: impl FnMut() -> bool) {
+    for wait in waits {
+        std::thread::sleep(wait);
+        if !may() || through() {
+            return;
+        }
+    }
+}
+
+fn send(kind: &'static str, err: Option<String>) {
     let ver = crate::lib_set::app_version();
-    if ver == "0.1.0" || !crate::perf::enabled() || crate::crashmark::off("error_reports") {
+    if ver == "0.1.0" || !may() {
         return;
     }
-    let Some(err) = clean(text) else { return };
-    std::thread::spawn(move || {
+    let Some(err) = err else { return };
+    // the watch loop comes through here after a start that failed: on a PC with no thread to spare a crash would end it, and with it
+    // every later try to record
+    let started = std::thread::Builder::new().spawn(move || {
         // one at a time: two errors at the same moment would both read the same file
         static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
-        let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+        let one = ONE.lock().unwrap_or_else(|e| e.into_inner());
         let today = chrono::Local::now().format("%Y-%m-%d").to_string();
         let f = sent_file();
         let Some(new) = due(&std::fs::read_to_string(&f).unwrap_or_default(), &today, &format!("{kind} {err}")) else { return };
@@ -77,11 +140,49 @@ pub fn tell(kind: &'static str, text: &str) {
         if std::fs::write(&f, new).is_err() {
             return;
         }
+        drop(one);
         let (sys, gpu) = crate::specs::sys_gpu();
-        let body = serde_json::json!({ "kind": kind, "err": err, "v": ver, "os": if cfg!(windows) { "windows" } else { "linux" }, "sys": sys, "gpu": gpu });
-        let r = crate::lib_net::request("POST", &format!("{}/app/error", crate::lib_net::ec_api()), vec![("content-type".into(), "application/json".into())], Some(body.to_string()), 10);
-        echo_core::recorder::log_line(&format!("error report ({kind}): {}", match r { Ok((c, _)) => format!("sent, {c}"), Err(e) => format!("not sent, {e}") }));
+        let body = serde_json::json!({ "kind": kind, "err": err, "v": ver, "os": if cfg!(windows) { "windows" } else { "linux" }, "sys": sys, "gpu": gpu }).to_string();
+        // with Start with your PC a start can fail before the internet is up, and that error was never heard of
+        tries([Duration::ZERO, LATER], may, || {
+            let r = crate::lib_net::request("POST", &format!("{}/app/error", crate::lib_net::ec_api()), vec![("content-type".into(), "application/json".into())], Some(body.clone()), 10);
+            log_line(&format!("error report ({kind}): {}", match &r { Ok((c, _)) => format!("sent, {c}"), Err(e) => format!("not sent, {e}") }));
+            r.is_ok()
+        });
     });
+    if let Err(e) = started {
+        log_line(&format!("error report ({kind}): not sent, no thread for it ({e})"));
+    }
+}
+
+/// The recorder didn't start: the error, then every way it tried with one reason each. Only the first way's lines arrived before, and
+/// the advice about graphics drivers took the place of one (six Windows PCs, 21-23 December 2026).
+pub fn start_failed(e: &str) {
+    let mut parts = start_parts(e, Recorder::start_tries());
+    parts.extend(crate::noscreen::monitor(e).map(String::from));
+    tell_parts("record", &parts);
+}
+
+fn start_parts(e: &str, tries: Vec<String>) -> Vec<String> {
+    const NONE: &str = "no video encoder worked"; // English for everybody
+    let lead = if e.contains(NONE) { NONE } else { e };
+    std::iter::once(lead.to_string()).chain(tries).collect()
+}
+
+/// A clip couldn't be saved. What is no fault of the save stays here: a buffer that is empty because the last start failed (start_failed
+/// told that), a question on the desktop nobody answered yet, and the first seconds of a recording.
+pub fn save_failed(r: &Recorder, e: &str) {
+    if !no_fault(e, r.start_error().as_deref(), echo_core::gsrwatch::asking()) {
+        tell("save", &no_clips(&save_text(e, &r.run_state(), || last_line("save: ffmpeg")), &r.settings().clips_dir));
+    }
+}
+
+fn no_fault(e: &str, start_error: Option<&str>, asking: bool) -> bool {
+    e.starts_with(r"Nothing to save yet") || start_error == Some(e) || (asking && empty(e))
+}
+
+fn empty(e: &str) -> bool {
+    e.starts_with(r"Buffer is empty")
 }
 
 /// the recorder log's last line that starts with `what` ("" = none in its last 16 KB)
@@ -92,9 +193,19 @@ pub fn last_line(what: &str) -> String {
 }
 
 /// A failed save's text, with ffmpeg's last words when ffmpeg was asked. With an empty buffer it never was: the line in
-/// the log is from an earlier save, and "s302m frame has invalid header" looked like a new error (22 Dec 2026).
-pub fn save_text(e: &str, ffmpeg: impl FnOnce() -> String) -> String {
-    if e.to_lowercase().starts_with("buffer") { e.to_string() } else { format!("{e}\n{}", ffmpeg()) }
+/// the log is from an earlier save, and "s302m frame has invalid header" looked like a new error (22 Dec 2026). What the recorder was
+/// doing goes along there (`state`, emptybuf.rs): "isn't running" fits several faults.
+fn save_text(e: &str, state: &str, ffmpeg: impl FnOnce() -> String) -> String {
+    if empty(e) { format!("{}\n{state}", if e.contains(r"wrote nothing") { rough(e) } else { e.into() }) } else { format!("{e}\n{}", ffmpeg()) }
+}
+
+/// "137 KB in 95 s" -> "100 KB in 90 s": the same fault stays the same text, so it's told once a day and counted as one
+fn rough(s: &str) -> String {
+    let mut inside = false;
+    s.chars().map(|c| {
+        let first = !std::mem::replace(&mut inside, c.is_ascii_digit());
+        if c.is_ascii_digit() && !first { '0' } else { c }
+    }).collect()
 }
 
 // A crash is told at the next start: the panic hook only leaves its words.
@@ -102,11 +213,31 @@ fn crash_file() -> PathBuf {
     echo_core::recorder::app_dir_pub().join("crash-words")
 }
 
-/// the panic hook: "in edui.rs:120: index out of bounds…" (quietly - Echo is already going down)
-pub fn crashed(info: &std::panic::PanicHookInfo) {
+/// Slint's words before every reason a window's drawing couldn't be put away. With them the reason didn't fit into a report's 140
+/// characters, and the system's error number was the part cut off.
+const PUT_AWAY: &str = "Fatal error encountered when freeing graphics resources while destroying Slint component: "; // English for everybody
+
+/// The panic hook: "in edui.rs:120: index out of bounds…" (quietly - Echo is already going down). `window` = it's the window's thread,
+/// and Echo ends with it; any other thread ends alone.
+pub fn crashed(info: &std::panic::PanicHookInfo, window: bool) {
     let what = info.payload().downcast_ref::<&str>().map(|s| s.to_string()).or_else(|| info.payload().downcast_ref::<String>().cloned()).unwrap_or_default();
     let at = info.location().map(|l| place(l.file(), l.line())).unwrap_or_default();
-    let _ = std::fs::write(crash_file(), format!("crash at {at}: {}", what.lines().next().unwrap_or("")));
+    let _ = std::fs::write(crash_file(), crash_words(&at, window, &what));
+}
+
+fn crash_words(at: &str, window: bool, what: &str) -> String {
+    let what = what.lines().next().unwrap_or("");
+    let on = if window { "the window's thread" } else { "a worker" }; // English for everybody
+    format!("crash on {on} at {at}: {}", what.strip_prefix(PUT_AWAY).unwrap_or(what)) // English for everybody
+}
+
+/// The window's loop ended with an error and takes Echo along: its words for the next start, and the log. Only the log on Linux: there
+/// the desktop goes first when somebody signs out, the loop ends the same way, and nothing is wrong.
+pub fn window_failed(e: &str) {
+    log_line(&format!("window: its loop ended ({e})"));
+    if cfg!(windows) {
+        let _ = std::fs::write(crash_file(), format!("the window's loop ended: {e}")); // English for everybody
+    }
 }
 
 /// the file's name and line, not the folder it was built in
@@ -142,6 +273,43 @@ mod tests {
         assert_eq!(unquote("it couldn't open \"a b\" and 'c', wasn't it"), "it couldn't open <name> and <name>, wasn't it");
     }
 
+    /// the save's own sentences (joinwhy.rs), and ffmpeg's line about a file it couldn't create
+    #[test]
+    fn a_failed_save_names_no_game_clip_or_folder() {
+        const CLIP: &str = "Counter-Strike 2 2026-12-23 20-00-00 (Echo).saving.tmp";
+        for (clips, sep) in [("D:/Anna Berg/My clips", '\\'), (r"D:\Anna Berg\My clips", '\\'), ("/home/anna/My clips", '/')] {
+            let file = format!("{clips}{sep}Counter-Strike 2{sep}{CLIP}");
+            for t in [
+                format!("Echo couldn't give the finished clip its name (Access is denied. (os error 5)). It stays in your clips folder for an hour as \"Counter-Strike 2{sep}{CLIP}\" - give it the ending .mp4 to keep it"),
+                "Echo couldn't make the folder \"Counter-Strike 2\" in your clips folder (Access is denied. (os error 5))".into(),
+                format!("The clips folder {clips} isn't there - is its drive connected? (os error 3)"),
+                format!("ffmpeg failed to join the clip\nsave: ffmpeg: [out#0/mp4 @ 000001d06bafc080] Error opening output {file}: Permission denied | Error opening output file {file}. | Error opening output files: Permission denied"),
+            ] {
+                let c = clean(&no_clips(&t, clips)).unwrap();
+                for w in ["Counter", "Strike", "2026", "20-00", "Anna", "Berg", "My clips", "saving"] {
+                    assert!(!c.contains(w), "{w} is in: {c}");
+                }
+                assert!(c.contains("<name>") && ["os error", "Permission denied"].iter().any(|w| c.contains(w)), "{c}");
+            }
+        }
+        assert_eq!(no_clips("nothing of it", "/c"), "nothing of it");
+        assert_eq!(no_clips("no folder is set", ""), "no folder is set");
+    }
+
+    #[test]
+    fn a_report_isnt_sent_later_when_it_was_switched_off_meanwhile() {
+        let (on, sent) = (std::cell::Cell::new(true), std::cell::Cell::new(0));
+        let fails = || { sent.set(sent.get() + 1); on.set(false); false };
+        tries([Duration::ZERO; 2], || on.get(), fails);
+        assert_eq!(sent.get(), 1, "off after the first try");
+        sent.set(0);
+        tries([Duration::ZERO; 2], || true, || { sent.set(sent.get() + 1); false });
+        assert_eq!(sent.get(), 2, "still on: once more");
+        sent.set(0);
+        tries([Duration::ZERO; 2], || true, || { sent.set(sent.get() + 1); true });
+        assert_eq!(sent.get(), 1, "through at once");
+    }
+
     #[test]
     fn what_the_person_did_isnt_told() {
         for t in ["Recorder failed to start: the question which screen to share was closed", "Recorder failed to start: gpu-screen-recorder isn't installed", "write failed: No space left on device"] {
@@ -154,8 +322,45 @@ mod tests {
     fn an_empty_buffer_brings_no_old_ffmpeg_line() {
         let old = || "save: ffmpeg: [s302m] frame has invalid header".to_string();
         let e = "Buffer is empty - recording isn't running. Check the ffmpeg log.";
-        assert_eq!(save_text(e, old), e);
-        assert_eq!(save_text("ffmpeg failed to join the clip", old), "ffmpeg failed to join the clip\nsave: ffmpeg: [s302m] frame has invalid header");
+        assert_eq!(save_text(e, "recorder: it's off", old), format!("{e}\nrecorder: it's off"));
+        assert_eq!(save_text("ffmpeg failed to join the clip", "", old), "ffmpeg failed to join the clip\nsave: ffmpeg: [s302m] frame has invalid header");
+    }
+
+    #[test]
+    fn an_empty_buffer_says_what_the_recorder_did_and_stays_one_report() {
+        let sent = |kb: u32, s: u32| clean(&save_text(&format!("Buffer is empty - the recorder runs but wrote nothing that can be saved ({kb} KB in {s} s). Restart it"), "recorder: it runs, started under 2 min ago", String::new)).unwrap();
+        assert_eq!(sent(137, 95), sent(181, 91));
+        assert!(sent(137, 95).contains("(100 KB in 90 s)") && sent(0, 12).contains("(0 KB in 10 s)"), "{}", sent(137, 95));
+        assert!(sent(0, 12).ends_with("recorder: it runs, started under 2 min ago"), "{}", sent(0, 12));
+    }
+
+    #[test]
+    fn a_save_that_isnt_to_blame_isnt_reported() {
+        let (no, off) = ("Recorder failed to start: no monitor found", "Buffer is empty - recording isn't running. Check the ffmpeg log.");
+        assert!(no_fault(no, Some(no), false), "the start told it");
+        assert!(!no_fault(off, None, false) && !no_fault(off, Some(no), false));
+        assert!(no_fault(off, None, true), "the desktop still asks");
+        assert!(!no_fault("ffmpeg failed to join the clip", None, true), "that one is a fault, whatever is asked");
+        assert!(no_fault("Nothing to save yet - recording started a moment ago.", None, false));
+    }
+
+    #[test]
+    fn every_way_the_start_tried_is_in_the_report() {
+        let e = "Recorder failed to start: no video encoder worked on this PC - update your graphics drivers (NVIDIA / AMD / Intel) and restart the PC";
+        let tries: Vec<String> = ["gpu: skipped, no picture earlier in this run", "cpu-nvenc: no picture after 13 s, ffmpeg never opened the pipe - this mode doesn't work here",
+            "cpu: [h264_amf] DLL amfrt64.dll failed to open", "cpu-qsv: [h264_qsv] Error creating a MFX session: -9.", "cpu-x264: no picture after 13 s, the capture stood still - this mode doesn't work here"].map(String::from).to_vec();
+        let t = clean_parts(&start_parts(e, tries)).unwrap();
+        assert!(t.chars().count() <= MOST, "{t}");
+        assert!(t.starts_with("no video encoder worked / gpu: skipped"), "{t}");
+        for w in ["never opened the pipe", "amfrt64.dll failed", "MFX session: -9", "cpu-x264: no picture after 13 s, the capture stood still"] {
+            assert!(t.contains(w), "{w} is missing: {t}");
+        }
+        // the rows of an RTX 4060 Ti and of Linux read as before
+        let t = clean_parts(&start_parts(e, vec!["cpu-x264: no picture from the encoder after 13 s - this mode doesn't work here".into()])).unwrap();
+        assert_eq!(t, "no video encoder worked / cpu-x264: no picture from the encoder after 13 s - this mode doesn't work here");
+        let gsr = "Recorder failed to start: gpu-screen-recorder stopped (exit status: 51: no usable output found)";
+        assert_eq!(clean_parts(&start_parts(gsr, vec![])).unwrap(), gsr);
+        assert_eq!(clean_parts(&start_parts("Recorder failed to start: the question which screen to share was closed", vec!["gpu: x failed".into()])), None);
     }
 
     #[test]
@@ -176,5 +381,12 @@ mod tests {
         assert_eq!(place("C:\\a\\Echo\\src\\edui.rs", 12), "edui.rs line 12");
         assert_eq!(place("src/edui.rs", 12), "edui.rs line 12");
         assert_eq!(clean("crash at edui.rs line 12: index out of bounds: the len is 3").unwrap(), "crash at edui.rs line 12: index out of bounds: the len is 3");
+    }
+
+    #[test]
+    fn a_crash_says_which_thread_and_keeps_the_systems_error() {
+        let t = clean(&crash_words("item_tree.rs line 222", true, "Fatal error encountered when freeing graphics resources while destroying Slint component: FemtoVG: Error making context current: The handle is invalid. (os error 6)")).unwrap();
+        assert_eq!(t, "crash on the window's thread at item_tree.rs line 222: FemtoVG: Error making context current: The handle is invalid. (os error 6)");
+        assert_eq!(crash_words("functions.rs line 131", false, "failed to spawn thread\nmore"), "crash on a worker at functions.rs line 131: failed to spawn thread");
     }
 }

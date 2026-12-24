@@ -141,7 +141,7 @@ fn import_one(ff: &Path, src: &Path, dir: &Path, prog: &dyn Fn(f64), stop: &Atom
     let vf = if full { "scale=in_range=pc:out_range=tv:out_color_matrix=bt709,format=yuv420p" } else { TV_YUV };
     let tick = |t: f64| prog(t / dur);
     let run = |args: &[&str]| -> bool {
-        if stop.load(Ordering::Relaxed) {
+        if stop.load(Ordering::Relaxed) || crate::edrender::skip_enc(args) {
             return false;
         }
         let mut c = hidden(ff);

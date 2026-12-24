@@ -27,10 +27,10 @@ export global T {
     in-out property <color> g1: #6a4cf5;
     in-out property <color> g2: #4f7bff;
     out property <brush> grad: @linear-gradient(135deg, g0 0%, g1 55%, g2 100%);
-    // 11 Nov 2026: text / icons ON the accent or grad (on-accent) and ON the highlight (on-hi): near-black on light
+    out property <brush> bar: @linear-gradient(90deg, g0 0%, g2 100%);    // the line under the open page's or tab's name
+    // 11 Nov 2026: text / icons ON the accent or grad: near-black on light
     // colours, white on dark ones - picked by contrast in Rust (settings.rs on_colour), follows the RGB theme too
     in-out property <color> on-accent: #ffffff;
-    in-out property <color> on-hi: #0d0d10;
     // the highlight as TEXT / icon on the panels: hi itself, or a lighter (darker on light themes) version when hi
     // would be hard to read there (settings.rs readable); fills keep T.hi
     in-out property <color> hi-text: #8f78ff;
@@ -85,7 +85,6 @@ export global Ic {
     out property <string> list: "M8 6h13 M8 12h13 M8 18h13 M3.5 6h.5 M3.5 12h.5 M3.5 18h.5";
     out property <string> grid: "M4.5 3h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5h-4A1.5 1.5 0 0 1 3 8.5v-4A1.5 1.5 0 0 1 4.5 3z M15.5 3h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5h-4A1.5 1.5 0 0 1 14 8.5v-4A1.5 1.5 0 0 1 15.5 3z M4.5 14h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5h-4A1.5 1.5 0 0 1 3 19.5v-4A1.5 1.5 0 0 1 4.5 14z M15.5 14h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5h-4a1.5 1.5 0 0 1-1.5-1.5v-4a1.5 1.5 0 0 1 1.5-1.5z";
     out property <string> down: "M6 9l6 6 6-6";
-    out property <string> up: "M6 15l6-6 6 6";
     out property <string> x: "M6 6l12 12 M18 6L6 18";
     out property <string> prev: "M15 5l-7 7 7 7";
     out property <string> next: "M9 5l7 7-7 7";
@@ -104,8 +103,6 @@ export global Ic {
     out property <string> vol: "M4 9h4l5-4v14l-5-4H4z M16.5 9a4 4 0 0 1 0 6 M19 6.5a8 8 0 0 1 0 11";
     out property <string> mute: "M4 9h4l5-4v14l-5-4H4z M17 9.5l5 5 M22 9.5l-5 5";
     out property <string> fs: "M4 9V4h5 M20 9V4h-5 M4 15v5h5 M20 15v5h-5";
-    out property <string> unfs: "M9 4v5H4 M15 4v5h5 M9 20v-5H4 M15 20v-5h5";
-    out property <string> shots: "M4 8h3l2-3h6l2 3h3v11H4z M12 9.5a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7z";
     out property <string> plus: "M12 5v14 M5 12h14";
     out property <string> scissors: "M6 3a3 3 0 1 0 0 6a3 3 0 1 0 0-6z M6 15a3 3 0 1 0 0 6a3 3 0 1 0 0-6z M20 4L8.1 15.9 M14.5 14.5L20 20 M8.1 8.1L12 12";
     out property <string> tidy: "M4 20h16 M7 20l2-9h6l2 9 M12 11V4";
@@ -128,12 +125,6 @@ export global Tip {
     in-out property <int> next-id: 1;
     in-out property <int> alive;     // the owner bumps this while hovered; if it stops (owner removed), the tip hides
     in-out property <bool> above;    // the owner wants it above (bars at the bottom of the window)
-}
-
-// Short message at the bottom (like Echo's toast)
-export global Toast {
-    in-out property <string> text;
-    in-out property <int> seq; // bumps on every message (restarts the hide timer)
 }
 
 export component Icon inherits Path {
@@ -646,15 +637,13 @@ export component IconBtn inherits Rectangle {
     in property <brush> idle-bg: transparent;
     in property <color> icon-color: T.muted;
     in property <string> half;      // "left" / "right": half of a split button, its hover fills that half up to the line
-    in property <float> idle-opacity: 1; // toolbar controls slightly see-through until hovered
-    in property <bool> dark;        // on a dark strip over a picture (clip cards): white icons + a white tint, any theme
     // Echo's button:disabled - opacity .55, default cursor, no hover; a click does nothing (and isn't passed on)
     in property <bool> enabled: true;
     out property <bool> ctrl;       // Ctrl was held on the last press (Copy: Ctrl+click = the size menu)
     callback clicked;
     property <bool> hov: ta.has-hover && root.enabled;
     out property <bool> hovered: root.hov; // the clip cards' outline around Edit / Copy darkens with it
-    opacity: !root.enabled ? 0.55 : hov ? 1 : idle-opacity;
+    opacity: root.enabled ? 1 : 0.55;
     animate opacity { duration: T.fade; enabled: T.motion; }
     width: root.label == "" ? size : 10px + root.icon-size + 7px + lbl.preferred-width + 12px;
     height: size;
@@ -669,7 +658,7 @@ export component IconBtn inherits Rectangle {
         border-bottom-left-radius: self.l;
         border-top-right-radius: self.r;
         border-bottom-right-radius: self.r;
-        background: !root.hov ? transparent : root.danger ? T.bad.with-alpha(root.dark ? 0.35 : 0.14) : root.dark ? #ffffff26 : T.text.with-alpha(0.08);
+        background: !root.hov ? transparent : root.danger ? T.bad.with-alpha(0.14) : T.text.with-alpha(0.08);
         animate background { duration: T.fade; enabled: T.motion && !T.rgb-live; }
     }
     // Tab reaches the button (never a click: the page keeps the keys), Enter / Space press it, Echo's
@@ -723,7 +712,7 @@ export component IconBtn inherits Rectangle {
         text: root.label;
         font-size: T.fs-m;
         font-weight: 600 + T.fw;
-        color: root.dark ? (root.hov ? #ffffff : #ffffffdd) : root.hov ? T.text : T.muted;
+        color: root.hov ? T.text : T.muted;
         // 8 Dec 2026: the word and the icon fade with the hover fill instead of jumping
         animate color { duration: T.fade; enabled: T.motion && !T.rgb-live; }
         vertical-alignment: center;
@@ -733,8 +722,8 @@ export component IconBtn inherits Rectangle {
         width: root.icon-size;
         height: root.icon-size;
         commands: root.icon;
-        stroke: root.on ? (root.dark ? T.hi.brighter(0.5) : T.hi-text) : root.danger && root.hov ? (root.dark ? #ffffff : T.bad) : root.dark ? (root.hov ? #ffffff : #ffffffcc) : root.hov ? T.text : root.icon-color;
-        fill: root.on ? (root.dark ? T.hi.brighter(0.5) : T.hi-text) : transparent;
+        stroke: root.on ? T.hi-text : root.danger && root.hov ? T.bad : root.hov ? T.text : root.icon-color;
+        fill: root.on ? T.hi-text : transparent;
         animate stroke { duration: T.fade; enabled: T.motion && !T.rgb-live; }
         transform-scale: ta.pressed && root.enabled ? 0.88 : 1;
         animate transform-scale { duration: 90ms; enabled: T.motion; }
@@ -756,16 +745,7 @@ export component Btn inherits Rectangle {
     in property <length> text-size: 0px; // other text size (0 = the normal 14 / small 13)
     in property <bool> left-half;   // left part of a split button
     in property <bool> right-half;  // right part of a split button (chevron)
-    in property <color> dot: transparent; // a coloured dot in front of the text (Echo's Record button)
     in property <bool> tip-above;   // tooltip above the button (the selection bar at the bottom)
-    in property <float> idle-opacity: 1; // toolbar controls slightly see-through until hovered
-    // Echo's #longbtn.on: red edge + pink text, the dot blinks (1 s) while a long recording runs
-    in property <color> edge: transparent;
-    in property <color> text-color: transparent;
-    in property <bool> blink-dot;
-    // small coloured text right after the label, centered with it (Echo's .ecplan .save "-17%" next to the year price)
-    in property <string> badge;
-    in property <color> badge-color: #a78bfa;
     // Echo's button:disabled - opacity .55, default cursor, no hover; a click does nothing (and isn't passed on)
     in property <bool> enabled: true;
     // a brand button (Continue with Discord): that brand's colour, white text, a filled logo in front
@@ -774,7 +754,7 @@ export component Btn inherits Rectangle {
     out property <bool> ctrl;       // Ctrl was held on the last press (Copy: Ctrl+click = the size menu)
     callback clicked;
     property <bool> hov: ta.has-hover && root.enabled;
-    opacity: !root.enabled ? 0.55 : hov ? 1 : idle-opacity;
+    opacity: root.enabled ? 1 : 0.55;
     animate opacity { duration: T.fade; enabled: T.motion; }
     height: small ? 30px : 36px;
     width: text == "" ? (right-half ? 30px : self.height) : hl.preferred-width;
@@ -787,13 +767,13 @@ export component Btn inherits Rectangle {
     border-width: primary || brand != transparent ? 0 : 1px;
     // 29 Nov 2026: outline buttons get an accent edge + a faint accent fill (mixed into
     // the panel, so it follows any custom theme), delete ones a red fill, the main one a stronger glow + a soft ring
-    border-color: edge != transparent ? edge : delb ? (hov ? #ff7590 : T.bad) : active ? T.hi-text : danger && hov ? T.bad : hov ? T.accent.mix(T.line, 0.6) : T.line;
+    border-color: delb ? (hov ? #ff7590 : T.bad) : active ? T.hi-text : danger && hov ? T.bad : hov ? T.accent.mix(T.line, 0.6) : T.line;
     background: brand != transparent ? (hov ? brand.darker(0.2) : brand) : primary ? T.grad : delb ? (hov ? #ff7590 : T.bad) : !hov ? T.panel : danger ? T.bad.mix(T.panel, 0.14) : T.accent.mix(T.panel, 0.08);
     drop-shadow-blur: primary && !flat ? 20px : 0;
     drop-shadow-offset-y: primary && !flat ? 6px : 0;
     drop-shadow-color: T.accent.with-alpha(primary && hov ? 0.45 : 0.25);
     animate background, border-color, drop-shadow-color { duration: T.fade; enabled: T.motion && !T.rgb-live; }
-    property <color> fg: text-color != transparent ? text-color : brand != transparent ? white : primary ? T.on-accent : active ? T.hi-text : danger && hov ? T.bad : T.text;
+    property <color> fg: brand != transparent ? white : primary ? T.on-accent : active ? T.hi-text : danger && hov ? T.bad : T.text;
     // Tab reaches the button (never a click: the page keeps the keys), Enter / Space press it, Echo's
     // :focus-visible ring (2 px accent2, 2 px out)
     fs := FocusScope {
@@ -867,14 +847,6 @@ export component Btn inherits Rectangle {
         alignment: center;
         transform-scale: ta.pressed && root.enabled ? 0.96 : 1;
         animate transform-scale { duration: 90ms; enabled: T.motion; }
-        if root.dot != transparent: Rectangle {
-            y: (parent.height - self.height) / 2;
-            width: 9px;
-            height: 9px;
-            border-radius: self.height / 2;
-            background: root.dot;
-            opacity: root.blink-dot && T.blink ? 0.2 : 1;
-        }
         if root.logo != "": Path {
             y: (parent.height - self.height) / 2;
             width: 18px;
@@ -890,7 +862,7 @@ export component Btn inherits Rectangle {
             height: root.right-half ? 13px : 16px;
             stroke-width: root.right-half ? 2.4px : 1.8px;
             commands: root.icon;
-            stroke: root.red ? T.bad : root.hov && !root.primary && !root.delb && !root.danger && !root.active && root.text-color == transparent ? T.accent-text : root.fg;
+            stroke: root.red ? T.bad : root.hov && !root.primary && !root.delb && !root.danger && !root.active ? T.accent-text : root.fg;
         }
         if root.text != "": Text {
             text: root.text;
@@ -899,28 +871,14 @@ export component Btn inherits Rectangle {
             font-weight: (root.primary || root.delb || root.brand != transparent ? 600 : 500) + T.fw;
             color: root.primary ? T.on-accent : root.delb ? white : root.fg;
         }
-        if root.text != "" && root.badge != "": Text {
-            text: root.badge;
-            vertical-alignment: center;
-            font-size: T.fs-xs;
-            color: root.badge-color;
-        }
     }
-}
-
-// a thin divider between the two halves of a split button
-export component SplitLine inherits Rectangle {
-    width: 1phx;
-    background: #ffffff22;
 }
 
 // Echo's .pill (header: recorder status, hotkeys)
 export component Pill inherits Rectangle {
     in property <string> text;
-    in property <color> dot: transparent;
-    in property <length> max-w: 100000px; // the header's pill elides past this
     height: 30px;
-    width: min(hl.preferred-width, root.max-w);
+    width: hl.preferred-width;
     border-radius: self.height / 2;
     background: T.panel;
     border-width: 1phx;
@@ -929,13 +887,6 @@ export component Pill inherits Rectangle {
         padding-left: 12px;
         padding-right: 12px;
         spacing: 8px;
-        if root.dot != transparent: Rectangle {
-            width: 8px;
-            height: 8px;
-            y: (parent.height - 8px) / 2;
-            border-radius: self.height / 2;
-            background: root.dot;
-        }
         Text {
             text: root.text;
             font-size: T.fs-s;
@@ -1015,7 +966,6 @@ export component Badge inherits Rectangle {
     in property <string> text;
     in property <bool> mono; // times
     in property <brush> bg: #000000dd;
-    in property <color> fg: white; // T.on-accent when bg is the accent (11 Nov 2026)
     height: 20px;
     width: bt.preferred-width + 14px;
     border-radius: T.r-s;
@@ -1025,7 +975,7 @@ export component Badge inherits Rectangle {
         text: root.text;
         font-size: T.fs-xs;
         font-weight: 600 + T.fw;
-        color: root.fg;
+        color: white;
     }
 }
 
@@ -1035,7 +985,6 @@ export global CopyCfg {
     in-out property <string> free: "20 MB";
     in-out property <string> basic: "50 MB";
     in-out property <string> nitro: "1 GB";
-    in-out property <string> custom: "100 MB";
     callback set-default(string);
     // the sizes as numbers ("· fits" hints), the clip's size from its "22.7 MB" text, and the
     // Custom box (Echo's discord_custom_mb)
@@ -1067,26 +1016,16 @@ export component MenuRow inherits Rectangle {
     in property <string> right;
     in property <bool> on;      // tick in front
     in property <bool> tick-room;
-    in property <string> badge; // e.g. "default"
-    in property <bool> dim;     // greyed out and not clickable
     in property <string> icon;  // in front of the words
     in property <bool> red;     // takes something away for good
     callback clicked;
-    callback right-clicked;
     height: 36px;
-    opacity: dim ? 0.45 : 1;
     // a row sits 5 px inside its menu's r-m corner: a smaller corner keeps the gap even (U10)
     border-radius: T.r-s;
-    HoverC { on: ta.has-hover && !root.dim; border-radius: parent.border-radius; }
+    HoverC { on: ta.has-hover; border-radius: parent.border-radius; }
     ta := TouchArea {
-        enabled: !root.dim;
-        mouse-cursor: root.dim ? default : pointer;
+        mouse-cursor: pointer;
         clicked => { root.clicked(); }
-        pointer-event(e) => {
-            if (e.button == PointerEventButton.right && e.kind == PointerEventKind.up) {
-                root.right-clicked();
-            }
-        }
     }
     HorizontalLayout {
         padding-left: 10px;
@@ -1108,19 +1047,6 @@ export component MenuRow inherits Rectangle {
             color: root.red ? T.bad : T.text;
             vertical-alignment: center;
             overflow: elide; // a long name (mic, deep folder) ends in … instead of running out
-        }
-        if root.badge != "": Rectangle {
-            y: (parent.height - self.height) / 2;
-            height: 18px;
-            width: bdt.preferred-width + 12px;
-            border-radius: self.height / 2;
-            border-width: 1phx;
-            border-color: T.hi.with-alpha(0.4);
-            bdt := Text {
-                text: root.badge;
-                font-size: T.fs-xs;
-                color: T.hi-text;
-            }
         }
         Rectangle { horizontal-stretch: 1; }
         if root.right != "": Text {
@@ -1155,51 +1081,6 @@ export component SSwitch inherits Rectangle {
     swa := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.toggled(!root.on); }
-    }
-}
-
-// A menu row that switches something on or off: the name with a line under it, a small switch at the right, the whole
-// block one hover (7 Dec 2026: the Record menu had a tick that was invisible while off and its line outside the row)
-export component MenuSwitchRow inherits Rectangle {
-    in property <string> text;
-    in property <string> sub;
-    in property <bool> on;
-    callback toggled;
-    height: mvl.preferred-height;
-    border-radius: T.r-s;
-    HoverC { on: ta.has-hover; border-radius: parent.border-radius; }
-    ta := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.toggled(); }
-    }
-    HorizontalLayout {
-        padding-left: 10px;
-        padding-right: 10px;
-        spacing: 12px;
-        mvl := VerticalLayout {
-            padding-top: 8px;
-            padding-bottom: 8px;
-            spacing: 2px;
-            Text {
-                text: root.text;
-                font-size: T.fs-m;
-                color: T.text;
-            }
-            if root.sub != "": Text {
-                text: root.sub;
-                font-size: T.fs-s;
-                color: T.dim;
-                wrap: word-wrap;
-            }
-        }
-        Rectangle {
-            width: 40px;
-            SSwitch {
-                y: 9px;
-                on: root.on;
-                toggled(v) => { root.toggled(); }
-            }
-        }
     }
 }
 

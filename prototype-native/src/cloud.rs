@@ -97,6 +97,7 @@ pub fn job(a: &AppWindow, title: &str, rel: Option<String>, work: impl FnOnce(&d
     let id = crate::prog_box(title);
     crate::prog_set(id, None, None, Some(-1.0));
     let pct = Arc::new(AtomicU32::new(u32::MAX));
+    let ended = rel.clone();
     let p2 = pct.clone();
     let t = slint::Timer::default();
     let cancel_shown = std::cell::Cell::new(false);
@@ -114,8 +115,8 @@ pub fn job(a: &AppWindow, title: &str, rel: Option<String>, work: impl FnOnce(&d
             let txt = match (making, sending) {
                 (Some((what, can_cancel)), _) => {
                     // the steps that can be stopped (Echo Cloud's share copy converts without a stop)
-                    if can_cancel && !cancel_shown.replace(true) {
-                        cancel_upload_btn(id);
+                    if let (true, Some(r)) = (can_cancel && !cancel_shown.replace(true), &rel) {
+                        cancel_upload_btn(id, r.clone());
                     }
                     format!("{what}…")
                 }
@@ -123,6 +124,9 @@ pub fn job(a: &AppWindow, title: &str, rel: Option<String>, work: impl FnOnce(&d
                 _ => String::new(),
             };
             crate::prog_set(id, None, Some(&txt), Some(v as f32 / 10.0));
+            if let Some(r) = &rel {
+                LINK_AT.with(|l| l.borrow_mut().insert(r.to_lowercase(), v as f64 / 1000.0));
+            }
         }
     });
     let w = a.as_weak();
@@ -133,6 +137,9 @@ pub fn job(a: &AppWindow, title: &str, rel: Option<String>, work: impl FnOnce(&d
         },
         move |r| {
             drop(t);
+            if let Some(r) = ended {
+                LINK_AT.with(|l| l.borrow_mut().remove(&r.to_lowercase()));
+            }
             crate::prog_done(id, 300);
             if let Some(a) = w.upgrade() {
                 done(&a, r)
@@ -143,10 +150,11 @@ pub fn job(a: &AppWindow, title: &str, rel: Option<String>, work: impl FnOnce(&d
 }
 
 /// audit (9 Nov): Echo's cloud_upload_cancel - a Cancel on upload boxes (stops the upload that's running)
-pub fn cancel_upload_btn(id: i32) {
-    crate::prog_btn(id, "Cancel", || {
+/// `rel` = the clip of this box
+pub fn cancel_upload_btn(id: i32, rel: String) {
+    crate::prog_btn(id, "Cancel", move || {
         if echo_core::recorder::LINK_STAGE.load(Ordering::Relaxed) || !echo_core::recorder::UP_PROGRESS.lock().map(|p| p.rel.is_empty()).unwrap_or(true) {
-            echo_core::recorder::cancel_upload(); // the clip this box shows; other uploads go on
+            echo_core::recorder::cancel_upload_of(&rel); // other uploads go on
         }
     });
 }
@@ -173,7 +181,7 @@ thread_local! {
     static FETCHING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static TRIED: RefCell<HashSet<String>> = RefCell::new(HashSet::new());
     static ECM_ALL: RefCell<Vec<serde_json::Value>> = const { RefCell::new(vec![]) };
-    /// cleanup: each Echo Cloud file's categories (by path) and the chip just picked (its safe files get ticked)
+    /// cleanup: each Echo Cloud file's categories (by path) and the tip just picked (its safe files get ticked)
     static ECM_CATS: RefCell<HashMap<String, Vec<crate::cleanup::Why>>> = RefCell::new(HashMap::new());
     static ECM_PRESEL: RefCell<Option<String>> = const { RefCell::new(None) };
     /// clips with a cloud delete / free-up running (rel lower-case) - a second click waits
@@ -181,6 +189,8 @@ thread_local! {
     /// clips being uploaded for a share link (their own "Uploading and making a link…" box) -
     /// the background upload box (cloud_live.rs) stays away from them
     pub static LINKING: RefCell<HashSet<String>> = RefCell::new(HashSet::new());
+    /// how far each of those links is, 0 to 1, as its box says it: the clip's card and the player show the same number
+    pub static LINK_AT: RefCell<BTreeMap<String, f64>> = const { RefCell::new(BTreeMap::new()) };
 }
 
 /// no link, download, delete or free-up is running
@@ -288,6 +298,7 @@ pub fn menu(a: &AppWindow, idx: usize, only_link: bool) {
     // the player's Share with no cloud set up - Echo says so and opens Settings > Cloud
     if only_link && !on() {
         crate::toast(a, "Sign in to Echo Cloud (free) to make share links");
+        crate::link_gate::remember(l.clip(idx).path.clone());
         open_settings(a);
         return;
     }
@@ -357,7 +368,6 @@ pub fn menu(a: &AppWindow, idx: usize, only_link: bool) {
                 }
                 items.push(item("Stop sharing", "unshare", ""));
             }
-            items.extend(has_ec().then(|| item("Share link settings", "linkset", "")));
             items.extend(warn);
         }
     }
@@ -393,7 +403,8 @@ pub fn open_settings_at(a: &AppWindow, sec: &str) {
 
 /// link_gate.rs first: no cloud = a box that says so, only your own cloud = what kind of link it makes (once)
 pub fn copy_link(a: &AppWindow, idx: usize, days: Option<u32>) {
-    crate::copy::link_gate(a, move |a| copy_link_now(a, idx, days));
+    let Some(clip) = lib().map(|l| l.clip(idx).path.clone()) else { return };
+    crate::copy::link_gate(a, clip, move |a| copy_link_now(a, idx, days));
 }
 
 fn copy_link_now(a: &AppWindow, idx: usize, days: Option<u32>) {
@@ -414,7 +425,7 @@ fn copy_link_now(a: &AppWindow, idx: usize, days: Option<u32>) {
     let title = if local_only { "Uploading and making a link…" } else { "Making a link…" };
     // also a clip that's already in the cloud - an AV1 clip's link may upload its H.264 share copy
     LINKING.with(|s| s.borrow_mut().insert(rel.to_lowercase()));
-    let key = rel.to_lowercase();
+    let (key, own) = (rel.to_lowercase(), rel.clone());
     // cleanup: remembered for Manage space's "Share link expired" (uploaded only for this link?)
     let hist = (l.thumbs_dir.clone(), rel.clone(), days.unwrap_or(conf.link_days));
     let path2 = path.clone();
@@ -454,7 +465,7 @@ fn copy_link_now(a: &AppWindow, idx: usize, days: Option<u32>) {
         },
     );
     if local_only {
-        cancel_upload_btn(id);
+        cancel_upload_btn(id, own);
     }
 }
 
@@ -466,7 +477,7 @@ fn menu_pick(a: &AppWindow, v: &str) {
     let rel = rel_of(&c);
     let path = c.path.to_string_lossy().to_string();
     match v {
-        "setup" => crate::copy::link_gate(a, |_| {}),
+        "setup" => crate::copy::link_gate(a, c.path.clone(), |_| {}),
         // a new link gets the lifetime picked in the menu (picking one there only chooses it, it uploads nothing)
         "link" => {
             let days = if a.global::<Cm>().get_has_link() { None } else { Some(a.global::<Cm>().get_def_days().max(0) as u32) };
@@ -532,7 +543,7 @@ fn menu_pick(a: &AppWindow, v: &str) {
         "download" => download(a, idx),
         "delete" => {
             let msg = if c.cloud.is_some() {
-                format!("\"{}\" is only in the cloud - it will be gone for good.", c.shown)
+                crate::cloud_bin::only_there(1, &c.shown)
             } else {
                 format!("\"{}\" stays on this PC. If its share link plays this cloud copy, the link stops working too.", c.shown)
             };
@@ -573,13 +584,6 @@ fn menu_pick(a: &AppWindow, v: &str) {
         "community" => crate::community::link_of(&rel).into_iter().for_each(|u| crate::copy::ask_public(a, u)),
         "post" => crate::copy::post::one(a, idx),
         "unshare" => unshare_rel(a, rel),
-        "linkset" => {
-            let s = a.global::<crate::S>();
-            s.set_query("".into()); // a search left in the box would show its results instead
-            s.invoke_search("".into());
-            open_settings(a);
-            s.set_at(crate::i18n::tr("Share links").to_uppercase().into());
-        }
         _ => {}
     }
 }
@@ -651,7 +655,7 @@ pub fn needs_local(a: &AppWindow, idx: usize, what: &str, redo: impl FnOnce(&App
         ensure_local(a, idx, redo);
         return true;
     }
-    if matches!(what, "smaller" | "smaller3" | "av1" | "rename" | "replace") {
+    if matches!(what, "av1" | "rename" | "replace") {
         crate::toast(a, "This clip is only in the cloud - download it to this PC first");
         return true;
     }
@@ -816,7 +820,7 @@ pub fn plan_end_note() -> Option<(String, String)> {
     if n == 0 {
         return None;
     }
-    let day = |t: i64| chrono::DateTime::from_timestamp(t, 0).map(|d| d.with_timezone(&chrono::Local).format("%-d %B").to_string());
+    let day = |t: i64| Some(crate::badge_when::long_at(t));
     let only = format!("{} {} ({}) only in Echo Cloud.", n, if n == 1 { "clip is" } else { "clips are" }, crate::library::fmt_size(bytes));
     let me = ME.with(|m| m.borrow().clone())?;
     let now = chrono::Utc::now().timestamp();
@@ -914,7 +918,7 @@ pub fn delete_cloud_only(a: &AppWindow, ids: Vec<usize>) {
     let (Some(l), Some(r)) = (lib(), rec()) else { return };
     let rels: Vec<String> = ids.iter().map(|&i| rel_of(&l.clip(i))).collect();
     let n = rels.len();
-    let msg = if n == 1 { format!("\"{}\" is only in the cloud - it will be gone for good.", l.clip(ids[0]).shown) } else { format!("These {n} clips are only in the cloud - they will be gone for good.") };
+    let msg = crate::cloud_bin::only_there(n, &ids.first().map(|&i| l.clip(i).shown.to_string()).unwrap_or_default());
     crate::confirm_box(a, "Delete from the cloud?", &msg, "Delete", move |a| {
         quick(a, "Deleting from the cloud…", move || {
             for rel in &rels {
@@ -945,35 +949,6 @@ pub fn after_replace(path: &Path) {
             }
         }
     });
-}
-
-/// cloud-only clips you already confirmed (Tidy up's Biggest clips): gone from the cloud
-/// for good, no second question. Toasts the first error; the library refreshes when it's done.
-pub fn delete_cloud_only_now(a: &AppWindow, ids: Vec<usize>) {
-    let (Some(l), Some(r)) = (lib(), rec()) else { return };
-    let rels: Vec<(String, String)> = ids.iter().map(|&i| (rel_of(&l.clip(i)), l.clip(i).shown.clone())).collect();
-    if rels.is_empty() {
-        return;
-    }
-    let w = a.as_weak();
-    crate::lib_net::bg(
-        move || {
-            let mut first = None;
-            for (rel, name) in &rels {
-                if let Err(e) = r.cloud_delete(rel) {
-                    first.get_or_insert(format!("{name}: {e}"));
-                }
-            }
-            first
-        },
-        move |err| {
-            let Some(a) = w.upgrade() else { return };
-            if let Some(e) = err {
-                crate::toast(&a, e);
-            }
-            sync_ui(&a);
-        },
-    );
 }
 
 /// a clip / folder in the cloud was moved or renamed on this PC: its cloud copy + share link follow
@@ -1161,7 +1136,7 @@ fn fetch_thumbs() {
     );
 }
 
-/// "Shared · N views" on cards (Echo's share_views, every 5 min while signed in)
+/// "Shared · N views" on cards (share_news, every 5 min while signed in)
 pub fn views_of(rel: &str) -> u64 {
     VIEWS.with(|v| v.borrow().get(&rel.to_lowercase()).copied().unwrap_or(0))
 }
@@ -1263,6 +1238,7 @@ pub fn act(a: &AppWindow, store: &Rc<RefCell<crate::settings::Store>>, r: &Rc<dy
             }
         }),
         "ecspace" => space_open(a),
+        "ecbin" => crate::cloud_bin::open(),
         "syncnow" => {
             crate::rec_core::sync_soon();
             crate::toast(a, "Syncing…");
@@ -1361,6 +1337,10 @@ fn signed_in(a: &AppWindow, reload: &Rc<dyn Fn()>) {
     crate::game_sync::soon(); crate::clip_thumbs::soon(); // this account's game icons, this PC's card pictures to it
     crate::lib_profile::open(a); // this account's profile, also when Echo Profile is the page on show
     plans::signed_in(a);
+    // the clip whose link asked for the sign-in: its menu again, and one click makes the link
+    if let Some(i) = crate::link_gate::waiting().and_then(|p| lib()?.index_of_path(&p)) {
+        menu(a, i, true);
+    }
 }
 
 /// "Continue with Discord": the waiting box; discord_signin.rs asks the server and closes it once signed in
@@ -1571,7 +1551,7 @@ pub fn load_info(a: &AppWindow) {
     let Some(r) = rec() else { return };
     let w = a.as_weak();
     INFO_ASKED.with(|t| t.set(Some(Instant::now())));
-    let ec = has_ec();
+    let ec = has_ec(); crate::cloud_live::invites::link(a, |_, _| {});
     crate::lib_net::bg(move || (serde_json::to_value(r.cloud_info()).unwrap_or_default(), if ec { r.echocloud_me().ok() } else { None }), move |(v, me)| {
         let Some(a) = w.upgrade() else { return };
         crate::cloud_live::invites::steps(&a, me.as_ref());
@@ -1717,13 +1697,11 @@ thread_local! {
 /// the list from Echo Cloud into the window (the places row, the tabs, the rows)
 fn space_apply(a: &AppWindow, v: &serde_json::Value, live: Option<&HashSet<String>>) {
     let files = v["files"].as_array().cloned().unwrap_or_default();
-    let n = files.len();
     space_cats(a, &files, live);
     ECM_ALL.with(|x| *x.borrow_mut() = files);
     ECM_FREE.with(|f| f.set(v["free_pc"].as_u64().unwrap_or(0)));
     let e = a.global::<Ecm>();
     let (u, t) = (v["used"].as_u64().unwrap_or(0), v["quota"].as_u64().unwrap_or(0));
-    e.set_used(if t > 0 { (u as f32 / t as f32).clamp(0.0, 1.0) } else { 0.0 });
     // the places row: Echo Cloud's exact numbers from this list
     let pl = e.get_places();
     for i in 0..pl.row_count() {
@@ -1735,16 +1713,6 @@ fn space_apply(a: &AppWindow, v: &serde_json::Value, live: Option<&HashSet<Strin
             }
         }
     }
-    // Echo's #ecmsub
-    e.set_sub(
-        format!(
-            "{}{} used · {n} file{}. Clips that are also on this PC stay on this PC when you delete them here.",
-            crate::library::fmt_size(u),
-            if t > 0 { format!(" of {}", crate::library::fmt_size(t)) } else { String::new() },
-            if n == 1 { "" } else { "s" }
-        )
-        .into(),
-    );
     space_fill(a);
 }
 
@@ -1759,14 +1727,11 @@ pub fn space_open(a: &AppWindow) {
     e.set_tips(ModelRc::new(VecModel::<crate::EcmCat>::default()));
     crate::storage::places(a);
     e.set_all_on(false);
-    e.set_cats(ModelRc::new(VecModel::<crate::EcmCat>::default()));
     let cached = ECM_CACHE.with(|c| c.borrow().as_ref().map(|(t, v, l)| (t.elapsed().as_secs(), v.clone(), l.clone())));
     if let Some((_, v, live)) = &cached {
         space_apply(a, v, live.as_ref());
     } else {
-        e.set_sub("".into());
         e.set_empty("Looking through Echo Cloud…".into());
-        e.set_sum("".into());
         e.set_rows(ModelRc::new(VecModel::<EcmRow>::default()));
     }
     if cached.as_ref().is_some_and(|c| c.0 < 30) {
@@ -1822,11 +1787,11 @@ fn space_fill(a: &AppWindow) {
         e.set_show("all".into());
     }
     e.set_tabs(ModelRc::new(VecModel::from(tabs)));
-    // cleanup: a category chip ("exp" / "old" / "pair") shows its files; the reason goes on the second line
+    // cleanup: a tip ("exp" / "old" / "pair") shows its files; the reason goes on the second line
     let why = |f: &serde_json::Value| ECM_CATS.with(|c| c.borrow().get(f["path"].as_str().unwrap_or("")).and_then(|w| w.iter().find(|w| w.cat == show).cloned()));
     let is_cat = matches!(show.as_str(), "exp" | "old" | "pair");
     v.retain(|f| show == "all" || ecm_state(f) == show || (is_cat && why(f).is_some()));
-    // keep what was ticked (Echo's ecmDraw keeps the checked paths across a filter / sort change); a chip just
+    // keep what was ticked (Echo's ecmDraw keeps the checked paths across a filter / sort change); a tip just
     // picked ticks its safe files instead (and nothing else)
     let presel = ECM_PRESEL.with(|p| p.take());
     let keep: HashSet<String> = if presel.is_some() { HashSet::new() } else { space_picked(a).into_iter().map(|r| r.path.to_string()).collect() };
@@ -1862,7 +1827,6 @@ fn space_fill(a: &AppWindow) {
                 name: if copy { format!("Share copy of “{name}”") } else { name }.into(),
                 sub: sub.join(" · ").into(),
                 size: f["size"].as_u64().unwrap_or(0) as f32,
-                local: f["local"].as_bool().unwrap_or(false),
                 st: ecm_state(f).into(),
                 thumb: Default::default(),
                 has_thumb: false,
@@ -1875,31 +1839,19 @@ fn space_fill(a: &AppWindow) {
     e.set_rows(ModelRc::new(VecModel::from(rows)));
     crate::storage::pv_follow(a);
     space_sum(a);
-    space_thumbs(a);
+    crate::storage::pics::fresh(a);
 }
 
-/// cleanup: the "Free up space" chips - each category's files and what it frees (cleanup.rs ecm_cats)
+/// the tips of Echo Cloud's place: each category's files and what it frees (cleanup.rs ecm_cats)
 fn space_cats(a: &AppWindow, files: &[serde_json::Value], live: Option<&HashSet<String>>) {
     let Some(l) = lib() else { return };
     let c = cfg();
     let favs = l.favs.borrow().clone();
     let cats = crate::cleanup::ecm_cats(files, &l.thumbs_dir, live, &views_of, &c.cloud_upload, &favs);
-    let chips: Vec<crate::EcmCat> = crate::cleanup::CATS
-        .iter()
-        .map(|&(key, label)| {
-            let (n, b) = crate::cleanup::cat_size(files, &cats, key);
-            crate::EcmCat {
-                key: key.into(),
-                label: label.into(),
-                info: if n == 0 { "none".into() } else { format!("{n} · {}", crate::library::fmt_size(b)).into() },
-                n: n as i32,
-            }
-        })
-        .collect();
     // 29 Nov 2026: the Storage window's tips - only the checks that find something, as whole sentences
     let tips: Vec<crate::EcmCat> = crate::cleanup::CATS
         .iter()
-        .filter_map(|&(key, _)| {
+        .filter_map(|&key| {
             let (n, b) = crate::cleanup::cat_size(files, &cats, key);
             if n == 0 {
                 return None;
@@ -1915,63 +1867,25 @@ fn space_cats(a: &AppWindow, files: &[serde_json::Value], live: Option<&HashSet<
                 (_, true) => format!("1 clip is also on this PC - deleting it here keeps it there. Frees {fr}."),
                 (_, false) => format!("{n} clips are also on this PC - deleting them here keeps them there. Frees {fr}."),
             };
-            Some(crate::EcmCat { key: key.into(), label: label.into(), info: "".into(), n: n as i32 })
+            Some(crate::EcmCat { key: key.into(), label: label.into(), n: n as i32 })
         })
         .collect();
     ECM_CATS.with(|x| *x.borrow_mut() = cats);
-    a.global::<Ecm>().set_cats(ModelRc::new(VecModel::from(chips)));
     a.global::<Ecm>().set_tips(ModelRc::new(VecModel::from(tips)));
 }
 
-/// list generation: a refill (filter / sort) or a new open stops the previous picture loader
-static ECM_GEN: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-
-/// Echo's #ecm .tt pictures (10 Nov 2026: the native list had none): clips on this PC use Echo's
-/// .thumbs/<name>.jpg, cloud-only ones are fetched like Echo's cloud_thumb (once, then cached there). One at a time
-/// on a thread, shrunk to the row's size (a long list stays light); each row gets its picture when it's ready.
-fn space_thumbs(a: &AppWindow) {
-    use std::sync::atomic::Ordering;
-    let gen = ECM_GEN.fetch_add(1, Ordering::SeqCst) + 1;
-    let rows = a.global::<Ecm>().get_rows();
-    let list: Vec<(usize, String)> = (0..rows.row_count()).filter_map(|i| rows.row_data(i).map(|r| (i, r.rel.to_string()))).filter(|(_, rel)| !rel.is_empty()).collect();
-    let thumbs = crate::library::find_clips_dir().join(".thumbs");
-    let r = rec();
-    let w = a.as_weak();
-    std::thread::spawn(move || {
-        for (i, rel) in list {
-            if ECM_GEN.load(Ordering::SeqCst) != gen {
-                return;
-            }
-            let Some(stem) = std::path::Path::new(&rel).file_stem().map(|s| s.to_string_lossy().to_string()) else { continue };
-            let mut p = thumbs.join(format!("{stem}.jpg"));
-            if !p.exists() {
-                match r.as_ref().and_then(|r| r.cloud_thumb(&rel).ok()) {
-                    Some(t) => p = std::path::PathBuf::from(t.thumb),
-                    None => continue,
-                }
-            }
-            let Some(img) = image::open(&p).ok().map(|i| i.thumbnail(160, 90).to_rgb8()) else { continue };
-            let px = slint::SharedPixelBuffer::<slint::Rgb8Pixel>::clone_from_slice(img.as_raw(), img.width(), img.height());
-            let w = w.clone();
-            let _ = slint::invoke_from_event_loop(move || {
-                if ECM_GEN.load(Ordering::SeqCst) != gen {
-                    return;
-                }
-                let Some(a) = w.upgrade() else { return };
-                let rows = a.global::<Ecm>().get_rows();
-                if let Some(mut row) = rows.row_data(i) {
-                    if row.rel.as_str() == rel {
-                        row.thumb = slint::Image::from_rgb8(px);
-                        row.has_thumb = true;
-                        rows.set_row_data(i, row);
-                    }
-                }
-            });
-        }
-    });
+/// the picture of a clip in Echo Cloud for the Storage window (space_pics.rs): Echo's .thumbs/<name>.jpg when the clip is on this PC, else
+/// fetched like Echo's cloud_thumb (once, then cached there). Not on the window's thread.
+pub fn thumb_file(rel: &str) -> Option<std::path::PathBuf> {
+    let stem = std::path::Path::new(rel).file_stem()?.to_string_lossy().to_string();
+    let p = crate::library::find_clips_dir().join(".thumbs").join(format!("{stem}.jpg"));
+    if p.exists() {
+        return Some(p);
+    }
+    rec()?.cloud_thumb(rel).ok().map(|t| std::path::PathBuf::from(t.thumb))
 }
 
-/// Echo's ecmSum: "3 selected · 1.2 GB · 1 only in the cloud", or "X GB free on this PC" with nothing ticked
+/// the line at the bottom: how many are ticked, what each button does and frees
 fn space_sum(a: &AppWindow) {
     let e = a.global::<Ecm>();
     let rows = e.get_rows();
@@ -1979,15 +1893,6 @@ fn space_sum(a: &AppWindow) {
     let sel: Vec<&EcmRow> = all.iter().filter(|r| r.on).collect();
     let b: f64 = sel.iter().map(|r| r.size as f64).sum();
     let only = sel.iter().filter(|r| r.st == "only").count();
-    e.set_sum(
-        if sel.is_empty() {
-            format!("{} free on this PC", crate::library::fmt_size(ECM_FREE.with(|f| f.get())))
-        } else {
-            format!("{} selected · {}{}", sel.len(), crate::library::fmt_size(b as u64), if only > 0 { format!(" · {only} only in the cloud") } else { String::new() })
-        }
-        .into(),
-    );
-    e.set_any(!sel.is_empty());
     e.set_all_on(!all.is_empty() && sel.len() == all.len());
     // the "Download cloud-only clips…" box only matters when the selection has some
     e.set_show_dl(only > 0);
@@ -2123,7 +2028,7 @@ fn space_run(a: &AppWindow, del: bool) {
             // whole sentences, so each language can say it its own way (29 Nov 2026)
             if k == 1 { format!("1 clip is only in the cloud - it's downloaded to this PC first ({}).", fsz(ob)) } else { format!("{k} clips are only in the cloud - they're downloaded to this PC first ({}).", fsz(ob)) }
         } else {
-            if k == 1 { "1 clip is only in the cloud and will be gone for good.".to_string() } else { format!("{k} clips are only in the cloud and will be gone for good.") }
+            crate::cloud_bin::in_space(k, ob)
         });
     }
     if n_sel > k + copies {
@@ -2132,8 +2037,6 @@ fn space_run(a: &AppWindow, del: bool) {
     if copies > 0 {
         parts.push(if copies == 1 { "1 share link stops working.".to_string() } else { format!("{copies} share links stop working.") });
     }
-    // cleanup (10 Nov 2026): cloud deletes are permanent - say so
-    parts.push("Echo Cloud has no bin - this can't be undone.".into());
     let go = move |a: &AppWindow| {
         a.global::<Ecm>().set_busy(true);
         space_sum(a);
@@ -2245,7 +2148,7 @@ pub fn wire(app: &AppWindow, srefresh: Rc<dyn Fn()>) {
             }
         });
     }
-    // cleanup: a "Free up space" chip - show that category and tick only its safe files (again = back to Everything)
+    // cleanup: a tip - show that category and tick only its safe files (again = back to Everything)
     {
         let w = app.as_weak();
         e.on_cat(move |key| {

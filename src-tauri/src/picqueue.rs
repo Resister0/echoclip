@@ -64,7 +64,7 @@ impl PicQueue {
             }
             let ms = t.elapsed().as_millis() as u64;
             let waiting = l.0.lock().unwrap().q.len() / 2; // each picture is a small head and its data
-            crate::hiccups::note("picture-pipe", ms, 500, &log, || format!("gpu: ffmpeg took no picture for {ms} ms, {waiting} waited in memory (nothing lost)"));
+            crate::hiccups::note("picture-pipe", ms, 500, &log, || format!("gpu: ffmpeg took no picture for {ms} ms until {}, {waiting} waited in memory (nothing lost)", crate::recorder::clock()));
         });
         PicQueue { line, most, direct: None, writer: Some(writer) }
     }

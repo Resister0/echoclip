@@ -198,6 +198,9 @@ fn record(state: State, mem: f64, x: Split, vram: Option<f64>, rec: bool) {
 /// a sent log shows what Echo used while the problem happened (PCs with graphics built into the processor used 3-4 %
 /// on the admin page, and nothing said when or on what)
 static TEN: Mutex<Option<(Agg, [u32; 4], Option<u64>)>> = Mutex::new(None);
+/// the least free memory seen in those minutes (bytes, MAX = not looked yet): a PC that runs out of it moves its programs to the drive, and
+/// then every way of recording stands still for seconds (a PC with 8 GB, 23 Dec 2026)
+static LEAST_FREE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(u64::MAX);
 
 fn ten_minutes(state: State, mem: f64, x: Split, vram: Option<f64>, rec: bool) {
     let mut g = TEN.lock().unwrap_or_else(|e| e.into_inner());
@@ -205,6 +208,8 @@ fn ten_minutes(state: State, mem: f64, x: Split, vram: Option<f64>, rec: bool) {
     let (agg, states, lost0) = g.get_or_insert_with(|| (Agg::default(), [0; 4], lost_now));
     agg.add_split(mem, x, vram, rec);
     states[state as usize] += 1;
+    let free = echo_core::recorder::membuf::ram().map(|r| r.1);
+    LEAST_FREE.fetch_min(free.unwrap_or(u64::MAX), Ordering::Relaxed);
     if agg.n < 10 {
         return;
     }
@@ -212,8 +217,14 @@ fn ten_minutes(state: State, mem: f64, x: Split, vram: Option<f64>, rec: bool) {
         (Some(a), Some(b)) if a >= b => format!(", {} frames lost", a - b),
         _ => String::new(),
     };
-    echo_core::recorder::log_line(&format!("perf: last 10 min - {}{lost}", ten_line(agg, states)));
+    let room = free_line(free, LEAST_FREE.swap(u64::MAX, Ordering::Relaxed));
+    echo_core::recorder::log_line(&format!("perf: last 10 min - {}{room}{lost} [{}]", ten_line(agg, states), echo_core::recorder::clock()));
     *g = Some((Agg::default(), [0; 4], lost_now));
+}
+
+/// ", 5.7 GB memory free now (least 0.6)"
+fn free_line(now: Option<u64>, least: u64) -> String {
+    now.map(|f| format!(", {:.1} GB memory free now (least {:.1})", f as f64 / 1e9, least.min(f) as f64 / 1e9)).unwrap_or_default() // English for everybody
 }
 
 /// "tray 8, active 2 min, recording 10 - CPU 1.2 % avg / 3.4 peak (Echo 0.5: window 0.1, capture 0.2, audio 0.1;
@@ -473,7 +484,8 @@ pub fn set(key: &str, val: &str) -> bool {
 /// g / gp = graphics-card memory MB, average / peak (12 Nov 2026; left out when it couldn't be read - Linux)
 /// - these first ones are all states together (what servers before perf-states read).
 /// sv=1 = per-state fields follow: s_<tray|idle|active|player>=n,rn,m,mp,c,cp,rm,rc (same units; only states that
-/// had minutes) + v_<state>=g,gp when VRAM was read. The rest = this PC's hardware + recording settings (specs.rs)
+/// had minutes) + v_<state>=g,gp when VRAM was read. The rest = this PC's hardware + recording
+/// settings (specs.rs). com, last = Community on / off / never chosen (1 / 0 / n, 23 Dec 2026).
 pub fn query() -> String {
     // taken either way: numbers from while the switch was off are never sent later
     let Some(st) = AGG.lock().ok().and_then(|mut g| g.take()) else { return String::new() };
@@ -485,7 +497,7 @@ pub fn query() -> String {
         return q;
     }
     let cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1);
-    format!("{q}&k={cores}&sv=1{}", per_state(&st)) + &crate::specs::q() + &self_fields(&st) + &part_fields(&st)
+    format!("{q}&k={cores}&sv=1{}", per_state(&st)) + &crate::specs::q() + &self_fields(&st) + &part_fields(&st) + crate::community::mode::choice()
 }
 
 /// 21 Nov 2026: "&x_<state>=rec,job,ui,cap,aud" - the parts of that state's CPU, % x10 averaged over its minutes (see
@@ -733,6 +745,8 @@ mod tests {
         let l = super::ten_line(&a, &[8, 0, 2, 0]);
         assert!(l.starts_with("tray 8, active 2 min, recording 8 - CPU 1.2 % avg / 3.0 peak"), "{l}");
         assert!(l.contains("memory 80 MB avg / 90 peak"), "{l}");
+        assert_eq!(super::free_line(Some(5_700_000_000), 600_000_000), ", 5.7 GB memory free now (least 0.6)");
+        assert_eq!(super::free_line(None, u64::MAX), "");
     }
     use super::*;
 
@@ -772,14 +786,17 @@ mod tests {
         assert!(q.starts_with("?m=200&mp=250&c=10&cp=25&rm=240&rc=15&n=3&rn=1&k="), "{q}");
         assert!(q.contains("&sv=1&s_tray=2,0,50,60,5,6,0,0&s_active=1,1,500,250,20,25,240,15&cpu="), "{q}");
         assert!(!q.contains("s_idle") && !q.contains("s_player") && q.contains("&os="));
+        assert!(!q.contains("&com="), "no settings to read, so nothing is said about Community. {q}");
         assert_eq!(query(), "");
         assert!(set("send_perf", "false"));
         assert!(std::fs::read_to_string(dir.join("native_ui.json")).unwrap().contains("\"send_perf\": false"));
         put();
         assert_eq!(query(), "");
         set("send_perf", "true");
+        std::fs::write(dir.join("settings.json"), r#"{"community":false}"#).unwrap();
         put();
-        assert!(query().starts_with("?m="));
+        let q = query();
+        assert!(q.starts_with("?m=") && q.ends_with("&com=0"), "{q}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

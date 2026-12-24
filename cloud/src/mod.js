@@ -1,6 +1,7 @@
 // What moderators can do at echoclip.link/mod, beyond the reports themselves: hide a link or a comment and bring it back,
 // clear parts of a profile, suspend somebody, notes, word lists, badges. Nobody here sees an account's email address.
 // Two levels: helpers handle reports, hide links and clear profiles; moderators do everything.
+import { albumHide } from "./album.js";
 import { commentHide, commentsBy, recountBy, unlist } from "./social.js";
 import { lookClear } from "./look.js";
 import { book } from "./badgebook.js";
@@ -21,7 +22,7 @@ export const MOD_COLUMNS = [["mods", "level", "TEXT NOT NULL DEFAULT 'mod'"], ["
 /// log lines without an email address in them
 export const NO_MAIL = "target NOT LIKE '%@%.%'";
 /// what a helper may call
-const HELPER = new Set(["me", "hidec", "showc", "unlist", "dismiss", "take", "reopen", "hide", "restore", "clean", "note", "person", "closed", "log"]);
+const HELPER = new Set(["me", "hidec", "showc", "unlist", "dismiss", "take", "reopen", "hide", "restore", "hidea", "showa", "clean", "note", "person", "closed", "log"]);
 /// what a role in the mods table may do: an Admin has every right a Moderator has, and echoclip.link/admin on top (staff).
 /// "admin" is never a level here, that one is the owner's
 export const rightsOf = (role) => ({ level: role === "helper" ? "helper" : "mod", staff: role === "admin" });
@@ -29,6 +30,38 @@ export const ROLE_NAMES = { admin: "Admin", mod: "moderator", helper: "helper" }
 export const allowedTo = (mod, what) => mod.label === "admin" || mod.level !== "helper" || HELPER.has(what);
 /// the first pick of badges a moderator may give (the others are the admin's); the admin page can change it
 export { MOD_BADGES } from "./badges.js";
+/// Whose account a call changes for good: nobody on the team does that to somebody else on the team, only the developer
+const ON_STAFF = new Set(["clean", "name", "profile-takedown", "profile-handle", "takedown"]);
+/// What nobody decides about their own link, comment or profile
+const ON_SELF = new Set(["dismiss", "take", "restore", "showc", "showa", "badge"]);
+/// Why this call isn't for this moderator, or "". d = the helpers of modMore. In one place for the website, the menu and Echo
+export async function staffStop(d, env, mod, what, b) {
+  // the developer: signed in on the website or in Echo
+  if (mod.label === "admin" || d.isAdminUser(mod.user) || !(ON_STAFF.has(what) || ON_SELF.has(what))) return "";
+  const one = async (sql, v) => { const r = await env.DB.prepare(sql).bind(v).first(); return r ? r.user_id : null; };
+  const link = (v) => one("SELECT user_id FROM shares WHERE id = ?", d.shareIdOf(v)), comment = (v) => one("SELECT user_id FROM comments WHERE id = ?", Number(v) || 0), album = (v) => one("SELECT user_id FROM albums WHERE id = ?", String(v || ""));
+  const person = (v) => resolve(env, v, d);
+  let id = null;
+  if (what === "dismiss" || what === "take") { const [kind, target] = d.reportKey(b.kind, b.target); id = await (kind === "s" ? link(target) : kind === "c" ? comment(target) : kind === "a" ? album(target) : person("@" + target)); }
+  else if (what === "takedown" || what === "restore") id = await link(b.id);
+  else if (what === "showc") id = await comment(b.id);
+  else if (what === "showa") id = await album(b.id);
+  // the same way each call finds the person: a link with "/u/" behind it, or a link named like somebody, was one person here and
+  // another one there
+  else id = await person(what === "profile-takedown" ? "@" + d.handleOf(b.handle) : what === "badge" || what === "profile-handle" ? "@" + d.handleOf(b.who) : b.who);
+  if (!id) return "";
+  if (id === mod.user.id) return ON_SELF.has(what) ? "That's about you. Somebody else on the team has to decide it" : "";
+  if (!ON_STAFF.has(what)) return "";
+  const staff = d.isAdminUser(await env.DB.prepare("SELECT * FROM users WHERE id = ?").bind(id).first()) || (await env.DB.prepare("SELECT 1 AS x FROM mods WHERE user_id = ?").bind(id).first());
+  return staff ? "They're staff - only the developer can do this" : "";
+}
+/// A report about something of the moderator's own: cleaning up your own profile or link doesn't answer what others said about it
+export async function ownReport(env, mod, owner, kind, target) {
+  if (mod.label === "admin" || owner) return false;
+  const q = kind === "s" ? "SELECT user_id FROM shares WHERE id = ?" : kind === "c" ? "SELECT user_id FROM comments WHERE id = ?" : kind === "a" ? "SELECT user_id FROM albums WHERE id = ?" : "SELECT user_id FROM profiles WHERE handle = ?";
+  const r = await env.DB.prepare(q).bind(target).first();
+  return !!r && r.user_id === mod.user.id;
+}
 const CLEAN = { picture: "picture", name: "name", bio: "bio", color: "colours", pins: "pinned clips", look: "background, banner, moving picture and boxes" };
 
 // ----- suspended accounts -----
@@ -111,6 +144,12 @@ export async function checkComment(env, text) {
   if (!hit) return {};
   return hit.level === "block" ? { no: "That has a word that isn't allowed here" } : { flag: (id) => autoReport(env, "c", String(id), `Word list: ${hit.word}`) };
 }
+/// a name on something of a kind of its own: is it blocked? A word that is only to be looked at makes a report
+export async function findListed(env, text, kind, target) {
+  const list = await wordList(env), hit = list.length ? findWord(list, text, false) : null;
+  if (hit && hit.level !== "block") await autoReport(env, kind, target, `Word list: ${hit.word}`);
+  return !!hit && hit.level === "block";
+}
 async function autoReport(env, kind, target, details) {
   const h = `auto:${kind}:${target}:${details}`;
   if (await env.DB.prepare("SELECT 1 AS x FROM reports WHERE h = ?").bind(h).first()) return;
@@ -135,7 +174,7 @@ export async function reported(env, { kind, target, reason, urgent }, log) {
     if (hid) await log(env, "Echo", `hid share link (${n} reports)`, "/s/" + target);
   }
   if (!env.MOD_WEBHOOK || !(n === 1 || n === 3 || n === 10 || hid || urgent)) return;
-  const what = kind === "s" ? `clip /s/${target}` : kind === "c" ? "a comment" : `profile @${target}`;
+  const what = kind === "s" ? `clip /s/${target}` : kind === "c" ? "a comment" : kind === "a" ? `album /a/${target}` : `profile @${target}`;
   try {
     await fetch(env.MOD_WEBHOOK, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ username: "Echo reports", allowed_mentions: { parse: [] },
       content: `${urgent ? "**Urgent** - " : ""}${n} report${n === 1 ? "" : "s"}: ${what} · ${reason}${hid ? " · hidden until somebody looks" : ""}\nhttps://echoclip.link/mod` }) });
@@ -183,7 +222,7 @@ export async function modMore(d, env, mod, what, b, url) {
   const all = async (sql, ...v) => ((await env.DB.prepare(sql).bind(...v).all()).results) || [];
   const userOf = async () => resolve(env, b.who || url.searchParams.get("who"), d);
   const label = async (id) => { const p = await env.DB.prepare("SELECT handle FROM profiles WHERE user_id = ?").bind(id).first(); return p ? "@" + p.handle : "an account without a profile"; };
-  const kt = () => d.reportKey(b.kind, b.target), name = (kind, target) => (kind === "s" ? "/s/" : kind === "c" ? "comment " : "@") + target;
+  const kt = () => d.reportKey(b.kind, b.target), name = (kind, target) => ({ s: "/s/", c: "comment ", a: "/a/" }[kind] || "@") + target;
   if (what === "take") {
     const [kind, target] = kt();
     await env.DB.prepare("UPDATE reports SET taken_by = ?, taken_at = ? WHERE status = 'open' AND kind = ? AND target = ?").bind(b.on === false ? null : who, b.on === false ? 0 : now(), kind, target).run();
@@ -206,6 +245,16 @@ export async function modMore(d, env, mod, what, b, url) {
     await d.closeReports(env, "s", id, who, on ? "done" : "dismissed");
     await d.modLog(env, who, on ? "hid share link" : "brought share link back", "/s/" + id, why, s.user_id);
     if (on && b.mail) await d.mailUser(env, s.user_id, "A clip link of yours was taken down", `Your shared clip "${s.title || id}" (https://echoclip.link/s/${id}) was taken down by Echo's moderators.\n\nWhy: ${why}\n\nThe clip itself is untouched, only the link stopped working.`);
+    return { ok: true };
+  }
+  if (what === "hidea" || what === "showa") {
+    const on = what === "hidea";
+    if (on && !why) return bad("Say why - the person reads it");
+    const a = await albumHide(env, String(b.id || ""), on);
+    if (!a) return bad("That album is gone", 404);
+    await d.closeReports(env, "a", a.id, who, on ? "done" : "dismissed");
+    await d.modLog(env, who, on ? "hid album" : "brought album back", "/a/" + a.id, why, a.user_id);
+    if (on && b.mail) await d.mailUser(env, a.user_id, "An album of yours was taken down", `Echo's moderators took down your album https://echoclip.link/a/${a.id}.\n\nWhy: ${why}\n\nThe clips on it and their own links are untouched.`);
     return { ok: true };
   }
   if (what === "hidec" || what === "showc") {
@@ -253,8 +302,6 @@ export async function modMore(d, env, mod, what, b, url) {
     if (!id) return bad("Nobody has that @name", 404);
     const p = await env.DB.prepare("SELECT handle, name FROM profiles WHERE user_id = ?").bind(id).first();
     if (!p) return bad("They have no profile", 404);
-    if (id !== mod.user.id && (await env.DB.prepare("SELECT 1 AS x FROM mods WHERE user_id = ?").bind(id).first()) && who !== "admin")
-      return bad("They're staff - only the developer can do this", 403);
     const name = String(b.name || "").replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, "").replace(/\s+/g, " ").trim().slice(0, 32) || p.handle;
     await env.DB.prepare("UPDATE profiles SET name = ? WHERE user_id = ?").bind(name, id).run();
     await d.modLog(env, who, "changed name", "@" + p.handle, `${p.name} -> ${name}${why ? " · " + why : ""}`, id);
@@ -267,7 +314,9 @@ export async function modMore(d, env, mod, what, b, url) {
     if (id === mod.user.id) return bad("That's you");
     if (d.isAdminUser(await env.DB.prepare("SELECT * FROM users WHERE id = ?").bind(id).first()) || (who !== "admin" && (await env.DB.prepare("SELECT 1 AS x FROM mods WHERE user_id = ?").bind(id).first())))
       return bad("They're staff - only the developer can do this", 403);
-    const days = Math.round(Number(b.days));
+    const days = Math.round(Number(b.days)), runs = await suspension(env, id);
+    // a moderator could end or shorten the developer's
+    if (runs && runs.who === "admin" && who !== "admin" && !d.isAdminUser(mod.user)) return bad("The developer set this suspension - ask them", 403);
     if (!days) {
       await lift(env, id);
       await d.modLog(env, who, "lifted suspension", await label(id), why, id);
@@ -276,7 +325,7 @@ export async function modMore(d, env, mod, what, b, url) {
     if (!(days > 0 && days <= 30) && who !== "admin") return bad("Up to 30 days - ask the developer for longer");
     if (!why) return bad("Say why - the person reads it");
     const until = days < 0 ? 0 : now() + days * DAY, hide = b.hide ? 1 : 0;
-    await env.DB.prepare("INSERT OR REPLACE INTO suspended (user_id, until, why, hide, who, at) VALUES (?, ?, ?, ?, ?, ?)").bind(id, until, why, hide, who, now()).run();
+    await env.DB.prepare("INSERT OR REPLACE INTO suspended (user_id, until, why, hide, who, at) VALUES (?, ?, ?, ?, ?, ?)").bind(id, until, why, hide, d.isAdminUser(mod.user) ? "admin" : who, now()).run();
     await env.DB.prepare(hide ? "UPDATE shares SET hidden = 2, hidden_why = 'Suspended' WHERE user_id = ? AND hidden = 0" : "UPDATE shares SET hidden = 0, hidden_why = NULL WHERE user_id = ? AND hidden = 2").bind(id).run();
     await recountBy(env, id);   // with "hide" their comments left the lists, without it they came back
     const at = await label(id);

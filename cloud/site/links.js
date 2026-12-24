@@ -68,7 +68,11 @@
       <p class="fine lk-warn">A link with a password or a number of views shows no preview in Discord and can't be pinned to your profile. What Discord already loaded, it may keep showing.</p>
       ${premium ? `<div class="lk-nums" data-nums><p class="fine">Loading the numbers.</p></div>` : ""}`;
   }
-  function draw() {
+  // `same`: only the order or the search changed, so an open box stays as it is, with what was typed in it
+  let kept = null;
+  function draw(same) {
+    const was = open && art(open);
+    if (was) kept = { id: open, box: was.querySelector(".lk-box") };
     const q = $("lk-q").value.trim().toLowerCase(), by = $("lk-sort").value;
     const list = links.filter((l) => !q || `${l.title} ${l.game} ${l.name}`.toLowerCase().includes(q));
     if (by === "views") list.sort((a, b) => b.views - a.views);
@@ -76,7 +80,9 @@
     else list.sort((a, b) => b.created - a.created);
     $("lk-list").innerHTML = list.map(row).join("") || (links.length ? `<p class="lk-none">No link matches that.</p>` : "");
     list.forEach((l) => menuOf(l));
-    if (open) { const l = links.find((x) => x.id === open); if (l) show(l); }
+    const now = open && art(open);
+    if (now && same === true && kept && kept.id === open) { now.querySelector(".lk-box").replaceWith(kept.box); now.classList.add("on"); }
+    else if (open) { const l = links.find((x) => x.id === open); if (l) show(l); }
   }
   const art = (id) => document.querySelector(`.lk-row[data-id="${id}"]`);
   async function show(l) {
@@ -99,7 +105,10 @@
       if (r.no) { msg.className = "lk-msg bad"; msg.textContent = r.no; return; }
       Object.assign(l, r.x.link);
       const keep = row(l), el = document.createElement("div");
-      el.innerHTML = keep; a.replaceWith(el.firstElementChild);
+      el.innerHTML = keep;
+      const there = art(l.id);   // the list may have been sorted since the box opened
+      if (!there) return;
+      there.replaceWith(el.firstElementChild);
       menuOf(l);
       // the same box again after saving: there at once, not opened a second time
       const same = art(l.id).querySelector(".lk-box");
@@ -194,7 +203,7 @@
     addEventListener("scrollend", light, { once: true }); setTimeout(light, 900);
     a.scrollIntoView({ block: "start", behavior: still ? "instant" : "smooth" });
   }
-  $("lk-q").oninput = draw; $("lk-sort").onchange = draw;
+  $("lk-q").oninput = () => draw(true); $("lk-sort").onchange = () => draw(true);
   let all = null;
   function head() {
     $("lk-lead").textContent = links.length ? `${many(links.length, "link", "links")}, ${many(links.reduce((a, l) => a + l.views, 0), "view", "views")} in all.` : "You haven't shared a clip yet. Share one in Echo and its link shows up here.";

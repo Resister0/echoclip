@@ -70,7 +70,7 @@ pub fn said(card: &str) -> &'static str {
     match card {
         "banner" => "Your profile's banner above the clip. If you haven't uploaded one (Echo Premium), Echo makes it from your picture, name and colours.",
         "colours" => "Your colour as the stripe on the left, without a banner.",
-        _ => "Only the title and the clip, like a normal video link.",
+        _ => "Only the title, your description and the clip, with your colour as the stripe on the left.",
     }
 }
 /// what Settings draws the card with

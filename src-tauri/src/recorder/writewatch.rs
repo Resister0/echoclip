@@ -6,12 +6,41 @@
 //! picture, so no write is waiting; a slow encoder or disk lets a write wait for a moment, not for 15 seconds; the backup
 //! modes without a pipe never write here, and neither does Linux.
 use super::now_ms;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 /// A write that has waited this long isn't coming back.
 const STUCK_MS: u64 = 15_000;
 /// unix ms when the write that is going on began (0 = none)
 static STARTED: AtomicU64 = AtomicU64::new(0);
+
+/// ffmpeg opened the picture's pipe in this try
+static OPENED: AtomicBool = AtomicBool::new(false);
+
+/// a try begins: nobody opened its pipe yet
+pub(super) fn new_try() {
+    OPENED.store(false, Ordering::Relaxed);
+}
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) fn opened() {
+    OPENED.store(true, Ordering::Relaxed);
+}
+pub(super) fn was_opened() -> bool {
+    OPENED.load(Ordering::Relaxed)
+}
+
+/// A try ran 13 s without a first picture: which side stood still. The log couldn't say it (four Windows PCs, error reports of
+/// 21-23 December 2026).
+pub(super) fn who_stood_still(mode: &str) -> &'static str {
+    stood_still(mode == "gpu", was_opened())
+}
+fn stood_still(own_encoder: bool, opened: bool) -> &'static str {
+    match (opened, own_encoder) {
+        (false, false) => "ffmpeg never opened the pipe", // English for everybody
+        (false, true) => "the encoder wasn't ready or ffmpeg never opened the pipe", // the same thread sets it up first // English for everybody
+        (true, true) => "the graphics card's encoder gave nothing", // English for everybody
+        (true, false) => "the capture stood still", // English for everybody
+    }
+}
 
 /// Runs one write to ffmpeg's pipe and notes how long it's been going on.
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -48,6 +77,18 @@ mod tests {
         assert_eq!(stuck_for(t, t), None);
         assert_eq!(stuck_for(t + 15_000, t), None, "the limit itself is still fine");
         assert_eq!(stuck_for(t - 5_000, t), None, "a clock that jumped back");
+    }
+
+    #[test]
+    fn thirteen_seconds_without_a_picture_name_the_side_that_stood_still() {
+        assert_eq!(stood_still(false, false), "ffmpeg never opened the pipe");
+        assert!(stood_still(true, false).contains("wasn't ready"));
+        assert_eq!(stood_still(false, true), "the capture stood still");
+        assert!(stood_still(true, true).contains("encoder"));
+        opened();
+        assert_eq!(who_stood_still("cpu-x264"), "the capture stood still");
+        new_try();
+        assert!(who_stood_still("cpu-x264").contains("never opened"), "the try before doesn't count");
     }
 
     #[test]

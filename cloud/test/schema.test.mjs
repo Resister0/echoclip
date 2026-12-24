@@ -57,7 +57,9 @@ test("the daily tidy deletes by the privacy page's times", async () => {
   const calls = [];
   DB.batch = async (list) => { for (const s of list) calls.push([s.sql, s.args]); };
   await dailyTidy({ DB }, Date.UTC(2026, 11, 18) / 1000);
-  assert.deepEqual(calls.map((c) => c[1][0]), ["2026-06-21", Date.UTC(2026, 11, 17) / 1000, "2026-09-19"]);
+  assert.deepEqual(calls.map((c) => c[1][0]), ["2026-06-21", Date.UTC(2026, 11, 17) / 1000, "2026-09-19", Date.UTC(2026, 11, 17) / 1000, Date.UTC(2026, 5, 21) / 1000]);
+  assert.match(calls[3][0], /FROM codes WHERE expires/);
+  assert.match(calls[4][0], /FROM sessions WHERE last_seen/);
   assert.match(calls[0][0], /FROM perf/);
   assert.match(calls[2][0], /FROM encfail/);
 });

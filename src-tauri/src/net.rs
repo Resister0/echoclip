@@ -23,7 +23,16 @@ fn client(timeout: Option<Duration>) -> Result<reqwest::blocking::Client, String
 /// The blocking client must not run on an async thread (most Tauri commands are async), so every
 /// request runs on a short-lived thread of its own.
 fn off_thread<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
-    std::thread::spawn(f).join().unwrap_or_else(|_| Err("network request crashed".into()))
+    answer(std::thread::Builder::new().spawn(f))
+}
+
+/// A PC that is out of resources gives no thread (Windows error 1450, two PCs on 21-23 December 2026): the request fails, where Rust's plain
+/// `thread::spawn` would crash the thread that asked.
+fn answer<T>(t: std::io::Result<std::thread::JoinHandle<Result<T, String>>>) -> Result<T, String> {
+    match t {
+        Ok(t) => t.join().unwrap_or_else(|_| Err("network request crashed".into())),
+        Err(e) => Err(format!("this PC is out of resources ({e})")),
+    }
 }
 
 /// One request. Ok((status, body)) for any HTTP answer; Err(reason) when the server couldn't be reached.
@@ -214,6 +223,15 @@ fn describe(e: reqwest::Error) -> String {
         src = x.source();
     }
     s
+}
+
+#[cfg(test)]
+mod thread_tests {
+    #[test]
+    fn a_refused_thread_is_a_failed_request() {
+        assert_eq!(super::off_thread(|| Ok(7)), Ok(7));
+        assert_eq!(super::answer::<u8>(Err(std::io::Error::from_raw_os_error(11))).unwrap_err().split(" (").next(), Some("this PC is out of resources"));
+    }
 }
 
 #[cfg(test)]

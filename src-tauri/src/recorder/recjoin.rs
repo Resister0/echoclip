@@ -49,6 +49,29 @@ pub(super) fn has_room(dir: &Path, raw: &[PathBuf]) -> bool {
     ok
 }
 
+/// The whole Record is written once more before its pieces go: asked before that starts, or ffmpeg fills the drive for minutes and
+/// the message says nothing about room (23 Dec 2026). The pieces stay, the next start saves them.
+pub(super) fn no_room<'a>(dir: &Path, small: impl Iterator<Item = &'a PathBuf>, raw: &[PathBuf]) -> Option<String> {
+    let size = |p: &PathBuf| fs::metadata(p).map_or(0, |m| m.len());
+    let need = small.map(size).sum::<u64>() + raw.iter().map(|p| whole_piece(size(p))).sum::<u64>();
+    let e = room_text(need, free_space(dir)?)?;
+    log_line(&format!("session: {} MB of pieces, too little room to join them - they stay", need / 1_000_000));
+    Some(e)
+}
+
+/// What is left of a whole piece in the finished file. Its sound isn't compressed yet: up to 7 tracks of about 230 KB a second each, which
+/// is a third to half of an AV1 Record. With fewer tracks this takes off too much, and the question is only milder.
+fn whole_piece(size: u64) -> u64 {
+    size.saturating_sub(SEG as u64 * 7 * 230_000)
+}
+
+/// how room_text starts: recorder.rs shows this one as it is
+pub(super) const FULL: &str = "The drive is too full"; // English for everybody
+/// Only when it surely can't fit: the finished file is a few percent smaller than its pieces
+fn room_text(need: u64, free: u64) -> Option<String> {
+    (free < need / 10 * 9).then(|| format!("The drive is too full to finish the recording: it needs {:.1} GB free. Echo keeps it and saves it the next time it starts.", need as f64 / 1e9))
+}
+
 /// Pieces joined into files in `dir`, as few files as the bad pieces among them allow
 pub(super) struct Halves<'a> {
     dir: &'a Path,
@@ -191,7 +214,7 @@ pub(super) fn drop_broken(raw: &mut Vec<PathBuf>, times: &mut Times) -> Result<u
 pub(super) fn set_aside(dir: &Path, raw: &[PathBuf], times: &mut Times) -> Result<(), String> {
     let rest = dir.with_extension("rest");
     // the folder keeps its broken pieces too, so the times start at the first file in it
-    let first = recfeed::contents(dir).1.first().or(raw.first()).and_then(|p| times.at(p)).unwrap_or(times.all.len());
+    let first = recfeed::contents(dir)?.1.first().or(raw.first()).and_then(|p| times.at(p)).unwrap_or(times.all.len());
     let later = times.all.split_off(first);
     let at = later.first().map_or_else(|| unix_secs(SystemTime::now()), |e| e.0 as u64);
     let ends: String = later.iter().map(|e| format!("{:.3}\n", e.0)).chain(times.gone.iter().map(|t| format!("{LEFT}{t:.3}\n"))).collect();
@@ -224,6 +247,19 @@ pub(super) fn only_the_rest(dir: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn too_little_room_is_said_before_the_join() {
+        assert_eq!(room_text(18_000_000_000, 40_000_000_000), None);
+        assert_eq!(room_text(18_000_000_000, 17_000_000_000), None); // may just fit: ffmpeg decides
+        assert!(room_text(18_000_000_000, 5_000_000_000).unwrap().contains("needs 18.0 GB free"));
+        assert_eq!(room_text(0, 0), None);
+        assert!(room_text(18_000_000_000, 0).unwrap().starts_with(FULL), "recorder.rs shows it by these words");
+        // whole AV1 pieces of 2 s at 20 Mbit/s with 7 sound tracks: 14 GB of them become about 9.6 GB
+        let (n, each) = (1820u64, 7_690_000u64);
+        assert_eq!(room_text(n * whole_piece(each), 11_000_000_000), None);
+        assert!(room_text(n * whole_piece(each), 6_000_000_000).is_some());
+    }
 
     #[test]
     fn a_bad_piece_costs_only_itself() {
@@ -283,14 +319,14 @@ mod tests {
         let (root, dir) = folder("rest", &[("000002.ts", true), ("000003.ts", false), ("000004.ts", true)]);
         fs::write(dir.join(ENDS), "1000.000\n1002.000\nx1003.000\n1004.000\n1006.000\n1008.000\n").unwrap();
         fs::write(dir.join(MARKS), "1007.5\n").unwrap();
-        let (_, mut raw) = recfeed::contents(&dir);
+        let (_, mut raw) = recfeed::contents(&dir).unwrap();
         let mut times = Times::of(&dir, Some(&PathBuf::from("000000.ts")));
         assert_eq!(drop_broken(&mut raw, &mut times), Ok(1), "the empty one");
         assert_eq!(times.ends(), [1000.0, 1002.0, 1004.0, 1008.0]);
         set_aside(&dir, &raw, &mut times).unwrap();
         assert_eq!(times.ends(), [1000.0, 1002.0], "the first part's times");
         let rest = root.join("1797980036.rest");
-        let (_, mut raw) = recfeed::contents(&rest);
+        let (_, mut raw) = recfeed::contents(&rest).unwrap();
         assert_eq!(raw.len(), 3, "nothing is deleted");
         assert_eq!(fs::read_to_string(rest.join(INFO)).unwrap(), "1004\n");
         assert!(!dir.join("raw").exists() && !dir.join(KEEP).exists());
@@ -310,11 +346,11 @@ mod tests {
         fs::create_dir_all(dir.join("v")).unwrap();
         fs::write(dir.join(ENDS), "1000.000\n1002.000\n").unwrap();
         fs::write(dir.join(LENS), "000000.ts,2.0\n").unwrap();
-        let (_, raw) = recfeed::contents(&dir);
+        let (_, raw) = recfeed::contents(&dir).unwrap();
         let mut times = Times::of(&dir, Some(&PathBuf::from("000000.ts")));
         set_aside(&dir, &raw, &mut times).unwrap();
         recfeed::clear(&dir);
-        assert_eq!(recfeed::contents(&dir).1.len(), 1, "the piece is still there");
+        assert_eq!(recfeed::contents(&dir).unwrap().1.len(), 1, "the piece is still there");
         assert!(!dir.join("v").exists() && !dir.join(KEEP).exists());
         assert_eq!(Times::of(&dir, raw.first()).ends(), [1002.0]);
         recfeed::clear(&dir);

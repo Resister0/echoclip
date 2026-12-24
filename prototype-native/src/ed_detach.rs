@@ -19,6 +19,22 @@ impl Editor {
         self.p.audio.push(Aud { start: s.start, end: s.end, speed: s.speed, at: s.at, vol: 1.0, mute: false, track: 0, label: "Sound".into(), fi: 0.0, fo: 0.0, extra });
         Ok("Its sound is on a row of its own now".into())
     }
+
+    /// The piece `i` gets the speed `sp`, and so does its separated sound while it still lies exactly under it: only the picture got
+    /// faster, and the sound ran on under the next piece (23 Dec 2026). Sound that was moved, cut or changed by hand stays as it is.
+    pub(crate) fn speed_with_sound(&mut self, i: usize, sp: f64) {
+        let s = self.p.segs[i].clone();
+        self.p.segs[i].speed = sp;
+        if !s.amute() {
+            return;
+        }
+        let near = |a: f64, b: f64| (a - b).abs() < 0.02;
+        for a in self.p.audio.iter_mut().filter(|a| a.extra.get("src") == s.extra.get("src")) {
+            if near(a.at, s.at) && near(a.start, s.start) && near(a.end, s.end) && near(a.speed, s.speed) {
+                a.speed = sp;
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -43,6 +59,21 @@ mod tests {
         assert_eq!(e.p.audio.len(), 1);
         assert_eq!(e.p.audio[0].extra.get("src"), Some(&json!("/v/other.mp4")));
         assert_eq!(e.p.audio[0].track, 0);
+    }
+
+    #[test]
+    fn a_faster_piece_takes_its_separated_sound_along() {
+        let mut e = ed();
+        e.p.segs = vec![Seg::new(0.0, 4.0, 0.0), Seg::new(4.0, 10.0, 4.0)];
+        e.sel = Some(Sel::Seg(0));
+        e.detach_audio(7, &[-20.0; 7]).unwrap();
+        let rows = e.p.audio.len();
+        e.p.audio[0].at = 0.5; // moved by hand: on its own
+        e.set_speed(0, 2.0);
+        assert_eq!((e.p.segs[0].speed, e.p.segs[1].at, e.p.audio[0].speed), (2.0, 2.0, 1.0));
+        assert!(rows > 1 && e.p.audio[1..].iter().all(|a| a.speed == 2.0 && a.at == 0.0));
+        e.set_speed(0, 1.0);
+        assert!(e.p.audio.iter().all(|a| a.speed == 1.0));
     }
 
     /// 16 Dec 2026: a multi-delete that also takes a hidden piece's sound deletes the selected piece, not the one after

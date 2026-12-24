@@ -14,7 +14,7 @@ export struct PgPic { img: image, has: bool }
 export struct PgBoxLook { fill: color, edge: color, bw: length, r: length, title: color, text: color, glow: PgGlow, pic: int }
 export struct PgLook {
     color: color, ink: color, fill: color, width: length,
-    pic: int, show: float, veil: color, full: bool, fixed: bool, col: color,
+    pic: int, show: float, veil: color, full: bool, col: color,
     head-min: length, head-vw: float, head-max: length, c1: color, c2: color, banner: int, card: color, card-edge: color, card-glow: PgGlow,
     frame: string, f1: color, f2: color, f3: color, f4: color, two: color, turn: bool, frame-glow: PgGlow, beat: PgGlow,
     name-n: int, n1: color, n2: color, n3: color, name-angle: float, name-weight: int, name-glow: PgGlow,
@@ -405,6 +405,7 @@ export component PgSideClip inherits HorizontalLayout {
     in property <color> text: #f5f5f7;
     in property <length> pic-w;
     in property <length> name-size: T.fs-xl;
+    in property <color> lit: root.text;       // the name under the mouse: it opens what the picture opens
     in property <PgGlow> glow;      // the page's edge and light for clip pictures; none in a box
     in property <length> bw;
     in property <color> edge;
@@ -431,7 +432,7 @@ export component PgSideClip inherits HorizontalLayout {
         spacing: 4px;
         horizontal-stretch: 1;
         if root.top != "": Text { text: root.top.to-uppercase(); letter-spacing: 0.5px; font-size: T.fs-s; font-weight: 600 + T.fw; color: root.top-col; overflow: elide; }
-        Text { text: root.name; font-size: root.name-size; font-weight: 500 + T.fw; color: root.text; wrap: word-wrap; max-height: self.font-size * 2.7; overflow: elide; EmoOver { of: parent.text; size: parent.font-size; weight: parent.font-weight; wide: parent.width; wraps: true; tall: parent.font-size * 2.7; } }
+        Text { text: root.name; font-size: root.name-size; font-weight: 500 + T.fw; color: na.has-hover ? root.lit : root.text; na := TouchArea { width: min(parent.width, parent.preferred-width); mouse-cursor: pointer; clicked => { root.clicked(); } } wrap: word-wrap; max-height: self.font-size * 2.7; overflow: elide; EmoOver { of: parent.text; size: parent.font-size; weight: parent.font-weight; wide: parent.width; wraps: true; tall: parent.font-size * 2.7; } }
         if root.sub != "": Text { text: root.sub; font-size: T.fs-m; color: #a0a0ab; overflow: elide; }
     }
 }

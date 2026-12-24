@@ -15,6 +15,8 @@ use crate::darkcap::DarkCap;
 use crate::encsteps::Step;
 use crate::recorder::{encsilent::asking, writewatch::in_flight};
 
+#[path = "hdrswitch.rs"]
+mod hdrswitch;
 use windows::core::{Interface, GUID, HSTRING};
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Direct3D::*;
@@ -619,6 +621,8 @@ struct Capture {
     luid: LUID,
     vendor: u32,
     hdr: Option<HdrConv>,
+    /// HDR switched while it records (hdrwatch.rs), and the monitor it asks about
+    hdr_watch: crate::hdrwatch::HdrWatch, monitor: String,
     /// current input size (window captures can change size)
     width: u32,
     height: u32,
@@ -722,7 +726,7 @@ impl StaleGuard {
 
 /// The desktop that gets the keyboard and mouse is the normal one ("Default") - not the lock screen, the sign-in
 /// screen or a UAC prompt ("Winlogon", which a normal program can't even open). Desktop Duplication can't see those.
-fn input_desktop_normal() -> bool {
+pub fn input_desktop_normal() -> bool {
     use windows::Win32::System::StationsAndDesktops::*;
     unsafe { // SAFETY: Win32 desktop calls with a name buffer sized for them; the handle is closed below.
         let Ok(h) = OpenInputDesktop(DESKTOP_CONTROL_FLAGS(0), false, DESKTOP_READOBJECTS) else { return false };
@@ -827,23 +831,8 @@ impl Capture {
     fn new(pool: usize, o: &Opts, log: Log) -> Result<Self, String> {
         unsafe { // SAFETY: D3D11 / DXGI calls on objects made and owned here.
             let sel = pick_output(&o.monitor)?;
-            let adesc = sel.adapter.GetDesc1().map_err(e("adapter desc"))?;
-            let mut device = None;
-            let mut ctx = None;
-            D3D11CreateDevice(
-                &sel.adapter,
-                D3D_DRIVER_TYPE_UNKNOWN,
-                HMODULE::default(),
-                D3D11_CREATE_DEVICE_BGRA_SUPPORT | D3D11_CREATE_DEVICE_VIDEO_SUPPORT,
-                Some(&[D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0]),
-                D3D11_SDK_VERSION,
-                Some(&mut device),
-                None,
-                Some(&mut ctx),
-            )
-            .map_err(e("D3D11CreateDevice"))?;
-            let device = device.ok_or("no device")?;
-            let ctx = ctx.ok_or("no context")?;
+            // the monitor's chip, or the PC's other one when that has no video part (otherchip.rs)
+            let crate::otherchip::Chip { device, ctx, desc: adesc, instead } = crate::otherchip::device(&sel.adapter, log)?;
             // Media Foundation uses the device from its own threads.
             if let Ok(mt) = device.cast::<ID3D11Multithread>() {
                 let _ = mt.SetMultithreadProtected(true);
@@ -864,12 +853,20 @@ impl Capture {
                     Err(err) => log(&format!("gpu: window capture failed ({err}) - recording the whole monitor")),
                 }
             }
-            // the whole monitor: Desktop Duplication, or Windows.Graphics.Capture when Windows refuses it
+            // the whole monitor: Desktop Duplication, or Windows.Graphics.Capture when Windows refuses it (always, on another chip)
             if src.is_none() {
-                if let Err(err) = sel.output.DuplicateOutput(&device) {
+                if let Some(why) = &instead {
+                    let (s, w, h) = monitor_source(&device, &sel.output, sel.hdr, o.cursor).map_err(|err| {
+                        log(&format!("gpu: Windows Graphics Capture refused on the other chip ({err})"));
+                        crate::otherchip::refused(); // the error text says what helps
+                        why.clone()
+                    })?;
+                    (src, width, height) = (Some(s), w, h);
+                } else if let Err(err) = sel.output.DuplicateOutput(&device) {
+                    crate::lockstart::refused(err.code() == E_ACCESSDENIED, input_desktop_normal());
                     match monitor_source(&device, &sel.output, sel.hdr, o.cursor) {
                         Ok((s, w, h)) => {
-                            log(&format!("gpu: Desktop Duplication refused ({err}) - recording the monitor with Windows Graphics Capture ({w}x{h})"));
+                            log(&format!("gpu: recording the monitor with Windows Graphics Capture ({w}x{h}) - Desktop Duplication refused ({err})"));
                             src = Some(s);
                             width = w;
                             height = h;
@@ -966,8 +963,8 @@ impl Capture {
                 }
             } else { None };
             let mut c = Capture {
-                device, ctx, src, luid: adesc.AdapterLuid, vendor: adesc.VendorId, hdr, width, height, out_w, out_h, bgra,
-                vdev, vctx, venum, vproc, in_view: in_v, nv12, cursor, log,
+                device, ctx, src, luid: adesc.AdapterLuid, vendor: adesc.VendorId, hdr, hdr_watch: crate::hdrwatch::HdrWatch::new(sel.hdr), monitor: sel.name.clone(), width, height, out_w, out_h, bgra,
+                vdev, vctx, venum, vproc, in_view: in_v, nv12, cursor, log: crate::recorder::log_later, // it runs from here on
                 stale: StaleGuard::new(std::time::Instant::now()), stale_redups: 0, retry_at: std::time::Instant::now(),
                 desk_check: std::time::Instant::now(), desk_locked: false, redo_at: None, dup_errors: 0, wait_ms: 0, waited: None, redo_ms: (0.0, 0.0), old: Default::default(),
             };
@@ -1035,6 +1032,7 @@ impl Capture {
         if self.cursor.is_some() {
             self.cursor = CursorDraw::new(&self.device, &self.vdev, &self.venum, w, h).ok();
         }
+        self.hdr_resized();
         (self.log)(&format!("gpu: screen is now {w}x{h} (was {ow}x{oh}) - scaled to the recording size"));
     }
 
@@ -1058,9 +1056,11 @@ impl Capture {
         if let Source::Dup { dup, .. } = &mut self.src {
             *dup = None;
         }
+        crate::longpause::capture_again();
         self.reduplicate();
         self.old.made_again();
         let now = std::time::Instant::now();
+        self.hdr_watch.lost(now);
         let ms = now.duration_since(t).as_secs_f64() * 1000.0;
         self.redo_ms = (ms, self.redo_ms.1.max(ms));
         self.retry_at = now + RETRY_EVERY;
@@ -1123,7 +1123,7 @@ impl Capture {
                             // scaled to the recording size (before: only the top-left part was copied)
                             let mut td = D3D11_TEXTURE2D_DESC::default();
                             tex.GetDesc(&mut td);
-                            if !hdr && (td.Width != self.width || td.Height != self.height) && td.Width >= 320 && td.Height >= 240 {
+                            if (td.Width != self.width || td.Height != self.height) && td.Width >= 320 && td.Height >= 240 {
                                 self.screen_resized(td.Width, td.Height);
                             }
                             self.put(&tex, hdr);
@@ -1178,7 +1178,8 @@ impl Capture {
     fn grab(&mut self) {
         let hdr = self.hdr.is_some();
         if matches!(self.src, Source::Dup { .. }) {
-            self.grab_dup(hdr, false);
+            self.follow_hdr(Instant::now());
+            self.grab_dup(self.hdr.is_some(), false);
             return;
         }
         // one window (Windows.Graphics.Capture)
@@ -1844,8 +1845,8 @@ pub fn mf_missing() -> bool {
     unsafe { libloading::Library::new("mfplat.dll") }.is_err()
 }
 
-/// Runs until `stop` is set or ffmpeg goes away. Call on its own thread.
-pub fn run(pipe: Pipe, stop: Arc<AtomicBool>, o: Opts, log: Log) {
+/// Runs until `stop` is set or ffmpeg goes away. Call on its own thread. False = it ended with an error (in the log).
+pub fn run(pipe: Pipe, stop: Arc<AtomicBool>, o: Opts, log: Log) -> bool {
     let pipe = HANDLE(pipe.0 as _);
     // 21 Nov 2026: this thread = capture + encoder feeding, kept apart in the performance numbers (recorder.rs PERF_TIDS)
     crate::recorder::PERF_TIDS[0].store(crate::recorder::os_thread_id(), Ordering::Relaxed);
@@ -1861,20 +1862,21 @@ pub fn run(pipe: Pipe, stop: Arc<AtomicBool>, o: Opts, log: Log) {
         let mut cap = Capture::new(pool, &o, log)?;
         log(&format!("gpu: capturing {}x{} -> {}x{} @{}fps (zero-copy)", cap.width, cap.height, cap.out_w, cap.out_h, o.fps));
         crate::hdrshot::ACTIVE.store(cap.hdr.is_some(), Ordering::Relaxed);
-        encode(&mut cap, pool, pipe, &stop, &o, log)
+        encode(&mut cap, pool, pipe, &stop, &o, log, crate::recorder::log_later)
     })();
     crate::hdrshot::ACTIVE.store(false, Ordering::Relaxed);
-    if let Err(err) = res {
+    if let Err(err) = &res {
         log(&format!("gpu: failed: {err}"));
     }
     unsafe { // SAFETY: the pipe handle is ours and closed once, here.
         let _ = CloseHandle(pipe);
     }
+    res.is_ok()
 }
 
 /// The encoder loop: frames from `cap` -> hardware encoder -> `pipe`, paced to real time, until `stop` or the reader
-/// (ffmpeg) goes away.
-fn encode(cap: &mut impl FrameSrc, pool: usize, pipe: HANDLE, stop: &AtomicBool, o: &Opts, log: Log) -> Result<(), String> {
+/// (ffmpeg) goes away. `later` = for the lines of the loop itself, so it never waits for the drive the log is on.
+fn encode(cap: &mut impl FrameSrc, pool: usize, pipe: HANDLE, stop: &AtomicBool, o: &Opts, log: Log, later: Log) -> Result<(), String> {
     let fps = o.fps;
     let gop = o.gop;
     let mut enc = Encoder::new(cap, fps, o.bitrate_mbps * 1_000_000, gop, &o.codec, o.smart_bitrate, o.smart_quality, &o.rc, log)?;
@@ -1898,6 +1900,7 @@ fn encode(cap: &mut impl FrameSrc, pool: usize, pipe: HANDLE, stop: &AtomicBool,
             }
         }
     }
+    crate::recorder::writewatch::opened();
     log("gpu: ffmpeg connected, encoding");
     let mut fp = crate::framepipe::FramePipe::new(o.timed, &o.codec, cap.out_w(), cap.out_h());
     if !in_flight(|| fp.start(|b| write_all(pipe, b))) { return Ok(()); }
@@ -1915,7 +1918,7 @@ fn encode(cap: &mut impl FrameSrc, pool: usize, pipe: HANDLE, stop: &AtomicBool,
     let mut sent: u64 = 0;
     // a stalled ffmpeg doesn't hold this loop: the pictures wait in memory (picqueue.rs)
     let (raw, queued) = (pipe.0 as usize, o.timed && !crate::picqueue::OFF.load(Ordering::Relaxed));
-    let mut line = crate::picqueue::PicQueue::new(queued, crate::picqueue::room(o.bitrate_mbps), log, move |b| in_flight(|| write_all(HANDLE(raw as _), b)));
+    let mut line = crate::picqueue::PicQueue::new(queued, crate::picqueue::room(o.bitrate_mbps), later, move |b| in_flight(|| write_all(HANDLE(raw as _), b)));
     while !stop.load(Ordering::Relaxed) {
         let ev = asking(sent, || crate::encsteps::time(Step::Wait, || unsafe { enc.events.GetEvent(MF_EVENT_FLAG_NONE) })).map_err(e("GetEvent"))?; // SAFETY: GetEvent on the encoder's own event queue.
         let kind = unsafe { ev.GetType() }.map_err(e("GetType"))?; // SAFETY: an event the queue just handed out.
@@ -1942,7 +1945,7 @@ fn encode(cap: &mut impl FrameSrc, pool: usize, pipe: HANDLE, stop: &AtomicBool,
             start += frame * skip as u32;
             behind = lag - skip;
             FRAMES.fetch_add(1, Ordering::Relaxed);
-            rep.tick(n, now, log); // once a minute: fed / new screen pictures / encoded
+            rep.tick(n, now, later); // once a minute: fed / new screen pictures / encoded
             let (pics, waited) = (crate::framecount::NEW_PICS.load(Ordering::Relaxed), crate::encsteps::time(Step::Grab, || cap.grab_waiting(vlock.wait_ms())));
             vlock.after(crate::framecount::NEW_PICS.load(Ordering::Relaxed) != pics, waited, frame);
             cap.hand_shot();
@@ -1971,14 +1974,14 @@ fn encode(cap: &mut impl FrameSrc, pool: usize, pipe: HANDLE, stop: &AtomicBool,
                         } else if dark_logs < 20 && (q == 24 || q == 51) {
                             // the start and end of a dark stretch (the steps in between would fill the log)
                             dark_logs += 1;
-                            log(&format!("gpu: dark scene {}%, {:.1} Mbps -> max QP {q}", share.unwrap_or(0), rate as f64 / 1e6));
+                            later(&format!("gpu: dark scene {}%, {:.1} Mbps -> max QP {q}", share.unwrap_or(0), rate as f64 / 1e6));
                         }
                     }
                     checks += 1;
                     check_time += t0.elapsed();
                 }
                 if let Some(why) = off {
-                    log(&format!("gpu: dark-scene boost off ({why})"));
+                    later(&format!("gpu: dark-scene boost off ({why})"));
                     let _ = enc.set_max_qp(51);
                     probe = None;
                 }
@@ -1989,14 +1992,14 @@ fn encode(cap: &mut impl FrameSrc, pool: usize, pipe: HANDLE, stop: &AtomicBool,
             crate::encsteps::time(Step::Feed, || enc.feed(tex, taken, dur))?;
             crate::encwatch::fed(); crate::encsteps::fed();
             n += 1;
-            if q.fed(late, Instant::now(), log) {
-                if let Some(new) = q.remake(log, || Encoder::new(&*cap, fps, o.bitrate_mbps * 1_000_000, gop, &o.codec, o.smart_bitrate, o.smart_quality, &o.rc, log)) { enc = new; dark = DarkCap::new(enc.mean_bps, o.bitrate_mbps * 1_000_000, o.smart_quality); start = Instant::now() - frame * n as u32; } // the clock starts here: no burst to catch up the frames it fell behind
+            if q.fed(late, Instant::now(), later) {
+                if let Some(new) = q.remake(later, || Encoder::new(&*cap, fps, o.bitrate_mbps * 1_000_000, gop, &o.codec, o.smart_bitrate, o.smart_quality, &o.rc, later)) { enc = new; dark = DarkCap::new(enc.mean_bps, o.bitrate_mbps * 1_000_000, o.smart_quality); start = Instant::now() - frame * n as u32; } // the clock starts here: no burst to catch up the frames it fell behind
             }
         } else if kind == METransformHaveOutput.0 as u32 {
             out.clear();
             let time = crate::encsteps::time(Step::Drain, || enc.drain(&mut out))?;
             win.add(out.len());
-            crate::framecount::encoded(&out);
+            crate::longpause::look(crate::framecount::encoded(&out), later);
             crate::encwatch::output(out.len()); if !out.is_empty() { crate::encsteps::out(); }
             if sent == 0 && !out.is_empty() && o.codec != "av1" {
                 // ffmpeg needs the SPS first; when it quits at once this line says whether the encoder sent it
@@ -2006,7 +2009,7 @@ fn encode(cap: &mut impl FrameSrc, pool: usize, pipe: HANDLE, stop: &AtomicBool,
                 // the sound counts from this moment (ffmpeg starts the picture's clock here)
                 crate::recorder::FIRST_PICTURE.lock().unwrap().get_or_insert_with(Instant::now);
             }
-            if !out.is_empty() && !crate::encsteps::time(Step::Write, || fp.packet(time, &out, log, |b| line.write(b))) {
+            if !out.is_empty() && !crate::encsteps::time(Step::Write, || fp.packet(time, &out, later, |b| line.write(b))) {
                 if !stop.load(Ordering::Relaxed) { log(&format!("gpu: ffmpeg stopped reading after {n} frames ({} KB sent)", sent / 1024)); }
                 break; // ffmpeg exited
             }
@@ -2075,8 +2078,8 @@ impl ReadBack {
 
 /// The backup when no encoder takes frames on the graphics card: same capture (HDR, game window, pointer), the card
 /// still shrinks and converts the picture, and only that small NV12 picture goes through memory into `pipe`, for an
-/// encoder in ffmpeg. `size` gets the picture's size once a first frame really came back, or why not.
-pub fn run_raw(pipe: Pipe, stop: Arc<AtomicBool>, o: Opts, size: std::sync::mpsc::Sender<Result<(u32, u32), String>>, log: Log) {
+/// encoder in ffmpeg. `size` gets the picture's size once a first frame really came back, or why not. False = as in `run`.
+pub fn run_raw(pipe: Pipe, stop: Arc<AtomicBool>, o: Opts, size: std::sync::mpsc::Sender<Result<(u32, u32), String>>, log: Log) -> bool {
     let pipe = HANDLE(pipe.0 as _);
     crate::recorder::PERF_TIDS[0].store(crate::recorder::os_thread_id(), Ordering::Relaxed);
     let res = (|| -> Result<(), String> {
@@ -2105,6 +2108,7 @@ pub fn run_raw(pipe: Pipe, stop: Arc<AtomicBool>, o: Opts, size: std::sync::mpsc
         raw_frames(&mut cap, &ctx, &mut back, pipe, &stop, o.fps)
     })();
     crate::hdrshot::ACTIVE.store(false, Ordering::Relaxed);
+    let fine = res.is_ok();
     if let Err(err) = res {
         log(&format!("gpu: read back failed: {err}"));
         let _ = size.send(Err(err));
@@ -2112,6 +2116,7 @@ pub fn run_raw(pipe: Pipe, stop: Arc<AtomicBool>, o: Opts, size: std::sync::mpsc
     unsafe { // SAFETY: the pipe handle is ours and closed once, here.
         let _ = CloseHandle(pipe);
     }
+    fine
 }
 
 fn raw_frames(cap: &mut Capture, ctx: &ID3D11DeviceContext, back: &mut ReadBack, pipe: HANDLE, stop: &AtomicBool, fps: u32) -> Result<(), String> {
@@ -2122,6 +2127,7 @@ fn raw_frames(cap: &mut Capture, ctx: &ID3D11DeviceContext, back: &mut ReadBack,
             }
         }
     }
+    crate::recorder::writewatch::opened();
     let frame = Duration::from_secs_f64(1.0 / fps as f64);
     let start = Instant::now();
     let mut n: u64 = 0;
@@ -2251,7 +2257,7 @@ pub fn encode_test(frames: Box<dyn std::io::Read + Send>, w: u32, h: u32, pipe: 
                 frames, buf: vec![0; (w * h * 3 / 2) as usize], done: done.clone(),
             };
             log(&format!("gpu: TEST frames {w}x{h} @{}fps", o.fps));
-            encode(&mut src, 8, pipe, &done, &o, log)
+            encode(&mut src, 8, pipe, &done, &o, log, log)
         }
     })();
     unsafe { // SAFETY: the pipe handle is ours and closed once, here.

@@ -99,7 +99,15 @@ pub(super) fn waits_on(pipe: Option<String>) {
 /// open has only one place, so this does nothing there.
 pub(super) fn let_go() {
     if let Some(p) = PIPE.lock().unwrap_or_else(|e| e.into_inner()).take() {
-        let _ = std::fs::OpenOptions::new().read(true).open(p);
+        wake(&p);
+    }
+}
+/// Opens the pipe for a moment, for a capture that still waits for ffmpeg to connect. Windows only: Linux' pipe (a FIFO) holds whoever
+/// opens it until somebody writes, also after its file is gone. gpu-screen-recorder that hangs never does, and the start, with every
+/// save behind it, waited there for good. Nobody has to be woken there either: the thread in `gpu_input` ends that program by itself.
+pub(super) fn wake(pipe: &str) {
+    if cfg!(windows) {
+        let _ = std::fs::OpenOptions::new().read(true).open(pipe);
     }
 }
 
@@ -135,7 +143,7 @@ fn watch_for(child: &mut Child, buf: &Path, known: bool, off: &dyn Fn() -> bool,
 
 /// ffmpeg writes nothing into a piece before every track has something, the picture included. A piece in memory is only
 /// listed once it has bytes.
-fn has_bytes(buf: &Path) -> bool {
+pub(super) fn has_bytes(buf: &Path) -> bool {
     membuf::list(buf).is_ok_and(|v| v.iter().any(|(_, p)| std::fs::metadata(p).map_or(true, |m| m.len() > 0)))
 }
 
@@ -151,6 +159,23 @@ mod tests {
         let_go();
         assert!(PIPE.lock().unwrap().is_none(), "opened, and not a second time");
         let_go();
+        let _ = std::fs::remove_file(&f);
+    }
+
+    /// gpu-screen-recorder that hangs before it opens its output: nobody ever writes into this one
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_pipe_nobody_writes_into_holds_nothing_up() {
+        let f = std::env::temp_dir().join(format!("echo-fifo-{}", std::process::id()));
+        let _ = std::fs::remove_file(&f);
+        assert!(std::process::Command::new("mkfifo").arg(&f).status().unwrap().success());
+        let (tx, rx) = std::sync::mpsc::channel();
+        let name = f.to_string_lossy().into_owned();
+        std::thread::spawn(move || {
+            wake(&name);
+            let _ = tx.send(());
+        });
+        assert!(rx.recv_timeout(Duration::from_secs(5)).is_ok(), "still waiting");
         let _ = std::fs::remove_file(&f);
     }
 

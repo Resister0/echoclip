@@ -7,6 +7,7 @@
 //   GET /app/community/find      ?q= games, people, clips
 //   GET /app/clip                ?id= one public clip with the clips next to it (its comments: GET /s/<id>/talk)
 //   GET /app/community/me        signed in: me, the people I follow and their clips, who else there is, what's new for me
+import { pageGame } from "./onegame.js";
 import { clipSides } from "./feed.js";
 import { WHO, gameIconOf, LIVE, find, following, gameSize, gamesAll, list, talked, weekSize } from "./social.js";
 import { busiest, isGame, spread } from "./ranks.js";
@@ -19,6 +20,7 @@ import { forgetLooks, lookFree } from "./badges.js";
 import { titleOf } from "./cliptext.js";
 import { dbKey } from "./dbretry.js";
 import { extras, keepFor } from "./extras.js";
+import { noteCommunity, noteSignedIn } from "./comuse.js";
 
 const DAY = 86400, PAGE = 24, now = () => Math.floor(Date.now() / 1000);
 const all = async (env, sql, ...v) => ((await env.DB.prepare(sql).bind(...v).all()).results) || [];
@@ -69,7 +71,7 @@ async function front(env) {
 }
 
 async function clips(env, q) {
-  const what = ["new", "month", "top", "game"].find((x) => x === q.get("list")) || "new", game = String(q.get("game") || "").slice(0, 60), page = Math.max(1, Math.min(200, parseInt(q.get("p"), 10) || 1));
+  const what = ["new", "month", "top", "game"].find((x) => x === q.get("list")) || "new", game = await pageGame(env, String(q.get("game") || "").slice(0, 60)), page = Math.max(1, Math.min(200, parseInt(q.get("p"), 10) || 1));
   const sort = what === "game" ? (q.get("sort") === "new" ? "new" : "top") : what;
   if (what === "game" && !game) return { clips: [], more: false };
   const rows = await list(env, { sort, game: what === "game" ? game : "", page }), page1 = rows.slice(0, PAGE);
@@ -142,35 +144,40 @@ async function once(env, key, make) {
   return v;
 }
 
-/// L = { json, fail, allow, netOf, badgesFor(env, profile): its badges and dates }
+/// L = { json, fail, allow, netOf, sha256, badgesFor(env, profile): its badges and dates }
 export const appCommunityRoutes = (L) => {
-  const open = (work) => async (req, env, url) => {
+  // counts = what a call says about the use of Community (comuse.js)
+  const open = (work, counts) => async (req, env, url, ctx) => {
     if (!(await L.allow(env, `appcomm:${L.netOf(req)}`, 900, 3600))) return L.fail("Slow down a little - try again in a while", 429);
     free = await lookFree(env);
     const extra = extras("Community in Echo"), v = await work(env, url.searchParams, extra);
     if (!v) return L.fail("This clip isn't public (anymore)", 404);
     const r = L.json(v);
     r.headers.set("cache-control", keepFor(extra, "public, max-age=60"));
+    if (ctx && counts(req)) ctx.waitUntil(noteCommunity(env, req, counts(req), L));
     return r;
   };
   return {
-    "GET /app/community": open((env) => once(env, "front", () => front(env))),
-    "GET /app/community/clips": open((env, q) => clips(env, q)),
+    "GET /app/community": open((env) => once(env, "front", () => front(env)), (req) => (new URL(req.url).searchParams.get("open") === "1" ? "opened" : "open")),   // open=1: a page of it is up
+    "GET /app/community/clips": open((env, q) => clips(env, q), () => "used"),
     "GET /app/community/find": open(async (env, q) => {
       const r = await find(env, q.get("q"), { people: 12, clips: 24, games: 8 });
       return { q: r.q, games: r.games.filter((g) => g.icon || g.n > 1).map((g) => gameOf({ ...g, people: 0 })), people: r.people.map((p) => ({ ...personOf(p), n: p.n })), clips: r.clips.map(cardOf) };
-    }),
-    "GET /app/clip": open((env, q, extra) => (/^[a-z0-9]{6,20}$/.test(q.get("id") || "") ? oneClip(env, q.get("id"), L, extra) : null)),
+    }, () => "used"),
+    "GET /app/clip": open((env, q, extra) => (/^[a-z0-9]{6,20}$/.test(q.get("id") || "") ? oneClip(env, q.get("id"), L, extra) : null),
+      // the player asks without a sign-in; with one it is the window for changing my own clip, there with Community off too
+      (req) => (req.headers.get("authorization") ? "" : "used")),
   };
 };
 export const appCommunitySigned = (L) => ({
-  "GET /app/community/me": async (req, env, url, user) => {
+  "GET /app/community/me": async (req, env, url, user, ctx) => {
     if (!(await L.allow(env, `appme:${user.id}`, 300, 3600))) return L.fail("Slow down a little - try again in a while", 429);
     // the moderation team also gets its role and how many things are reported
     const [me, mod, inv] = await Promise.all([mine(env, user, extras("my part of Community")), L.modFrom(req, env), inviteForApp(env, user)]);
     const open = mod ? await env.DB.prepare("SELECT COUNT(DISTINCT kind || target) AS n FROM reports WHERE status = 'open'").first() : null;
     const r = L.json({ ...me, ...inv, ...(mod ? { mod: { level: mod.level || "mod", open: (open && open.n) || 0 } } : {}) });
     r.headers.set("cache-control", "no-store");
+    if (ctx) ctx.waitUntil(noteSignedIn(env, req, user.id, L));
     return r;
   },
 });

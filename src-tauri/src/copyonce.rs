@@ -30,6 +30,13 @@ pub fn making(name: &str, cancel: &dyn Fn() -> bool) -> Result<Making, String> {
     Ok(Making(name.to_string()))
 }
 
+/// for the log: (a copy is made, a clip goes up) right now; a list somebody holds this very moment counts as nothing
+pub fn now() -> (bool, bool) {
+    let Ok(m) = MAKING.try_lock() else { return (false, false) };
+    let up = |n: &String| n.starts_with("up|"); // uponce.rs
+    (m.iter().any(|n| !up(n)), m.iter().any(up))
+}
+
 #[cfg(test)]
 mod making_tests {
     use super::making;

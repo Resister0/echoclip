@@ -17,10 +17,11 @@ export const STRIP = [1132, 220];
 export const VIOLET = "#6a4cf5";
 const STANDARD = "#7c5cff";   // what a profile has until its owner picks a colour
 /// profiles.linkcard: 1 = the banner on the cards of my links (the glow of my colours while there is none), 0 = only the stripe in
-/// my colour, 2 = no big card: Discord makes its own small one from the og: tags, with the title and the clip
+/// my colour, 2 = only the title, the description and the clip next to that stripe (until 23 Dec 2026: no card of ours at all)
 export const LINKCARD = { banner: 1, colours: 0, basic: 2 };
 /// profiles.cardhide: what its owner took off the big card, one bit each (0 = everything shows, also for profiles from before)
 export const PARTS = { who: 1, game: 2, time: 4, about: 8, follow: 16, echo: 32 };
+export const BASIC_HIDE = PARTS.who | PARTS.game | PARTS.time | PARTS.follow | PARTS.echo;
 export const partsOf = (hide) => Object.fromEntries(Object.entries(PARTS).map(([k, bit]) => [k, !(Number(hide || 0) & bit)]));
 /// { who: false, ... } -> { mask: the switches that were sent, hide: the ones of them that are off }. The others keep what they had, so an
 /// old page or another PC with yesterday's list changes only what was clicked there. null = nothing usable
@@ -35,7 +36,11 @@ export const plain = (s, max) => [...String(s || "").replace(/[\s\u200b-\u200f\u
   .replace(/[\\`*_~|>#\[\]()<@]|:(?=\/\/)/g, "\\$&").replace(/^(\d*)([-+.])/, "$1\\$2");
 const bytes = (s) => new TextEncoder().encode(s).length;
 
-/// the card as an object. c = { title, about, who, game, length, fps, color, face, strip, named, video, picture, page, origin }; named = the strip already
+/// a clip Discord won't play: the card says so instead of just showing a picture, or it looks broken (24 Dec 2026). "1.1 GB", "130 MB"
+export const sizeText = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.ceil(n / 1e6)} MB`);
+export const tooBig = (n) => `This clip is ${sizeText(n)}. Discord only plays videos up to 100 MB.`;
+
+/// the card as an object. big = the file's size when it's too big to play there, watch = its page; c = { title, about, who, game, length, fps, color, face, strip, named, video, picture, page, origin }; named = the strip already
 /// shows the name and the picture, so neither comes a second time under it; hide = the owner's cardhide
 export function cardOf(c) {
   const on = partsOf(c.hide), text = (content) => ({ type: 10, content }), FOOT = "-# Clipped with Echo, free game clipping with no ads";
@@ -43,11 +48,12 @@ export function cardOf(c) {
   const line = [!c.named && on.who && c.who, on.game && c.game, on.time && c.length].filter(Boolean).map((x) => plain(x, 80)).concat(on.time && c.fps ? `**${c.fps}**` : []).join(" · ");
   const head = [`### ${plain(c.title, 120)}`, line, on.about && plain(c.about, 200)].filter(Boolean).join("\n");
   const look = /^#[0-9a-f]{6}$/i.test(c.color || "") && c.color.toLowerCase() !== STANDARD ? c.color : VIOLET;
-  const buttons = [...(c.page && on.follow ? [link(on.who ? `Follow ${String(c.who).trim()}` : "Follow", c.page)] : []), ...(on.echo ? [link("Get Echo", `${c.origin}/download`)] : [])];
+  const buttons = [...(c.big ? [link("Watch the clip", c.watch)] : []), ...(c.page && on.follow ? [link(on.who ? `Follow ${String(c.who).trim()}` : "Follow", c.page)] : []), ...(on.echo ? [link("Get Echo", `${c.origin}/download?via=card`)] : [])];
   return { component: { type: 17, accent_color: parseInt(look.slice(1), 16), components: [
     ...(c.strip ? [{ type: 12, items: [{ media: { url: c.strip } }] }] : []),
     c.named || !on.who ? text(head) : { type: 9, components: [text(head)], accessory: { type: 11, media: { url: c.face || `${c.origin}/echo-card.png` } } },
     { type: 12, items: [{ media: { url: c.video || c.picture } }] },
+    ...(c.big ? [text(`**${tooBig(c.big)}**`)] : []),
     ...(buttons.length ? [{ type: 1, components: buttons }] : []),
     ...(on.echo ? [text(FOOT)] : []),
   ] } };
@@ -64,7 +70,7 @@ export function cardTag(c) {
 /// the strip for this clip's card, { path, named }: the banner, or the one we draw (the plain glow when the name can't be drawn). The banner never
 /// while somebody's report about the page or the clip is open, the account is paused or the plan is over
 async function stripOf(env, row, prof, origin, L) {
-  if (Number(prof.linkcard ?? 1) === 0) return { path: "" };
+  if (Number(prof.linkcard ?? 1) !== LINKCARD.banner) return { path: "" };
   const pro = await L.pro();
   if (prof.banner && prof.strip && pro && !(await L.suspension(env, prof.user_id))) {
     const open = await env.DB.prepare("SELECT 1 AS x FROM reports WHERE status = 'open' AND ((kind = 'u' AND target = ?) OR (kind = 's' AND target = ?)) LIMIT 1").bind(prof.handle, row.id).first();
@@ -83,14 +89,13 @@ export const personStrip = (env, prof, origin, L) => stripOf(env, { id: "" }, pr
 /// what serveShare puts in the head for Discord. o = { origin, name, video, picture }, L = { pro, suspension }
 export async function discordCard(env, row, prof, o, L) {
   try {
-    if (prof && Number(prof.linkcard) === LINKCARD.basic) return "";
     if (row.gate) return "";   // a password or a number of views: nothing of the clip in a card
     const off = await flagsFor(env, "site");
     if (off.includes("off:link_card")) return "";
     const game = row.game ?? folderGame(row.key), named = game && o.name.toLowerCase().startsWith(String(game).toLowerCase());
     const strip = prof && !off.includes("off:card_banner") ? await stripOf(env, row, prof, o.origin, L) : { path: "" };
     return cardTag({ title: o.name, about: row.about, who: prof ? prof.name || prof.handle : "", game: named ? "" : game, length: clipLength(row.dur), fps: fastFps(row.fps), color: prof ? pageColours(prof, false).main : "",
-      face: prof && prof.avatar ? `${o.origin}/u/${prof.handle}/avatar.jpg?v=${prof.avatar}` : "", strip: strip.path && o.origin + strip.path, named: strip.named, video: o.video, picture: o.picture, page: prof ? `${o.origin}/u/${prof.handle}` : "", origin: o.origin, hide: prof ? prof.cardhide : 0 });
+      face: prof && prof.avatar ? `${o.origin}/u/${prof.handle}/avatar.jpg?v=${prof.avatar}` : "", strip: strip.path && o.origin + strip.path, named: strip.named, video: o.video, picture: o.picture, big: o.video ? 0 : o.size, watch: o.watch, page: prof ? `${o.origin}/u/${prof.handle}` : "", origin: o.origin, hide: !prof ? 0 : Number(prof.linkcard) === LINKCARD.basic ? BASIC_HIDE : prof.cardhide });
   } catch (e) {
     console.log("link card:", e && e.message);
     return "";   // the og: card stays

@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { judge, runAlerts, countCrash, CRASH_FREE_TARGET } from "../src/alerts.js";
 
-const base = { pcs: 400, crashPcs: 0, crashLogs: 1, encPcs: 4, mem: 80, cpu: 10 };
+const base = { pcs: 400, crashPcs: 0, crashLogs: 1, encPcs: 4, saveErrs: 3, saveErrsPcs: 3, recordErrs: 3, recordErrsPcs: 3, mem: 80, cpu: 10 };
 const whats = (cur, prev) => judge(cur, prev).map((f) => f.what).sort();
 
 test("a version like the one before says nothing", () => {
@@ -25,6 +25,16 @@ test("memory, CPU and encoder failures clearly up", () => {
   assert.deepEqual(whats({ ...base, mem: 95, cpu: 16, encPcs: 20 }, base), ["cpu", "encoder", "memory"]);
 });
 
+test("clips that can't be saved: a clear jump is said, a few more are not", () => {
+  assert.deepEqual(whats({ ...base, saveErrs: 16 }, base), ["saveErrs"]);
+  assert.deepEqual(whats({ ...base, recordErrs: 40 }, base), ["recordErrs"]);
+  assert.deepEqual(whats({ ...base, saveErrs: 6 }, base), []);
+  assert.deepEqual(whats({ ...base, pcs: 100, encPcs: 1, saveErrs: 4 }, { ...base, saveErrs: 0 }), [], "four reports are no trend");
+  assert.deepEqual(whats({ ...base, saveErrs: 16, saveErrsPcs: 1 }, base), [], "one PC with a full drive");
+  // twice the PCs, twice the reports
+  assert.deepEqual(whats({ ...base, pcs: 800, saveErrs: 6 }, base), []);
+});
+
 test("the crash target is checked even without an earlier version", () => {
   assert.deepEqual(whats({ ...base, crashPcs: 5 }, null), ["crash-target"]);
 });
@@ -42,6 +52,7 @@ function db(numbers) {
         const v = this.args[0], n = numbers[v] || numbers[this.args.find((a) => numbers[a])] || {};
         if (/FROM upc/.test(sql)) return { n: (numbers[v] || {}).pcs };
         if (/FROM encfail/.test(sql)) return { n: (numbers[v] || {}).encPcs };
+        if (/FROM errrep/.test(sql)) return { n: (numbers[v] || {})[`${this.args[2]}Errs`], pcs: (numbers[v] || {})[`${this.args[2]}ErrsPcs`] };
         if (/FROM perf/.test(sql)) return { m: (numbers[v] || {}).mem, c: (numbers[v] || {}).cpu };
         if (/FROM stats/.test(sql)) { const key = this.args[1] || ""; const ver = key.split(":")[2]; const o = numbers[ver] || {}; return { n: key.startsWith("crashpc") ? o.crashPcs : o.crashLogs }; }
         return n;

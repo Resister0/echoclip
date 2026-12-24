@@ -20,6 +20,8 @@ export global Wl {
     in property <string> off;
     in property <bool> can-write;
     in property <string> why;
+    in property <string> door;
+    in property <string> fail;
     in property <bool> signed;
     in property <string> count;
     in property <[CcSaid]> said;
@@ -42,6 +44,10 @@ component Say inherits Rectangle {
     in property <color> ink;
     in property <color> dim;
     in property <bool> closes;       // an answer: it isn't there before the press on "Answer"
+    in property <string> fail;       // why the last one wasn't taken; it goes with the first letter that's changed
+    property <string> tried;
+    property <bool> failed: root.fail != "" && root.text != "" && root.text == root.tried && !root.sending;
+    property <length> fail-h: root.failed ? ft.preferred-height + 8px : 0px;
     callback sent(string);
     callback closed();
     property <bool> here: !root.closes;
@@ -49,7 +55,7 @@ component Say inherits Rectangle {
     property <float> at: root.open ? 1 : 0;
     animate at { duration: 200ms; easing: cubic-bezier(0.2, 0.8, 0.2, 1); enabled: T.motion; }
     property <length> shut-h: root.closes ? 0px : ti.preferred-height + 28px;
-    property <length> open-h: max(44px, ti.preferred-height) + 28px + 44px;
+    property <length> open-h: max(44px, ti.preferred-height) + 28px + 44px + root.fail-h;
     height: root.shut-h + (root.open-h - root.shut-h) * root.at;
     clip: true;
     border-radius: T.r-l;
@@ -68,7 +74,7 @@ component Say inherits Rectangle {
         x: 16px;
         y: 14px;
         width: parent.width - 32px;
-        height: max(self.preferred-height, root.height - 28px - 44px * root.at);
+        height: max(self.preferred-height, root.height - 28px - (44px + root.fail-h) * root.at);
         single-line: false;
         wrap: word-wrap;
         text <=> root.text;
@@ -77,11 +83,12 @@ component Say inherits Rectangle {
         selection-background-color: root.tint.with-alpha(0.45);
         selection-foreground-color: root.ink;
         key-pressed(e) => {
-            if (e.text == Key.Return && !e.modifiers.shift) { root.sent(root.text); return accept; }
+            if (e.text == Key.Return && !e.modifiers.shift) { root.tried = root.text; root.sent(root.text); return accept; }
             if (e.text == Key.Escape) { root.closed(); return accept; }
             reject
         }
     }
+    ft := Text { x: 16px; y: root.height - self.height - 48px; width: parent.width - 32px; visible: root.failed; text: root.fail; font-size: T.fs-m; color: T.bad; wrap: word-wrap; }
     if root.at > 0: HorizontalLayout {
         y: root.height - self.height - 8px;
         x: 16px;
@@ -101,8 +108,29 @@ component Say inherits Rectangle {
             opacity: self.ready ? 1 : 0.5;
             animate opacity, background { duration: 150ms; enabled: T.motion; }
             st := Text { text: root.send; font-size: T.fs-m; font-weight: 500 + T.fw; color: white; }
-            st-ta := TouchArea { enabled: sb.ready; mouse-cursor: pointer; clicked => { root.sent(root.text); } }
+            st-ta := TouchArea { enabled: sb.ready; mouse-cursor: pointer; clicked => { root.tried = root.text; root.sent(root.text); } }
         }
+    }
+}
+
+// where that box would be when somebody can't write: why, and the way to it
+component NoBox inherits Rectangle {
+    in property <string> text;
+    in property <string> word;
+    in property <color> tint;
+    in property <color> ink;
+    callback clicked();
+    height: l.preferred-height;
+    border-radius: T.r-l;
+    border-width: 1phx;
+    border-color: root.tint.mix(root.ink, 0.35).with-alpha(0.22);
+    background: root.tint.mix(root.ink, 0.35).with-alpha(0.07);
+    l := HorizontalLayout {
+        padding: 8px;
+        padding-left: 16px;
+        spacing: 12px;
+        Text { min-height: 36px; horizontal-stretch: 1; text: root.text; font-size: T.fs-l; color: root.ink.with-alpha(0.76); wrap: word-wrap; vertical-alignment: center; }
+        if root.word != "": VerticalLayout { alignment: center; Btn { small: true; text: root.word; clicked => { root.clicked(); } } }
     }
 }
 
@@ -128,6 +156,7 @@ component One inherits HorizontalLayout {
     in property <bool> can-answer;
     in property <string> owner-word;
     in property <string> answer;
+    in property <string> fail;
     in property <string> answer-hint;
     in property <bool> sending;
     in-out property <string> reply;
@@ -204,7 +233,7 @@ component One inherits HorizontalLayout {
             property <bool> asked;
             Timer { interval: 240ms; running: !field.asked; triggered => { field.asked = true; root.reach(field.absolute-position.y + field.height); } }
             padding-top: 6px;
-            Say { hint: root.answer-hint; send: Tr.t("Answer"); closes: true; sending: root.sending; tint: root.tint; ink: root.ink; dim: root.dim; text <=> root.reply; sent(t) => { root.act("reply", t); } closed => { root.act("answer", root.s.id); } }
+            Say { hint: root.answer-hint; send: Tr.t("Answer"); closes: true; fail: root.fail; sending: root.sending; tint: root.tint; ink: root.ink; dim: root.dim; text <=> root.reply; sent(t) => { root.act("reply", t); } closed => { root.act("answer", root.s.id); } }
         }
     }
 }
@@ -219,6 +248,8 @@ export component CoTalkBox inherits VerticalLayout {
     in property <string> send;
     in property <bool> can-write;
     in property <string> why;            // why there is no box to write in
+    in property <string> door;           // "signin" / "profile" = what helps there
+    in property <string> fail;           // why the server didn't take what was written
     in property <bool> signed;
     in property <string> count;
     in property <[CcSaid]> said;
@@ -255,9 +286,15 @@ export component CoTalkBox inherits VerticalLayout {
         }
     }
     if root.off != "": Text { text: root.off; font-size: T.fs-l; color: root.dim; }
-    if root.off == "" && root.can-write: Say { hint: root.hint; send: root.send; sending: root.sending; tint: root.tint; ink: root.ink; dim: root.dim; text <=> root.draft; sent(t) => { root.act("say", t); } closed => { root.closed(); } }
-    if root.off == "" && !root.can-write && root.why != "": HorizontalLayout { alignment: start; spacing: 12px; Text { text: root.why; font-size: T.fs-l; color: root.dim; vertical-alignment: center; } if !root.signed: Btn { small: true; text: Tr.t("Sign in"); clicked => { Co.act("signin", ""); } } }
-    if root.off == "" && root.said.length == 0 && root.can-write: Text { text: root.none; font-size: T.fs-l; color: root.dim; }
+    if root.off == "" && root.can-write: Say { fail: root.answer == "" ? root.fail : ""; hint: root.hint; send: root.send; sending: root.sending; tint: root.tint; ink: root.ink; dim: root.dim; text <=> root.draft; sent(t) => { root.act("say", t); } closed => { root.closed(); } }
+    if root.off == "" && !root.can-write && root.why != "": NoBox {
+        text: root.why;
+        word: root.door == "signin" ? Tr.t("Sign in") : root.door == "profile" ? Tr.t("Make my profile") : "";
+        tint: root.tint;
+        ink: root.ink;
+        clicked => { Co.act("signin", ""); }
+    }
+    if root.off == "" && root.said.length == 0: Text { text: root.none; font-size: T.fs-l; color: root.dim; }
     VerticalLayout {
         for s in root.said: One {
             s: s;
@@ -265,7 +302,8 @@ export component CoTalkBox inherits VerticalLayout {
             dim: root.dim;
             tint: root.tint;
             back: root.back;
-            can-answer: root.can-write || !root.signed;
+            can-answer: root.can-write || root.door == "signin" || root.door == "profile";
+            fail: root.fail;
             owner-word: root.owner-word;
             answer: root.answer;
             answer-hint: root.answer-hint;
