@@ -67,6 +67,7 @@ export global Cc {
     // see src/community/clip.rs
     callback act(string, string);
     callback seek(float, bool);          // 0..1, still dragging
+    callback sight(bool);                // is the player in the window, or scrolled away
     callback wide(length, length);       // how wide the picture is, and how round its corners are
 }
 
@@ -278,7 +279,10 @@ component Screen inherits Rectangle {
     // no `clip` here: it cut everything out again for each picture of the clip. The pictures come with round corners (play.rs), and what lies
     // over the whole player has the same ones
     border-radius: root.big ? 0px : 20px;
-    init => { Cc.wide(self.width, self.border-radius); }
+    // scrolled down to the comments, or under the lower edge of a small window: no pictures are made then
+    property <bool> seen: root.big || (root.absolute-position.y + root.height > 52px && root.absolute-position.y < Over.win-h);
+    changed seen => { Cc.sight(self.seen); }
+    init => { Cc.wide(self.width, self.border-radius); Cc.sight(self.seen); }
     changed width => { Cc.wide(self.width, self.border-radius); }
     // the bar goes away when the mouse rests, and at once when it leaves the picture
     rest := Timer { interval: 2200ms; running: false; triggered => { self.running = false; root.still = true; } }
@@ -331,6 +335,7 @@ component Screen inherits Rectangle {
             y: parent.height - self.height;
             height: 104px;
             opacity: root.show ? 1 : 0;
+            visible: self.opacity > 0.01;   // see-through it was still drawn for each picture, into a layer of its own
             animate opacity { duration: root.show ? 100ms : 250ms; enabled: T.motion; }
             background: @linear-gradient(0deg, #000000cc 0%, #00000000 100%);
             border-bottom-left-radius: root.border-radius;

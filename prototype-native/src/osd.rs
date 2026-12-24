@@ -18,6 +18,16 @@ pub const BAND: f32 = 262.0;
 const STRIP: f32 = 66.0;
 const CTL: f32 = 57.0;
 
+/// Where the line is, read only while the controls show. The window is drawn again when something changes that was read for the last drawing:
+/// in fullscreen with the controls hidden that was the line, 60 times a second, under a video that covers everything (24 Dec 2026).
+pub fn line(shows: bool, now: impl Fn() -> f32) -> f32 {
+    thread_local!(static LAST: std::cell::Cell<f32> = const { std::cell::Cell::new(0.0) });
+    if shows {
+        LAST.set(now());
+    }
+    LAST.get()
+}
+
 /// what to draw (logical px unless said otherwise)
 #[derive(Clone, PartialEq, Default)]
 pub struct State {

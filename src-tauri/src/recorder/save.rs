@@ -12,14 +12,19 @@ pub(super) fn ffmpeg_save() -> Command {
     #[allow(unused_mut)]
     let mut c = sys_cmd("ffmpeg");
     c.arg("-nostdin");
+    behind(&mut c);
+    c
+}
+
+/// this program runs behind a game and the window
+pub(super) fn behind(c: &mut Command) {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         c.creation_flags(0x0800_0000 | 0x0000_4000); // CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS
     }
     #[cfg(target_os = "linux")]
-    crate::linuxutil::background(&mut c); // the same on Linux: its own session at nice 10, lowest disk priority
-    c
+    crate::linuxutil::background(c); // the same on Linux: its own session at nice 10, lowest disk priority
 }
 
 thread_local! {
@@ -33,9 +38,20 @@ pub(super) fn quietly<T>(f: impl FnOnce() -> T) -> T {
     QUIET.set(was);
     r
 }
-/// ffmpeg for a copy: as fast as it can when somebody waits for a link
+/// `f` inside `quietly` starts something a person is waiting for after all
+pub(super) fn aloud<T>(f: impl FnOnce() -> T) -> T {
+    let was = QUIET.replace(false);
+    let r = f();
+    QUIET.set(was);
+    r
+}
+/// `c` goes behind a game when this is work nobody waits for
+pub(super) fn maybe_behind(c: &mut Command) {
+    if QUIET.get() { behind(c) }
+}
+/// ffmpeg for a copy: as fast as it can when somebody waits for a link, unless a game runs
 pub(super) fn ffmpeg_copy() -> Command {
-    if QUIET.get() { ffmpeg_save() } else { super::ffmpeg() }
+    if QUIET.get() || super::gamenow::runs() { ffmpeg_save() } else { super::ffmpeg() }
 }
 
 /// Video timing of one buffer segment (mpegts), read straight from the file's PES headers (no ffprobe):

@@ -20,6 +20,7 @@ export global Play {
     in-out property <string> title;
     in-out property <bool> paused;
     in-out property <float> progress;      // 0..1, Rust sends where it will be at the NEXT poll (250 ms ahead)
+    in-out property <float> line;          // the same for drawing: only steps when it moves a pixel (pl_clock.rs)
     in-out property <bool> snap;           // true = jump there now (open / seek / pause), false = glide
     in-out property <float> duration;      // seconds
     in-out property <string> time-text;
@@ -1553,7 +1554,7 @@ export component PlayerView inherits Rectangle {
             property <int> tip-idx: -1;
             property <float> hover: clamp(sa.mouse-x / max(1px, self.width), 0, 1);
             // Rust moves it every frame while playing (pl_clock.rs, snap); the glide is for the rest
-            property <float> glide: Play.progress;
+            property <float> glide: Play.line;
             animate glide {
                 duration: Play.snap ? 0ms : 250ms;
                 easing: linear;

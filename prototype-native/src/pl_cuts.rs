@@ -163,11 +163,11 @@ pub fn wire(app: &AppWindow, player: Rc<RefCell<Player>>) {
         }
         let Ok(pb) = p.try_borrow() else { return };
         let Some(m) = pb.mpv.as_ref() else { return };
-        if m.get("pause").as_deref() == Some("yes") {
+        if m.val("pause").as_deref() == Some("yes") {
             return;
         }
-        let d = m.get_f64("duration").unwrap_or(pb.duration);
-        let Some(pos) = m.get_f64("time-pos") else { return };
+        let d = m.val_f64("duration").unwrap_or(pb.duration);
+        let Some(pos) = m.val_f64("time-pos") else { return };
         if d <= 0.0 {
             return;
         }

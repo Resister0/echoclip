@@ -260,5 +260,5 @@ pub fn wire(app: &AppWindow, store: Rc<RefCell<Store>>, r: Rc<dyn Fn()>) {
             }
         }
     });
-    crate::idle::keep(t); // pauses while Echo is hidden in the tray
+    crate::idle::keep_front(t); // only while Echo is in front
 }

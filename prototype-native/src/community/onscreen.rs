@@ -62,7 +62,7 @@ pub fn put(p: Place, b: Frame) -> Option<Image> {
     if OLD_WAY.get() || crate::crashmark::off("clip_texture") {
         // the switch can come and go while a clip plays: my texture isn't what the window shows then
         SLOTS.with(|s| s.borrow_mut()[p as usize].up = false);
-        return Some(Image::from_rgba8(b));
+        return Some(b.image());
     }
     SLOTS.with(|s| {
         let s = &mut s.borrow_mut()[p as usize];
@@ -77,7 +77,7 @@ pub fn begins() {
 }
 /// what the player's side knows about the clip on its page
 pub fn made(m: &Made, playing: bool) {
-    let line = SHOWN.with(|s| s.borrow_mut().as_mut().and_then(|x| x.line(m, playing, Instant::now())));
+    let line = SHOWN.with(|s| s.borrow_mut().as_mut().and_then(|x| x.line(m, playing, Instant::now(), super::pcload::now)));
     if let Some(l) = line {
         SHOWN.with(|s| *s.borrow_mut() = None);
         crate::lib_net::log_line(&l);
@@ -124,7 +124,7 @@ pub fn draw(gl: Option<&glow::Context>, show: impl Fn(Place, Option<Image>)) {
         let Some((gl, tex)) = made else {
             OLD_WAY.set(true);
             crate::lib_net::log_line("community: no texture for the clip - each picture goes the old way");
-            show(p, Some(Image::from_rgba8(b)));
+            show(p, Some(b.image()));
             continue;
         };
         let whole = SLOTS.with(|s| s.borrow_mut()[p as usize].filled(b, tex, size));

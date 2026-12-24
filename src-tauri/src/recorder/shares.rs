@@ -55,7 +55,11 @@ impl Recorder {
         // 100 MB, anything over 250 MB) gets it made NEXT to the upload instead of after it (33 s at the end before).
         // shrink_clip keeps it, so discord_preview finds it ready; not needed after all = thrown away.
         let size = fs::metadata(path).map(|m| m.len()).unwrap_or(0);
-        let early = !self.settings().ec_token.is_empty() && (size > 250_000_000 || (is_av1(path) && size > 100_000_000));
+        // (not for a clip that has its link already: the whole copy was made and thrown away, 24 Dec 2026)
+        let linked = self.rel_of(path).is_some_and(|rel| self.links().get(&rel).is_some_and(|e| e.sig == self.link_sig(&rel)));
+        // on a PC with few threads the two copies at once only slowed each other down: there the Discord one is made after the link
+        let room = std::thread::available_parallelism().map_or(1, |n| n.get()) > 4;
+        let early = !linked && room && !self.settings().ec_token.is_empty() && (size > 250_000_000 || (is_av1(path) && size > 100_000_000));
         // its progress fills the end of the bar (90-98 %) when the link is ready before it
         let made = std::sync::atomic::AtomicU32::new(0);
         // a Discord copy running next to the upload stops with "Cancel" too
@@ -569,7 +573,7 @@ impl Recorder {
         let gpu = cfg!(windows) && av1 && style == "off" && cloudsave::tv_bt709(src);
         let run = |venc: &[&str], hw: bool| -> bool {
             if skip_enc(venc) { return false; }
-            let mut c = ffmpeg();
+            let mut c = super::save::ffmpeg_copy();
             c.args(["-hide_banner", "-loglevel", "error", "-y"]);
             if hw { c.args(cloudsave::AMF_DEC); }
             c.arg("-i").arg(src).args(["-map", "0:v:0"]);
@@ -577,7 +581,7 @@ impl Recorder {
             if !hw { c.args(["-vf", &graph]); }
             c.args(venc).args(["-b:v", &b, "-maxrate", &b]).args(TV_TAGS)
                 .args(["-movflags", "+faststart", "-progress", "pipe:1", "-nostats", "-f", "mp4"]).arg(&tmp);
-            ffmpeg_watch(&mut c, dur, progress, &|| false) && fs::metadata(&tmp).map_or(false, |m| m.len() > 0)
+            ffmpeg_watch("share copy", &mut c, dur, progress, &|| false) && fs::metadata(&tmp).map_or(false, |m| m.len() > 0)
                 && (!hw || cloudsave::video_secs(&tmp) >= cloudsave::video_secs(src) * 0.97)
         };
         let ok = (gpu && run(&["-c:v", "h264_amf", "-frame_skipping", "0", "-quality", "speed"], true))

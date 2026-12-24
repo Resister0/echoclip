@@ -129,10 +129,10 @@ pub fn disk_tick(a: &AppWindow, lib: &std::rc::Rc<crate::library::LibModel>, roo
     let root = root.to_path_buf();
     let (w, lib) = (a.as_weak(), lib.clone());
     crate::lib_net::bg(
-        move || crate::library::disk_scan(&r2, known),
+        move || crate::diskscan::look(&r2, known),
         move |scan| {
             SYNC_BUSY.with(|b| b.set(false));
-            let Some(a) = w.upgrade() else { return };
+            let (Some(a), Some(scan)) = (w.upgrade(), scan) else { return }; // None = nothing changed
             if !lib.sync_apply(&root, scan) {
                 return;
             }

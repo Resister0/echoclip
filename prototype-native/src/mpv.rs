@@ -41,6 +41,7 @@ pub const P_FLIP_Y: c_int = 4;
 pub const P_X11_DISPLAY: c_int = 8;
 pub const P_WL_DISPLAY: c_int = 9;
 pub const P_BLOCK_FOR_TARGET_TIME: c_int = 12;
+pub const P_SKIP_RENDERING: c_int = 13;
 pub const P_SW_SIZE: c_int = 17;
 pub const P_SW_FORMAT: c_int = 18;
 pub const P_SW_STRIDE: c_int = 19;
@@ -984,6 +985,21 @@ impl Mpv {
         ];
         // SAFETY: rc is non-null (checked above) and buf holds stride * h bytes (checked above).
         unsafe { (self.api.rc_render)(self.rc, params.as_mut_ptr()) >= 0 }
+    }
+
+    /// take the new picture without drawing it: mpv goes on in time, and the next `render_sw` draws the newest one
+    pub fn skip_sw(&self) {
+        if self.rc.is_null() {
+            return;
+        }
+        let (mut skip, mut block): (c_int, c_int) = (1, 0);
+        let mut params = [
+            RenderParam { kind: P_SKIP_RENDERING, data: &mut skip as *mut c_int as *mut c_void },
+            RenderParam { kind: P_BLOCK_FOR_TARGET_TIME, data: &mut block as *mut c_int as *mut c_void },
+            RenderParam { kind: P_INVALID, data: ptr::null_mut() },
+        ];
+        // SAFETY: rc is non-null (checked above); both values live until the call is over.
+        unsafe { (self.api.rc_render)(self.rc, params.as_mut_ptr()) };
     }
 
     /// true = mpv draws into an OpenGL texture (texture mode): dropping it needs the window's GL context current

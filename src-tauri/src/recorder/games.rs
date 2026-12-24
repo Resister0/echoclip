@@ -98,7 +98,7 @@ pub fn game_in_front() -> Option<(String, u32, String)> {
         return Some((name, pid, crate::winutil::exe_path(pid).unwrap_or_default()));
     }
     #[cfg(target_os = "linux")]
-    return linux_game();
+    return super::gamelook::game(false);
     #[allow(unreachable_code)]
     None
 }

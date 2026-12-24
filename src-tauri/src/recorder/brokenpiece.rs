@@ -161,7 +161,16 @@ pub(super) mod tests {
         let gone = std::path::Path::new("/no/such/piece.ts");
         assert!(!usable(gone, &mut left) && !is_held(gone));
         assert_eq!(left, PATIENCE);
-        // a folder in its place can't be read, like a file another program has open
+        // there and not readable: on Windows a file another program has open for itself, elsewhere a folder in its place
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            let own = std::fs::OpenOptions::new().read(true).share_mode(0).open(&empty).unwrap();
+            assert!(is_held(&empty));
+            drop(own);
+            assert!(!is_held(&empty));
+        }
+        #[cfg(not(windows))]
         assert!(is_held(&std::env::temp_dir()));
         let _ = std::fs::remove_file(empty);
     }

@@ -11,9 +11,10 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 /// Run ffmpeg `c` (with "-progress pipe:1 -nostats" in its options) until it ends: `progress` gets 0..1 of `dur`
-/// seconds from its out_time_us lines, `cancel` stops it. true = it finished OK. (10 Nov 2026)
-pub(crate) fn ffmpeg_watch(c: &mut Command, dur: f64, progress: &dyn Fn(f64), cancel: &dyn Fn() -> bool) -> bool {
+/// seconds from its out_time_us lines, `cancel` stops it, `what` names it in the log. true = it finished OK. (10 Nov 2026)
+pub(crate) fn ffmpeg_watch(what: &'static str, c: &mut Command, dur: f64, progress: &dyn Fn(f64), cancel: &dyn Fn() -> bool) -> bool {
     let Ok(mut ch) = c.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn() else { return false };
+    let _job = super::jobname::started(ch.id(), what);
     let (said, mut stopped) = (listen(&mut ch), false);
     let us = Arc::new(std::sync::atomic::AtomicU64::new(0));
     let reader = ch.stdout.take().map(|out| {

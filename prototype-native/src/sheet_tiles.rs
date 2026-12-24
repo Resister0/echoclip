@@ -34,8 +34,8 @@ pub fn set(pl: &Play, img: slint::Image, tw: i32, th: i32) {
     let Some(src) = src else { return };
     std::thread::spawn(move || {
         let tiles: Option<Vec<Tile>> = match src {
-            Ok(b) => cut(b.as_bytes(), b.width(), b.height(), 3, tw, th).map(|t| t.into_iter().map(Tile::Rgb).collect()),
-            Err(b) => cut(b.as_bytes(), b.width(), b.height(), 4, tw, th).map(|t| t.into_iter().map(Tile::Rgba).collect()),
+            Ok(b) => cut(b.as_bytes(), b.width(), b.height(), 3, tw, th).map(|t| t.into_iter().map(|(px, w, h)| Tile::Rgb(slint::SharedPixelBuffer::clone_from_slice(&px, w, h))).collect()),
+            Err(b) => cut(b.as_bytes(), b.width(), b.height(), 4, tw, th).map(|t| t.into_iter().map(|(px, w, h)| Tile::Rgba(slint::SharedPixelBuffer::clone_from_slice(&px, w, h))).collect()),
         };
         let Some(tiles) = tiles else { return };
         let _ = slint::invoke_from_event_loop(move || {
@@ -46,8 +46,8 @@ pub fn set(pl: &Play, img: slint::Image, tw: i32, th: i32) {
             let imgs: Vec<slint::Image> = tiles
                 .into_iter()
                 .map(|t| match t {
-                    Tile::Rgb((px, w, h)) => slint::Image::from_rgb8(slint::SharedPixelBuffer::clone_from_slice(&px, w, h)),
-                    Tile::Rgba((px, w, h)) => slint::Image::from_rgba8(slint::SharedPixelBuffer::clone_from_slice(&px, w, h)),
+                    Tile::Rgb(px) => slint::Image::from_rgb8(px),
+                    Tile::Rgba(px) => slint::Image::from_rgba8(px),
                 })
                 .collect();
             use slint::ComponentHandle;
@@ -65,8 +65,8 @@ pub fn clear(pl: &Play) {
 }
 
 enum Tile {
-    Rgb((Vec<u8>, u32, u32)),
-    Rgba((Vec<u8>, u32, u32)),
+    Rgb(slint::SharedPixelBuffer<slint::Rgb8Pixel>),
+    Rgba(slint::SharedPixelBuffer<slint::Rgba8Pixel>),
 }
 
 /// cut the sheet (`bpp` bytes per pixel, rows packed) into its 60 pictures of tw x th, row by row

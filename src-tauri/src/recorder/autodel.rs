@@ -31,7 +31,7 @@ impl CloudState {
 /// Trash bring the clip back, and it came back bare (the library's own Delete keeps them too).
 pub(super) fn drop_caches(thumbs: &Path, stem: &str) {
     let tracks = (0..6).map(|t| format!("a{t}.m4a"));
-    for end in ["jpg", "dur", "strip.jpg", "strip3.jpg", "levels.json"].map(String::from).into_iter().chain(tracks) {
+    for end in ["jpg", "dur", "strip.jpg", "strip3.jpg", "levels.json", "edsound.json"].map(String::from).into_iter().chain(tracks) {
         let _ = fs::remove_file(thumbs.join(format!("{stem}.{end}")));
     }
 }

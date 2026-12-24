@@ -1,5 +1,6 @@
 //! What stands where on the Community pages: the server's lists read into plain values, and the rules for the order. Which games
 //! somebody clips or opens is only looked at here, on this PC; the server is never told.
+use super::gamelist::key;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 
@@ -292,12 +293,14 @@ pub struct Row {
 }
 
 /// The five games in the sidebar: the ones opened most here in the last month, then the popular ones in the server's order.
-/// Only games with public clips.
-pub fn side(games: &[Game], m: &Memory, now: i64) -> Vec<Row> {
+/// Only games with public clips. A popular one that already stands there (`stay`, see in_place) isn't put out by another popular one: right
+/// after the start the list from last time is replaced by the server's, and a game went while I looked at it (24 Dec 2026).
+pub fn side(games: &[Game], m: &Memory, now: i64, stay: &[(String, bool)]) -> Vec<Row> {
     let mine = |g: &Game| m.opened.get(&g.name).filter(|x| now - x.1 < FRESH).copied();
     let mut own: Vec<&Game> = games.iter().filter(|g| mine(g).is_some()).collect();
     own.sort_by_key(|g| std::cmp::Reverse(mine(g)));
-    let rest = games.iter().filter(|g| mine(g).is_none());
+    let mut rest: Vec<&Game> = games.iter().filter(|g| mine(g).is_none()).collect();
+    rest.sort_by_key(|g| !stay.iter().any(|s| s.0 == g.name));
     own.into_iter().chain(rest).take(SIDE).map(|g| Row { new: m.news(&g.name, &g.at), popular: mine(g).is_none(), game: g.clone() }).collect()
 }
 
@@ -319,10 +322,12 @@ pub fn in_place(mut rows: Vec<Row>, stay: &mut Vec<(String, bool)>) -> Vec<Row> 
 }
 
 /// The Games page: the ones I clip first (`mine` = the Library's game folders), then the others, busiest first or by name.
+/// A folder on Windows can't have a colon, so "SCP Secret Laboratory" there is "SCP: Secret Laboratory" on the page.
 pub fn all_games(games: &[Game], mine: &[String], by_name: bool, find: &str) -> (Vec<Game>, Vec<Game>) {
     let low = |s: &str| s.trim().to_lowercase();
-    let (find, mine): (String, Vec<String>) = (low(find), mine.iter().map(|m| low(m)).collect());
-    let (own, mut rest): (Vec<Game>, Vec<Game>) = games.iter().filter(|g| low(&g.name).contains(&find)).cloned().partition(|g| mine.contains(&low(&g.name)));
+    let (words, find, mine) = (key(find), low(find), mine.iter().map(|m| key(m)).filter(|m| !m.is_empty()).collect::<Vec<_>>());
+    let found = |g: &&Game| low(&g.name).contains(&find) || (!words.is_empty() && key(&g.name).contains(&words));
+    let (own, mut rest): (Vec<Game>, Vec<Game>) = games.iter().filter(found).cloned().partition(|g| mine.contains(&key(&g.name)));
     if by_name {
         rest.sort_by_key(|g| low(&g.name));
     }
@@ -387,20 +392,40 @@ mod tests {
     fn the_sidebar_starts_with_the_popular_games_and_fills_up_with_the_opened_ones() {
         let games: Vec<Game> = ["A", "B", "C", "D", "E", "F", "G"].iter().map(|n| g(n, &[NOW - 10])).collect();
         let mut m = Memory::default();
-        let r = side(&games, &m, NOW);
+        let r = side(&games, &m, NOW, &[]);
         assert_eq!(names(&r), ["A", "B", "C", "D", "E"]);
         assert!(r.iter().all(|x| x.popular && x.new == 0), "never looked = no numbers on the first day");
         m.open("G", NOW - 100);
         m.open("C", NOW - 90);
         m.open("G", NOW - 80);
-        let r = side(&games, &m, NOW);
+        let r = side(&games, &m, NOW, &[]);
         assert_eq!(names(&r), ["G", "C", "A", "B", "D"]);
         assert_eq!(r.iter().map(|x| x.popular).collect::<Vec<_>>(), [false, false, true, true, true]);
         assert_eq!((r[0].new, r[2].new), (1, 0));
         // a game without public clips anymore is gone, one not opened for a month is a popular one again
-        assert_eq!(names(&side(&games[..2], &m, NOW)), ["A", "B"]);
-        assert!(side(&games, &m, NOW + 40 * DAY).iter().all(|x| x.popular));
-        assert!(side(&[], &m, NOW).is_empty());
+        assert_eq!(names(&side(&games[..2], &m, NOW, &[])), ["A", "B"]);
+        assert!(side(&games, &m, NOW + 40 * DAY, &[]).iter().all(|x| x.popular));
+        assert!(side(&[], &m, NOW, &[]).is_empty());
+    }
+
+    /// as draw.rs does it
+    fn placed(games: &[Game], m: &Memory, stay: &mut Vec<(String, bool)>) -> Vec<Row> {
+        in_place(side(games, m, NOW, stay), stay)
+    }
+
+    #[test]
+    fn the_servers_list_puts_no_game_out_that_stands_there() {
+        let l = |n: &[&str]| n.iter().map(|n| g(n, &[])).collect::<Vec<Game>>();
+        let (mut m, mut stay) = (Memory::default(), vec![]);
+        m.open("Roblox", NOW - 100);
+        // the list from last time, then the server's with a new game in between
+        placed(&l(&["Minecraft", "Roblox", "FiveM", "SCP", "RE4"]), &m, &mut stay);
+        let new = l(&["Minecraft", "Roblox", "Rust", "FiveM", "SCP", "RE4"]);
+        assert_eq!(names(&placed(&new, &m, &mut stay)), ["Roblox", "Minecraft", "FiveM", "SCP", "RE4"]);
+        assert_eq!(names(&placed(&new, &m, &mut vec![])), ["Roblox", "Minecraft", "Rust", "FiveM", "SCP"], "back on Home");
+        // a game that has no clips any more goes, and its place is free
+        let gone = l(&["Minecraft", "Roblox", "Rust", "FiveM", "SCP"]);
+        assert_eq!(names(&placed(&gone, &m, &mut stay)), ["Roblox", "Minecraft", "FiveM", "SCP", "Rust"]);
     }
 
     #[test]
@@ -410,18 +435,18 @@ mod tests {
         for n in ["B", "A", "B"] {
             m.open(n, NOW - 100);
         }
-        assert_eq!(names(&in_place(side(&games, &m, NOW), &mut stay)), ["B", "A", "C", "D", "E"], "the start: opened most first");
+        assert_eq!(names(&placed(&games, &m, &mut stay)), ["B", "A", "C", "D", "E"], "the start: opened most first");
         for (i, n) in ["A", "A", "C", "C", "C", "C"].iter().enumerate() {
             m.open(n, NOW - 50 + i as i64);
-            let r = in_place(side(&games, &m, NOW), &mut stay);
+            let r = placed(&games, &m, &mut stay);
             assert_eq!(names(&r), ["B", "A", "C", "D", "E"]);
             assert!(r[2].popular, "the flame stays with it as long");
         }
         assert!(in_place(vec![], &mut stay).is_empty() && stay.len() == 5, "nothing loaded for a moment");
         // one from the Games page comes in at the end, the others stay
         m.open("F", NOW);
-        assert_eq!(names(&in_place(side(&games, &m, NOW), &mut stay)), ["B", "A", "C", "D", "F"]);
-        let r = in_place(side(&games, &m, NOW), &mut vec![]);
+        assert_eq!(names(&placed(&games, &m, &mut stay)), ["B", "A", "C", "D", "F"]);
+        let r = placed(&games, &m, &mut vec![]);
         assert_eq!(names(&r), ["C", "A", "B", "F", "D"], "back on Home: sorted anew");
         assert!(!r[0].popular);
     }
@@ -464,6 +489,12 @@ mod tests {
         assert_eq!((n(own), n(rest)), (vec![], vec!["Dota 2".to_string()]));
         let all: Vec<String> = games.iter().map(|g| g.name.clone()).collect();
         assert!(all_games(&games, &all, false, "").1.is_empty());
+        // the folder's name without the colon, and a search that leaves it out
+        let scp = [g("SCP: Secret Laboratory", &[]), g("Portal 2", &[])];
+        let (own, rest) = all_games(&scp, &["SCP Secret Laboratory".into(), "Portal".into(), "???".into()], false, "");
+        assert_eq!((n(own), n(rest)), (vec!["SCP: Secret Laboratory".into()], vec!["Portal 2".to_string()]));
+        assert_eq!(n(all_games(&scp, &[], false, "scp secret").1), ["SCP: Secret Laboratory"]);
+        assert!(all_games(&scp, &[], false, "??").1.is_empty());
     }
 
     #[test]

@@ -23,9 +23,18 @@ pub struct Now {
     pub full: bool,
     pub started: bool,
     pub same: bool,
+    /// Echo has been behind another window for a minute
+    pub behind: bool,
+    /// a trim, cuts or a highlight are set on it
+    pub touched: bool,
 }
 
 pub fn next(n: Now) -> Next {
+    // Left open behind a game, the paused clip kept mpv running (about 110 MB, and as much on the graphics card) and stood in the way of the
+    // memory trim (24 Dec 2026). Its still looks the same, and it's loaded again when Echo comes back.
+    if n.behind && !n.started && !n.touched && !n.full && (n.inline || !n.open) {
+        return if n.open { Next::Close } else { Next::Nothing };
+    }
     if !n.open {
         return if n.shown && n.on_pc && n.settled { Next::Load } else { Next::Nothing };
     }
@@ -46,7 +55,7 @@ pub fn next(n: Now) -> Next {
 mod tests {
     use super::*;
 
-    const HOME: Now = Now { shown: true, on_pc: true, settled: true, open: false, inline: false, full: false, started: false, same: false };
+    const HOME: Now = Now { shown: true, on_pc: true, settled: true, open: false, inline: false, full: false, started: false, same: false, behind: false, touched: false };
 
     #[test]
     fn a_cloud_clip_is_not_loaded_before_play() {
@@ -62,6 +71,17 @@ mod tests {
         assert_eq!(next(loaded), Next::Load);
         assert_eq!(next(Now { same: true, ..loaded }), Next::Nothing);
         assert_eq!(next(Now { on_pc: false, ..loaded }), Next::Close);
+    }
+
+    #[test]
+    fn behind_a_game_the_paused_clip_goes() {
+        let paused = Now { open: true, inline: true, same: true, ..HOME };
+        assert_eq!(next(Now { behind: true, ..paused }), Next::Close);
+        assert_eq!(next(Now { behind: true, ..HOME }), Next::Nothing);
+        // what plays there stays (a second screen), so does the big player and fullscreen, and a trim somebody set without pressing play
+        for kept in [Now { started: true, ..paused }, Now { touched: true, ..paused }, Now { full: true, ..paused }, Now { inline: false, ..paused }] {
+            assert_eq!(next(Now { behind: true, ..kept }), Next::Nothing);
+        }
     }
 
     #[test]

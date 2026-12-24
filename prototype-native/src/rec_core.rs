@@ -835,6 +835,8 @@ fn draw_status(a: &AppWindow) {
             if out.is_empty() {
                 a.set_rail_health("".into());
             }
+        } else if crate::idle::asleep() {
+            crate::cloud_live::health_rests(); // in the tray nobody sees it: no look at the drive and the pieces every 4 s (24 Dec 2026)
         } else {
             // the buffer folder and free space are read on a worker every 4 s (Echo's get_status)
             let (age, free) = crate::bgwork::health(r, std::path::Path::new(&cfg.clips_dir));
@@ -1020,8 +1022,7 @@ pub fn do_save(seconds: Option<u32>) -> Result<String, String> {
                 let n = rec.wipe_buffer();
                 recorder::log_line(&format!("buffer emptied after the clip ({n} segments)"));
             }
-            strip_soon(p);
-            SYNC_SOON.store(true, Ordering::Relaxed);
+            crate::gamecheck::clip_saved(&cfg.cloud_upload);
         }
         Err(e) => {
             recorder::play_sound(Sound::Failed, &cfg, false);
@@ -1086,24 +1087,13 @@ pub fn auto_save(mo: &crate::autoclip::Moment, before: f64, tag: bool, popup: bo
             recorder::play_sound(Sound::Auto, &cfg, false);
             if popup { crate::popup::show("Auto-clip saved", &match game { Some(g) => format!("{} · {g}", mo.label), None => mo.label.clone() }, true, &icon); }
             crate::discord::CLIPS.fetch_add(1, Ordering::Relaxed);
-            strip_soon(p);
-            SYNC_SOON.store(true, Ordering::Relaxed);
+            crate::gamecheck::clip_saved(&cfg.cloud_upload);
         }
         Err(e) => recorder::log_line(&format!("auto-clips: {}: not saved: {e}", mo.label)),
     }
     let ok = r.is_ok();
     push(Ev::Saved(Some(id), r));
     ok
-}
-
-fn strip_soon(p: &str) {
-    let p = p.to_string();
-    std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_secs(2));
-        if let Some(r) = rec() {
-            let _ = r.filmstrip(&p);
-        }
-    });
 }
 
 pub fn do_screenshot() -> Result<String, String> {
@@ -1194,8 +1184,8 @@ pub fn session_for(game: &str) -> Result<Option<String>, String> {
         match &r {
             Ok(Some(p)) => {
                 let _ = rec.thumb(p);
-                strip_soon(p);
                 recorder::play_sound(Sound::Mark, &cfg, false);
+                crate::gamecheck::clip_saved(&cfg.cloud_upload);
                 toast("Recording saved", &std::path::Path::new(p).file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default(), true);
             }
             Err(e) => toast("Recording failed", e, false),
@@ -1379,6 +1369,7 @@ fn watch_loop() {
             if game.as_ref().is_some_and(|g| !winutil::pid_alive(g.1)) {
                 game = None;
                 SYNC_SOON.store(true, Ordering::Relaxed);
+                crate::gamecheck::game_closed(&cfg.cloud_upload);
             }
             if game.is_none() || (game_hwnd != 0 && !winutil::window_alive(game_hwnd)) {
                 game_hwnd = 0;
@@ -1392,6 +1383,7 @@ fn watch_loop() {
             if game.as_ref().map_or(true, gone) {
                 if game.take().is_some() {
                     SYNC_SOON.store(true, Ordering::Relaxed);
+                    crate::gamecheck::game_closed(&cfg.cloud_upload);
                 }
                 if let Some((name, pid, exe)) = flat.unwrap_or_else(recorder::game_in_front) {
                     recorder::log_line(&format!("game: {name} (pid {pid})"));
@@ -1402,6 +1394,7 @@ fn watch_loop() {
         }
         if let Some(g) = &game {
             *rec.last_game.lock().unwrap() = Some((g.0.clone(), Instant::now()));
+            recorder::gamenow::seen();
         }
         crate::headset::look();
         crate::keys::apply(cfg.keys_on_clips, cfg.buffer_seconds() as f64);
@@ -1598,12 +1591,15 @@ fn background_loops() {
             rec.stop_idle_serve(600);
             // faster-share-links: the smaller copies of share-first uploads (Echo Cloud), on a thread of their own
             if rec.swaps_waiting() { std::thread::spawn(move || rec.run_swaps()); }
-            if !crate::gamecheck::sync_due(SYNC_SOON.load(Ordering::Relaxed), last.elapsed().as_secs()) { // within 30 s
+            let clip = crate::gamecheck::clip_waits();
+            let rests = (crate::idle::in_tray() || recorder::gamenow::runs()) && !rec.cloud_has_work();
+            if !crate::gamecheck::sync_due(clip || SYNC_SOON.load(Ordering::Relaxed), last.elapsed().as_secs(), rests) { // within 30 s
                 continue;
             }
             SYNC_SOON.store(false, Ordering::Relaxed);
+            if clip { crate::gamecheck::clip_taken(); }
             last = Instant::now();
-            let _ = rec.cloud_sync(); // the library follows the disk; cloud.json changes show with cloud code
+            let _ = rec.cloud_sync_behind(); // the library follows the disk; cloud.json changes show with cloud code
         }
     });
     std::thread::spawn(|| loop {

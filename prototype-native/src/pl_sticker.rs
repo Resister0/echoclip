@@ -7,7 +7,6 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::sync::Arc;
 
 mod colr;
 mod emoji;
@@ -252,11 +251,13 @@ struct Decoded {
 thread_local! {
     /// file -> decoded (None = being decoded / failed)
     static CACHE: RefCell<HashMap<String, Option<Rc<Decoded>>>> = RefCell::new(HashMap::new());
+    /// goes up when the editor closes: a picture read until then isn't kept
+    static GEN: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
     /// overlay id -> (what it shows, where, its pixels - must stay alive while mpv shows them)
     static SHOWN: RefCell<HashMap<usize, (String, (i32, i32), Vec<u8>)>> = RefCell::new(HashMap::new());
 }
 
-fn decode(ff: PathBuf, src: String) -> Option<(u32, u32, Vec<Vec<u8>>)> {
+fn decode(ff: PathBuf, src: String) -> Option<(u32, u32, Vec<tiny_skia::Pixmap>)> {
     let (w0, h0) = picture_size(&ff, Path::new(&src));
     // a still keeps up to 2048 px, so a big screenshot stays sharp at full size; a GIF has up to 200 frames, so 512
     let cap = if is_gif(&src) { 512.0 } else { 2048.0 };
@@ -267,8 +268,17 @@ fn decode(ff: PathBuf, src: String) -> Option<(u32, u32, Vec<Vec<u8>>)> {
     c.args(["-frames:v", if is_gif(&src) { "200" } else { "1" }, "-f", "rawvideo", "-"]);
     let o = c.stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null()).output().ok()?;
     let fsz = (w * h * 4) as usize;
-    let frames: Vec<Vec<u8>> = o.stdout.chunks_exact(fsz).map(|f| f.to_vec()).collect();
+    let frames: Vec<tiny_skia::Pixmap> = o.stdout.chunks_exact(fsz).filter_map(|f| premultiplied(f, w, h)).collect();
     (!frames.is_empty()).then_some((w, h, frames))
+}
+
+fn premultiplied(f: &[u8], w: u32, h: u32) -> Option<tiny_skia::Pixmap> {
+    let mut pm = tiny_skia::Pixmap::new(w, h)?;
+    for (d, s) in pm.data_mut().chunks_exact_mut(4).zip(f.chunks_exact(4)) {
+        let a = s[3] as u32;
+        d.copy_from_slice(&[(s[0] as u32 * a / 255) as u8, (s[1] as u32 * a / 255) as u8, (s[2] as u32 * a / 255) as u8, s[3]]);
+    }
+    Some(pm)
 }
 
 fn get(src: &str) -> Option<Rc<Decoded>> {
@@ -277,21 +287,14 @@ fn get(src: &str) -> Option<Rc<Decoded>> {
     }
     CACHE.with(|c| c.borrow_mut().insert(src.to_string(), None));
     let ff = crate::sheets::ffmpeg()?;
-    let s = src.to_string();
+    let (s, gen) = (src.to_string(), GEN.get());
     std::thread::spawn(move || {
-        let r = decode(ff, s.clone()).map(Arc::new);
+        let r = decode(ff, s.clone());
         let _ = slint::invoke_from_event_loop(move || {
-            let d = r.and_then(|r| {
-                let frames: Vec<tiny_skia::Pixmap> = r.2.iter().filter_map(|f| {
-                    let mut pm = tiny_skia::Pixmap::new(r.0, r.1)?;
-                    for (d, s) in pm.data_mut().chunks_exact_mut(4).zip(f.chunks_exact(4)) {
-                        let a = s[3] as u32;
-                        d.copy_from_slice(&[(s[0] as u32 * a / 255) as u8, (s[1] as u32 * a / 255) as u8, (s[2] as u32 * a / 255) as u8, s[3]]);
-                    }
-                    Some(pm)
-                }).collect();
-                (!frames.is_empty()).then(|| Rc::new(Decoded { w: r.0, h: r.1, frames }))
-            });
+            if GEN.get() != gen {
+                return;
+            }
+            let d = r.map(|(w, h, frames)| Rc::new(Decoded { w, h, frames }));
             CACHE.with(|c| c.borrow_mut().insert(s, d));
         });
     });
@@ -363,6 +366,12 @@ pub fn overlay(e: &Editor, m: &crate::mpv::Mpv) {
             s.insert(id, (key, (x, y), buf));
         }
     });
+}
+
+/// editor closed: the pictures themselves go too, a GIF is up to 200 MB of them (they stayed until Echo quit, 24 Dec 2026)
+pub fn forget() {
+    GEN.set(GEN.get() + 1);
+    CACHE.with(|c| c.borrow_mut().clear());
 }
 
 /// editor closed: sticker bitmaps off the video

@@ -9,6 +9,20 @@ internal builds). Release builds since the open-source switch come from this rep
 - Windows: a monitor you switched off, or a KVM switch, no longer leaves a still picture in every clip after it
 - Windows, "Only the game window" with "Games only": the desktop no longer gets into a clip while a game starts or switches to full screen. When Windows doesn't allow recording only that window, Echo records the whole screen and tells you
 - Windows: a Record goes on when the game switches to full screen in a new window
+- Trimming a clip is quick again on every PC, and it still starts exactly where you set it
+- Community: the games in the sidebar no longer change right after Echo opens
+- Windows: Echo no longer writes its "Start with your PC" entry again each time a setting changes
+- Community: on a slow PC, Echo no longer prepares pictures of a clip that are never shown
+- Echo no longer stands still for a moment while a clip opens on a slow PC
+- Less work next to your game: nothing extra is made after a clip is saved, the pictures on the seek bar take less of the processor, and Home lets its clip go while you play
+- Watching a clip and scrolling a Community page ask less of the processor and the graphics card
+- Copies, trims and exports leave the processor to your game while you play. They can take a little longer then
+- The clips folder is only read again when something in it changed
+- Your microphone's noise filter takes about half as much of the processor with most headsets
+- The editor shows a long video layer right away instead of after it was read whole
+- The last pictures on the seek bar of some long imported videos are no longer black
+- The editor opens a clip you edited before without listening through it again
+- Community, Games: a game whose name has a colon stands under "Games you clip" too, and the search finds it without the colon
 - Windows: no yellow border around the screen after Echo started behind the lock screen
 - "Games + voice calls": a call no longer counts as over a minute after you mute yourself, as long as your friends are heard
 - Echo tells you when your Bluetooth headset sounds worse because its microphone is being recorded

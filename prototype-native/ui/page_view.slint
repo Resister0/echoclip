@@ -805,7 +805,11 @@ export component PageView inherits Rectangle {
     changed sized => { root.menu = ""; }
     // what moves by itself: only while the page is in front, and only what the person picked
     property <bool> moves: Pg.live && T.motion && Pg.state == "ready";
-    property <duration> tick: root.moves && (root.l.turn || root.l.beat.r > 0 || root.l.pulse || root.l.shine || root.l.drift) ? animation-tick() : 0ms;
+    property <bool> ticks: root.moves && (root.l.turn || root.l.beat.r > 0 || root.l.pulse || root.l.shine || root.l.drift);
+    // 30 steps a second, like the RGB theme: animation-tick() in the binding drew the whole window at the monitor's full rate (24 Dec 2026)
+    property <duration> now;
+    Timer { interval: 33ms; running: root.ticks; triggered => { root.now = animation-tick(); } }
+    property <duration> tick: root.ticks ? root.now : 0ms;
     pure function wave(s: float) -> float { return s <= 0 ? 0 : 0.5 - 0.5 * cos(mod(root.tick / 1s, s) / s * 360deg); }
     property <float> turn: root.moves && root.l.turn ? mod(root.tick / 1s, 6) / 6 : 0;
     property <float> hue: root.moves && root.l.drift ? root.wave(root.l.speed * 2) * 45 : 0;

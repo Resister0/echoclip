@@ -278,6 +278,20 @@ pub fn foreground_pid() -> Option<(u32, String, String)> {
     }
 }
 
+/// (pid, parent pid, exe name) of each program
+pub type Procs = std::sync::Arc<Vec<(u32, u32, String)>>;
+/// `processes`, at most `ms` old: the sound loop takes a new one every 2 s, and the watch loop took another at the same time (24 Dec 2026)
+pub fn processes_within(ms: u64) -> Procs {
+    static LAST: std::sync::Mutex<Option<(std::time::Instant, Procs)>> = std::sync::Mutex::new(None);
+    let mut l = LAST.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((_, p)) = l.as_ref().filter(|(t, _)| t.elapsed().as_millis() < ms as u128) {
+        return p.clone();
+    }
+    let p = Procs::new(processes());
+    *l = Some((std::time::Instant::now(), p.clone()));
+    p
+}
+
 /// All running processes: (pid, parent pid, lowercase exe file name like "discord.exe").
 pub fn processes() -> Vec<(u32, u32, String)> {
     use windows::Win32::System::Diagnostics::ToolHelp::{
@@ -389,7 +403,7 @@ pub fn vr_game() -> Option<(u32, isize, String, String)> {
         "vrstartup.exe", "vrserverhelper.exe", "vrprismhost.exe", "ovrserver_x64.exe", "ovrserverhelper_x64.exe",
         "oculusclient.exe", "oculusdash.exe", "oculusmirror.exe", "ovrredir.exe", "virtualdesktop.streamer.exe",
         "virtualdesktop.server.exe", "steam.exe", "steamwebhelper.exe", "echo.exe", "explorer.exe"];
-    let procs = processes();
+    let procs = processes_within(2500);
     if !procs.iter().any(|(_, _, n)| RUNTIMES.contains(&n.as_str())) {
         return None;
     }
@@ -1080,8 +1094,28 @@ pub fn folder_protection() -> (Option<u32>, Option<u32>) {
         read(r"SOFTWARE\Microsoft\Windows Defender\Windows Defender Exploit Guard\Controlled Folder Access"))
 }
 
-/// HKCU\...\Run entry: Some(command) sets it, None removes it.
+/// What stands in HKCU\...\Run under this name; None = nothing there. One that can't be read as text comes back empty, so it's written anew.
+fn run_entry(name: &str) -> Option<String> {
+    use windows::Win32::Foundation::ERROR_FILE_NOT_FOUND;
+    use windows::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_SZ};
+    let (sub, name) = (wide(r"Software\Microsoft\Windows\CurrentVersion\Run"), wide(name));
+    let mut text = [0u16; 2048];
+    let mut n = std::mem::size_of_val(&text) as u32;
+    // SAFETY: Windows writes at most `n` bytes into `text`, which is that long; the strings live through the call.
+    let r = unsafe { RegGetValueW(HKEY_CURRENT_USER, PCWSTR(sub.as_ptr()), PCWSTR(name.as_ptr()), RRF_RT_REG_SZ, None, Some(text.as_mut_ptr() as *mut core::ffi::c_void), Some(&mut n)) };
+    if r == ERROR_FILE_NOT_FOUND {
+        return None;
+    }
+    let end = if r.is_ok() { text.iter().position(|&c| c == 0).unwrap_or(0) } else { 0 };
+    Some(String::from_utf16_lossy(&text[..end]))
+}
+
+/// HKCU\...\Run entry: Some(command) sets it, None removes it. What is right already stays untouched: until 24 Dec 2026 every changed
+/// setting, also the bitrate, wrote Echo's own start entry anew, which is no work a program should do without need.
 pub fn set_run_entry(name: &str, command: Option<&str>) -> bool {
+    if run_entry(name).as_deref() == command {
+        return true;
+    }
     use windows::Win32::System::Registry::{RegCloseKey, RegDeleteValueW, RegOpenKeyExW, RegSetValueExW, HKEY, HKEY_CURRENT_USER, KEY_SET_VALUE, REG_SZ};
     // SAFETY: registry calls with NUL-terminated strings; the key is closed below.
     unsafe {
@@ -1181,5 +1215,41 @@ pub fn exe_icon_bgra(exe: &str, size: i32) -> Option<Vec<u8>> {
         }
         let _ = DestroyIcon(icons[0]);
         ok.then_some(px)
+    }
+}
+
+#[cfg(all(test, windows))]
+mod run_tests {
+    use super::*;
+
+    /// when anything in the Run list was written last
+    fn written() -> u64 {
+        use windows::Win32::Foundation::FILETIME;
+        use windows::Win32::System::Registry::{RegCloseKey, RegOpenKeyExW, RegQueryInfoKeyW, HKEY, HKEY_CURRENT_USER, KEY_READ};
+        let sub = wide(r"Software\Microsoft\Windows\CurrentVersion\Run");
+        let (mut key, mut t) = (HKEY::default(), FILETIME::default());
+        // SAFETY: a key opened, asked for its time and closed here.
+        unsafe {
+            assert!(RegOpenKeyExW(HKEY_CURRENT_USER, PCWSTR(sub.as_ptr()), 0, KEY_READ, &mut key).is_ok());
+            assert!(RegQueryInfoKeyW(key, windows::core::PWSTR::null(), None, None, None, None, None, None, None, None, None, Some(&mut t)).is_ok());
+            let _ = RegCloseKey(key);
+        }
+        (t.dwHighDateTime as u64) << 32 | t.dwLowDateTime as u64
+    }
+
+    /// a changed setting that has nothing to do with the start leaves the start entry alone (it writes into the real list: by hand, under Wine)
+    #[test]
+    #[ignore]
+    fn a_start_entry_that_is_right_is_not_written_again() {
+        let (name, one, two) = ("Echo test entry", r#""C:\Echo ä\EchoClip.exe" --autostart"#, r#""D:\Echo\EchoClip.exe" --autostart"#);
+        let wait = || std::thread::sleep(std::time::Duration::from_millis(50));
+        assert!(set_run_entry(name, Some(one)) && run_entry(name).as_deref() == Some(one));
+        let t = written();
+        wait();
+        assert!(set_run_entry(name, Some(one)) && set_run_entry("Echo test nothing", None));
+        assert_eq!(written(), t, "nothing was written");
+        assert!(set_run_entry(name, Some(two)) && run_entry(name).as_deref() == Some(two) && written() > t, "another place is written");
+        wait();
+        assert!(set_run_entry(name, None) && run_entry(name).is_none());
     }
 }

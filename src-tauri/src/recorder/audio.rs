@@ -432,7 +432,7 @@ fn app_supervisor(groups: [Group; 4], stop: Arc<AtomicBool>, rate: u32, ch: u16)
         // where each voice app plays
         let mut voice_at: std::collections::HashMap<u32, bool> = Default::default();
         while !stop.load(Ordering::Relaxed) {
-            let procs = crate::winutil::processes();
+            let procs = crate::winutil::processes_within(0);
             let alive = |pid: u32| procs.iter().any(|p| p.0 == pid);
             // game: the game in front; kept while it runs and no other game takes over
             if let Some((pid, stem, title)) = crate::winutil::foreground_pid() {
@@ -577,6 +577,7 @@ fn app_supervisor(groups: [Group; 4], stop: Arc<AtomicBool>, rate: u32, ch: u16)
     std::thread::spawn(move || {
         let mut said_missing = false;
         let mut logged: std::collections::HashSet<u32> = Default::default();
+        let mut asked: std::collections::HashSet<u32> = Default::default(); // sounds the game was looked for already
         let mut round = 0u32;
         while !stop.load(Ordering::Relaxed) {
             let streams = linux_sink_inputs();
@@ -590,9 +591,11 @@ fn app_supervisor(groups: [Group; 4], stop: Arc<AtomicBool>, rate: u32, ch: u16)
                 continue;
             };
             // the game and everything it started (Wine / Proton games play sound from their own process)
-            let game = linux_game();
+            let mut game = if streams.is_empty() { None } else { super::gamelook::game(false) };
+            if game.is_none() && streams.iter().any(|s| !logged.contains(&s.index) && !asked.contains(&s.index)) { game = super::gamelook::game(true); }
+            asked = streams.iter().map(|s| s.index).collect();
             // pid 0 = the Flatpak found the game by its window: no process to follow (0 listed the sandbox's own)
-            let game_pids: Vec<u32> = match &game { Some((_, pid, _)) if *pid != 0 => linux_process_tree(*pid), _ => Vec::new() };
+            let game_pid = game.as_ref().map(|g| g.1).filter(|p| *p != 0);
             let by_name = game.as_ref().is_some_and(|g| g.1 == 0);
             let known = if by_name { known_game_stems() } else { Vec::new() };
             // a Java game in a Flatpak launcher reports its sandbox pid (or none), so the pid can't match: go by "java"
@@ -607,7 +610,7 @@ fn app_supervisor(groups: [Group; 4], stop: Arc<AtomicBool>, rate: u32, ch: u16)
             if !by_device { super::callkeep::playing(&voice.iter().filter(|s| !s.corked).map(|s| (s.shown(), s.index)).collect::<Vec<_>>()); }
             for s in &streams {
                 let named = by_name && game.as_ref().is_some_and(|g| stream_is_game(&s.binary, &s.name, &g.0, &g.2, &known));
-                let k = if s.pid.is_some_and(|p| game_pids.contains(&p)) || (java_game && s.is_java()) || named { 0 } else if let Some(k) = linux_app_group(&s.binary, &s.name) { k } else { continue };
+                let k = if s.pid.zip(game_pid).is_some_and(|(p, g)| super::gamelook::from(p, g)) || (java_game && s.is_java()) || named { 0 } else if let Some(k) = linux_app_group(&s.binary, &s.name) { k } else { continue };
                 if k == 1 && by_device { continue; } // voice chat from a device (outdev.rs)
                 if k == 1 && call_only_app(&s.binary, &s.name).is_some() && !super::callkeep::goes_on(&s.shown()) { continue; }
                 want[k].push(s.index);
@@ -703,7 +706,7 @@ pub fn discord_call() -> bool {
         if pids.is_empty() {
             return false;
         }
-        let apps = call_apps(&crate::winutil::processes(), &pids);
+        let apps = call_apps(&crate::winutil::processes_within(2500), &pids);
         for a in &apps { super::callkeep::mic(a); }
         !apps.is_empty()
     }
@@ -1085,6 +1088,7 @@ pub(super) fn audio_thread(out: ChildStdin, stop: Arc<AtomicBool>, rate: u32, ch
     let mut last_skip_log = Instant::now();
     let mut last_drift_log = Instant::now() - Duration::from_secs(600);
     let mut written: u64 = 0; // frames
+    let mut fold = super::micone::Fold::default();
     let mut gain = 1.0f32; // mic gate, ramped to avoid clicks
     let mut primed: std::collections::HashMap<usize, bool> = std::collections::HashMap::new();
     let prime = rate as usize * ch as usize * 40 / 1000; // 40 ms
@@ -1177,6 +1181,7 @@ pub(super) fn audio_thread(out: ChildStdin, stop: Arc<AtomicBool>, rate: u32, ch
                 f[1] = v;
             }
         }
+        if ch == 2 { fold.run(&mut m, rate); }
         // the "When you shout" auto-clip reads how loud this was (after mute / push-to-talk). voicecmd::feed is only
         // the fallback where Echo Clip It's own raw mic capture isn't running (it ignores this while its capture is live)
         if mic { crate::loudness::feed_mic(&m); crate::voicecmd::feed(&m, rate, ch); }
@@ -1199,41 +1204,34 @@ pub(super) fn audio_thread(out: ChildStdin, stop: Arc<AtomicBool>, rate: u32, ch
             }
         }
         let tracks = 3 + g.len();
-        let mut chunk = Vec::with_capacity(n * tracks * 2);
-        // NaN/Inf from a capture source must never reach ffmpeg: its AAC encoder stops for good on them
-        // ("Input contains (near) NaN/+-Inf", the whole recording dies). clamp() lets NaN through.
         // 16-bit on the pipe (9 Nov 2026, was f32): half the bytes for both sides; samples were already clamped
         // to -1..1 here, so nothing above 16 bits reaches the 160k AAC tracks anyway.
-        let put = |chunk: &mut Vec<u8>, x: f32| {
-            let x = if x.is_finite() { x.clamp(-1.0, 1.0) } else { 0.0 };
-            chunk.extend_from_slice(&((x * 32767.0).round() as i16).to_le_bytes());
-        };
+        let mut chunk = super::pcm16::Pcm::new(n / ch, tracks, ch);
         let mix_apps = MIX_APPS.load(Ordering::Relaxed);
         let no_mic = MIX_NO_MIC.load(Ordering::Relaxed);
         let inc = [MIX_INC[0].load(Ordering::Relaxed), MIX_INC[1].load(Ordering::Relaxed), MIX_INC[2].load(Ordering::Relaxed), MIX_INC[3].load(Ordering::Relaxed)];
         let game_d = super::gamevoice::from_desktop(); // the game plays on the voice device too: take it from desktop (gamevoice.rs)
         let gv = f32::from_bits(APP_VOL[0].load(Ordering::Relaxed));
-        for f in 0..(n / ch) {
-            let r = f * ch..f * ch + ch;
-            // mix: everything, or only the apps ticked in Settings > Audio (+ mic)
-            if mix_apps && g.len() == 4 {
-                for i in r.clone() {
-                    let mut x = if no_mic { 0.0 } else { m[i] };
-                    for (gi, a) in g.iter().enumerate() {
-                        if inc[gi] { x += if gi == 0 { super::gamevoice::game_sample(d[i], a[i], game_d, gv) } else { a[i] }; }
-                    }
-                    put(&mut chunk, x);
+        // mix: everything, or only the apps ticked in Settings > Audio (+ mic)
+        if mix_apps && g.len() == 4 {
+            chunk.track(0, (0..n).map(|i| {
+                let mut x = if no_mic { 0.0 } else { m[i] };
+                for (gi, a) in g.iter().enumerate() {
+                    if inc[gi] { x += if gi == 0 { super::gamevoice::game_sample(d[i], a[i], game_d, gv) } else { a[i] }; }
                 }
-            } else {
-                for i in r.clone() { put(&mut chunk, if no_mic { d[i] } else { d[i] + m[i] }); }
-            }
-            for i in r.clone() { put(&mut chunk, d[i]); }
-            for i in r.clone() { put(&mut chunk, super::micfloor::sample(m[i], no_mic, written + f as u64)); }
-            for a in &g {
-                for i in r.clone() { put(&mut chunk, a[i]); }
-            }
+                x
+            }));
+        } else if no_mic {
+            chunk.track(0, d.iter().copied());
+        } else {
+            chunk.track(0, d.iter().zip(&m).map(|(d, m)| d + m));
         }
-        if !writer.push(chunk) {
+        chunk.track(1, d.iter().copied());
+        chunk.track(2, m.iter().enumerate().map(|(i, x)| super::micfloor::sample(*x, no_mic, written + (i / ch) as u64)));
+        for (gi, a) in g.iter().enumerate().filter(|(_, a)| a.iter().any(|x| *x != 0.0)) {
+            chunk.track(3 + gi, a.iter().copied());
+        }
+        if !writer.push(chunk.out) {
             break; // ffmpeg exited
         }
         written = target;

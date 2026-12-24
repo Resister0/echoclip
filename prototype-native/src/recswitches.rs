@@ -31,6 +31,8 @@ fn list() -> Vec<(&'static str, &'static AtomicBool)> {
         ("ts_learn", &r::TS_LEARN_OFF),                 // the learnt frame step (capture.rs)
         ("capture_times", &r::CAPTURE_TIMES_OFF),       // frames with their own time (framepipe.rs)
         ("gsr_qp", &echo_core::gsrqp::OFF),             // Linux, AMD: dark pictures keep their detail
+        ("mic_one", &r::micone::OFF),                   // a microphone with one channel goes through the noise filter once
+        ("game_first", &r::gamenow::OFF),               // copies, trims and exports run behind a game
         ("grab_lp", &echo_core::grablp::OFF),           // the X11 grab's low-power encoder
     ];
     #[cfg(target_os = "linux")]

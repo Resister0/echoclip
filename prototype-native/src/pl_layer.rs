@@ -34,17 +34,52 @@ thread_local! {
     static SHOWN: RefCell<HashMap<usize, (String, Vec<u8>)>> = RefCell::new(HashMap::new());
 }
 
-fn key(file: &Path, o: &Ovl) -> String {
-    format!("{}|{:.2}|{:.2}", file.display(), o.start, o.end)
+/// a layer up to this long is one strip, a longer one comes in pieces of its video
+const WHOLE: f64 = 60.0;
+const PIECE: f64 = 20.0;
+
+/// The part of a layer's video that is made as one strip: all of a short layer. Of a long one the 20 s round the play head, counted in the video
+/// and not in the layer, so a trim keeps them. A long layer was written whole first, 300 MB for each minute and nothing to see until it was
+/// done (24 Dec 2026).
+#[derive(Clone, Copy, PartialEq, Debug)]
+struct Part {
+    start: f64,
+    end: f64,
+    /// which piece, None = the whole layer
+    n: Option<i64>,
+}
+fn part(o: &Ovl, into_layer: f64) -> Part {
+    if o.end - o.start <= WHOLE {
+        return Part { start: o.start, end: o.end, n: None };
+    }
+    let t = (o.start + into_layer.max(0.0) * o.speed).clamp(o.start, o.end - 0.05);
+    piece((t / PIECE).floor() as i64)
+}
+fn piece(n: i64) -> Part {
+    Part { start: n as f64 * PIECE, end: (n + 1) as f64 * PIECE, n: Some(n) }
+}
+/// what is kept for a layer: its strip, or the piece at the play head and the ones beside it
+fn kept(o: &Ovl, into_layer: f64) -> Vec<Part> {
+    let p = part(o, into_layer);
+    match p.n {
+        None => vec![p],
+        Some(n) => [n, n + 1, n - 1].into_iter().filter(|k| *k >= 0).map(piece).filter(|x| x.start < o.end && x.end > o.start).collect(),
+    }
+}
+fn key(file: &Path, p: Part) -> String {
+    match p.n {
+        None => format!("{}|{:.2}|{:.2}", file.display(), p.start, p.end),
+        Some(n) => format!("{}|piece {n}", file.display()),
+    }
 }
 
 fn dir() -> PathBuf {
-    std::env::temp_dir().join("echo-proto-layers")
+    crate::sheets::big_temp("layers") // not in /tmp: a layer takes up to 300 MB, and that folder is memory on many Linux systems
 }
 
 /// the layer's picture strip, made in the background the first time it's asked for. While a layer is dragged
 /// (`may_start` false) or another strip is being made, a strip of the same video stands in.
-fn strip(file: &Path, o: &Ovl, may_start: bool) -> Option<Strip> {
+fn strip(file: &Path, o: Part, may_start: bool) -> Option<Strip> {
     let k = key(file, o);
     let have = STRIPS.with(|s| s.borrow().get(&k).cloned());
     if let Some(Some(v)) = have {
@@ -58,13 +93,13 @@ fn strip(file: &Path, o: &Ovl, may_start: bool) -> Option<Strip> {
     STRIPS.with(|s| s.borrow_mut().insert(k.clone(), None));
     BUSY.store(true, std::sync::atomic::Ordering::Relaxed);
     let src = file.to_path_buf();
-    let (file, start, len) = (file.to_path_buf(), o.start, (o.end - o.start).max(0.05));
+    let (file, start, len, piece) = (file.to_path_buf(), o.start, (o.end - o.start).max(0.05), o.n.is_some());
     std::thread::spawn(move || {
         let (w0, h0, _, _) = crate::edrender::probe(&ff, &file);
         let (w0, h0) = (w0.max(16), h0.max(16));
         // sharper for short layers: up to 640 px wide while the strip stays under ~300 MB, never under 384 px
         let frames = (len * FPS).ceil().max(1.0);
-        let pw = ((300e6 / (frames * 4.0 * h0 as f64 / w0 as f64)).sqrt() as u32).clamp(PW, 640) / 2 * 2;
+        let pw = ((300e6 / (frames * 4.0 * h0 as f64 / w0 as f64)).sqrt() as u32).clamp(PW, if piece { PW } else { 640 }) / 2 * 2;
         let (w, h) = (pw, ((pw as f64 * h0 as f64 / w0 as f64 / 2.0).round() as u32 * 2).max(2));
         let _ = std::fs::create_dir_all(dir());
         let mut hsh: u64 = 0xcbf29ce484222325;
@@ -72,7 +107,7 @@ fn strip(file: &Path, o: &Ovl, may_start: bool) -> Option<Strip> {
             hsh = (hsh ^ b as u64).wrapping_mul(0x100000001b3);
         }
         let out = dir().join(format!("{hsh:016x}.rgba"));
-        let ok = crate::edrender::hidden_cmd(&ff)
+        let ok = crate::sheets::quiet_cmd(&ff)
             .args(["-v", "error", "-y", "-ss", &format!("{start:.3}"), "-t", &format!("{len:.3}"), "-i"])
             .arg(&file)
             .args(["-an", "-vf", &format!("fps={FPS},scale={w}:{h}:flags=bilinear,format=rgba"), "-f", "rawvideo"])
@@ -109,7 +144,10 @@ fn stand_in(file: &Path, start: f64) -> Option<Strip> {
 /// stand-in is still on screen then)
 fn prune(e: &Editor) {
     let used: std::collections::HashSet<String> = e.p.over.iter()
-        .map(|o| key(&o.src().map(PathBuf::from).unwrap_or_else(|| e.clip.clone()), o)).collect();
+        .flat_map(|o| {
+            let file = o.src().map(PathBuf::from).unwrap_or_else(|| e.clip.clone());
+            kept(o, e.t - o.at).into_iter().map(move |p| key(&file, p))
+        }).collect();
     STRIPS.with(|s| {
         s.borrow_mut().retain(|k, v| {
             let keep = used.contains(k) || v.is_none();
@@ -132,7 +170,7 @@ fn frame_at(st: &Strip, o: &Ovl, into_layer: f64) -> usize {
 /// width / height of a layer's picture (the clip's shape until its strip is known)
 pub fn aspect(e: &Editor, o: &Ovl) -> f64 {
     let file = o.src().map(PathBuf::from).unwrap_or_else(|| e.clip.clone());
-    STRIPS.with(|s| s.borrow().get(&key(&file, o)).cloned().flatten()).map(|s| s.w as f64 / s.h.max(1) as f64)
+    STRIPS.with(|s| s.borrow().get(&key(&file, part(o, e.t - o.at))).cloned().flatten()).or_else(|| stand_in(&file, o.start)).map(|s| s.w as f64 / s.h.max(1) as f64)
         .unwrap_or(if e.h > 0 { e.w as f64 / e.h as f64 } else { 16.0 / 9.0 })
 }
 
@@ -163,7 +201,13 @@ pub fn overlay(e: &Editor, m: &crate::mpv::Mpv) {
             continue;
         }
         let file = o.src().map(PathBuf::from).unwrap_or_else(|| e.clip.clone());
-        let Some(st) = strip(&file, o, !dragging) else { continue };
+        let parts = kept(o, e.t - o.at);
+        let now = strip(&file, parts[0], !dragging);
+        // the next piece is made while this one plays
+        if parts.len() > 1 && !dragging && !BUSY.load(std::sync::atomic::Ordering::Relaxed) {
+            strip(&file, parts[1], true);
+        }
+        let Some(st) = now else { continue };
         let fi = frame_at(&st, o, e.t - o.at);
         // with the webcam on top of the 9:16 also in the finished picture beside the clip (ed_cam.rs)
         for (x, y, w, h, cut) in e.places(e.layer_rect(o)).into_iter().filter_map(|p| crate::ed_cam::cut(p, 8192)) {
@@ -234,16 +278,35 @@ mod tests {
     #[test]
     fn a_layer_trim_drag_starts_one_strip() {
         let f = Path::new("/v/song.mp4");
-        STRIPS.with(|s| s.borrow_mut().insert(key(f, &ovl(2.0, 8.0)),
+        STRIPS.with(|s| s.borrow_mut().insert(key(f, part(&ovl(2.0, 8.0), 0.0)),
             Some(Strip { file: "/tmp/x.rgba".into(), src: f.into(), start: 2.0, w: 4, h: 4, frames: 90 })));
         // 50 mouse moves of the left handle while dragging: no new strip is asked for, the old one stands in
         for i in 0..50 {
             let o = ovl(2.0 + i as f64 * 0.01, 8.0);
-            let st = strip(f, &o, false).expect("the strip of the same video stands in");
+            let st = strip(f, part(&o, 0.0), false).expect("the strip of the same video stands in");
             assert_eq!(st.start, 2.0);
         }
         assert_eq!(STRIPS.with(|s| s.borrow().len()), 1);
         assert!(!BUSY.load(std::sync::atomic::Ordering::Relaxed));
+    }
+
+    #[test]
+    fn a_long_layer_comes_in_pieces_round_the_play_head() {
+        let o = ovl(5.0, 605.0);
+        assert_eq!(part(&ovl(5.0, 65.0), 30.0), Part { start: 5.0, end: 65.0, n: None }, "a minute is one strip, as before");
+        assert_eq!((part(&o, 0.0).n, part(&o, 14.9).n, part(&o, 15.1).n), (Some(0), Some(0), Some(1)));
+        assert_eq!(part(&o, 9999.0).n, Some(30), "after its end: the last piece");
+        // the picture is the right one inside its piece: 100 s in the video = the first of piece 5
+        let st = Strip { file: "x".into(), src: "/v/a.mp4".into(), start: piece(5).start, w: 4, h: 4, frames: 300 };
+        assert_eq!((frame_at(&st, &o, 95.0), frame_at(&st, &o, 96.0)), (0, 15));
+        // three at most are kept, and a trim changes none of them
+        let ns = |o: &Ovl, t| kept(o, t).iter().map(|p| p.n.unwrap()).collect::<Vec<_>>();
+        assert_eq!((ns(&o, 95.0), ns(&o, 0.0), ns(&o, 600.0)), (vec![5, 6, 4], vec![0, 1], vec![30, 29]));
+        assert_eq!(key(Path::new("/v"), part(&o, 95.0)), key(Path::new("/v"), part(&ovl(10.0, 605.0), 90.0)));
+        // twice as fast: 10 s of the layer are 20 s of its video
+        let mut fast = ovl(0.0, 600.0);
+        fast.speed = 2.0;
+        assert_eq!(part(&fast, 10.0).n, Some(1));
     }
 
     #[test]

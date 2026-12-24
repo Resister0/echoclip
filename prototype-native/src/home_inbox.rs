@@ -731,7 +731,12 @@ pub mod clip {
             if let Some(a) = w.upgrade() {
                 let real = a.window().scale_factor();
                 go(Do::Wide((px * real) as u32, (round * real) as u32));
+                go(Do::Screen(crate::hdr_home::screen_hz(&a)));
             }
+        });
+        g.on_sight(|on| {
+            SIGHT.set(on);
+            go(Do::Sight(on));
         });
     }
 
@@ -776,6 +781,8 @@ pub mod clip {
         load(a);
     }
 
+    thread_local!(static SIGHT: std::cell::Cell<bool> = const { std::cell::Cell::new(true) });
+
     fn begin(a: &AppWindow, gen: u64, from: f64) {
         let w = a.as_weak();
         let p = Player::start(move || {
@@ -784,6 +791,8 @@ pub mod clip {
         crate::uistall::mark("a Community clip opened");
         onscreen::begins();
         let (id, speed) = with(|s| (s.watch.id.clone(), s.watch.speed()));
+        p.go(Do::Sight(SIGHT.get()));
+        p.go(Do::Screen(crate::hdr_home::screen_hz(a)));
         p.go(Do::Volume(volume(a)));
         p.go(Do::Speed(speed));
         p.go(Do::From(from));
@@ -849,7 +858,7 @@ pub mod clip {
             shown::put(a, onscreen::Place::Page, b);
             g.set_has_frame(true);
         }
-        if let Some(m) = ON.with(|p| p.borrow().as_ref().map(|p| p.made())) { onscreen::made(&m, !now.paused && !now.wait && !now.end) }
+        if let Some(m) = ON.with(|p| p.borrow().as_ref().map(|p| p.made())) { onscreen::made(&m, !now.paused && !now.wait && !now.end && SIGHT.get()) }
         let Now { at, dur, ahead, paused, wait, end, failed } = now;
         if dur > 0.0 {
             g.set_dur(dur as f32);

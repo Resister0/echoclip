@@ -503,6 +503,21 @@ fn wire_bar(app: &AppWindow) {
     g.on_row_at(move |p, card, gap| w.upgrade().map_or(0, |a| crate::lib_bar::row_at(a.get_rows().iter(), p, card, gap) as i32));
 }
 
+/// A start into the tray asks once somebody sees the window: the answer is only for menus, and it starts up to six programs (24 Dec 2026)
+fn ask_av1(w: slint::Weak<AppWindow>) {
+    slint::Timer::single_shot(Duration::from_secs(15), move || {
+        let Some(a) = w.upgrade() else { return };
+        if !crate::on_screen(&a) {
+            return ask_av1(w);
+        }
+        crate::lib_net::bg(recorder::av1_ready, move |ok| {
+            if let Some(a) = w.upgrade() {
+                a.global::<Lib>().set_av1_ok(ok);
+            }
+        });
+    });
+}
+
 pub fn wire(app: &AppWindow, lib: Rc<LibModel>, sync: Rc<dyn Fn(bool)>) {
     snap_hook(app);
     wire_bar(app);
@@ -510,14 +525,7 @@ pub fn wire(app: &AppWindow, lib: Rc<LibModel>, sync: Rc<dyn Fn(bool)>) {
     // Echo's av1_support, 15 s after start like Echo: does this PC's graphics card encode AV1? (a tiny test encode,
     // once) - only then the menus offer "Convert to AV1". rec_core sets AV1_PLAYS (mpv decodes it in hardware).
     {
-        let w = app.as_weak();
-        slint::Timer::single_shot(Duration::from_secs(15), move || {
-            crate::lib_net::bg(recorder::av1_ready, move |ok| {
-                if let Some(a) = w.upgrade() {
-                    a.global::<Lib>().set_av1_ok(ok);
-                }
-            });
-        });
+        ask_av1(app.as_weak());
     }
     {
         // the menu is about to show: how many clips it works on + whether this one is AV1 already

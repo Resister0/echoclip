@@ -41,6 +41,7 @@ pub use captions::*;
 #[path = "recorder/shrink.rs"]
 mod shrink;
 #[path = "recorder/copywhy.rs"] mod copywhy; use copywhy::ffmpeg_watch; // makes a copy, and says in the log why one couldn't be made
+#[path = "recorder/jobname.rs"] pub mod jobname; // what a running program is for
 #[path = "recorder/fitshape.rs"]
 pub mod fitshape; // what a size-limited copy gives up first: resolution or frame rate
 pub use shrink::*;
@@ -114,6 +115,8 @@ pub(crate) use capture::no_tqs;
 // the sound: microphones, desktop sound, per-app tracks, call detection, the mixer and the audio thread
 #[path = "recorder/audio.rs"]
 mod audio;
+#[path = "recorder/pcm16.rs"]
+mod pcm16; // the mixed sound as ffmpeg gets it
 #[path = "recorder/soundqueue.rs"]
 mod soundqueue; // one turn of a sound source: a late turn keeps all its sound
 pub use audio::*;
@@ -158,6 +161,9 @@ mod savecases_tests; // hard clips through the real recorder command and the rea
 mod askagain; // a broken capture asks for a new start, the second one within a minute waits
 #[path = "recorder/reopen.rs"]
 pub mod reopen; // a changed sound device: only that source is opened again, the buffer stays
+#[path = "recorder/micone.rs"] pub mod micone; // a microphone with one channel is cleaned once
+#[path = "recorder/gamelook.rs"] mod gamelook; // Linux: the running game, one look for both loops
+#[path = "recorder/gamenow.rs"] pub mod gamenow; // is a game running: long jobs go behind it
 #[path = "recorder/callkeep.rs"]
 pub mod callkeep; // is a voice app still in a call, also muted
 #[path = "recorder/wholewin.rs"]
@@ -179,7 +185,7 @@ use tracknames::track_tags;
 // an MP4's video codec read from its headers (no ffprobe), e.g. "is this clip AV1 already?"
 #[path = "recorder/mp4box.rs"]
 mod mp4box;
-pub use mp4box::av1_from_header;
+pub use mp4box::{av1_from_header, hidden_start};
 // a mark on a clip or a long recording: plain bookmarks and auto-clip moments with their kind and label
 #[path = "recorder/marks.rs"]
 mod marks;
@@ -448,25 +454,6 @@ pub fn play_sound(kind: Sound, cfg: &Settings, force: bool) {
             if !ok { let _ = sys_cmd("paplay").arg(&f).stderr(Stdio::null()).status(); }
         }
     });
-}
-
-/// Longest stretch (seconds) between two keyframes in the clip's video, from packet flags (no decoding: fast).
-/// 0 when it can't be read.
-fn max_key_gap(clip: &str) -> f64 {
-    let Ok(o) = hidden("ffprobe").args(["-v", "error", "-select_streams", "v:0", "-show_entries", "packet=pts_time,flags", "-of", "csv=p=0"])
-        .arg(clip).stdin(Stdio::null()).stderr(Stdio::null()).output() else { return 0.0 };
-    let (mut last, mut gap, mut end) = (None::<f64>, 0f64, 0f64);
-    for l in String::from_utf8_lossy(&o.stdout).lines() {
-        let mut it = l.split(',');
-        let Some(t) = it.next().and_then(|x| x.trim().parse::<f64>().ok()) else { continue };
-        end = end.max(t);
-        if it.next().map_or(false, |f| f.starts_with('K')) {
-            if let Some(p) = last { gap = gap.max(t - p); }
-            last = Some(t);
-        }
-    }
-    if let Some(p) = last { gap = gap.max(end - p); }
-    gap
 }
 
 pub fn app_dir_pub() -> PathBuf { app_dir() }
@@ -748,32 +735,14 @@ fn err<E: std::fmt::Display>(e: E) -> String {
     e.to_string()
 }
 
-/// The seek-bar strip being made right now (clip path + its ffmpeg), so a move/rename/delete of that clip
-/// can stop it instead of failing with "being used by another process" (os error 32).
-static STRIP_RUN: Mutex<Option<(PathBuf, std::process::Child)>> = Mutex::new(None);
-
-fn stop_strip_for(p: &Path) {
-    if let Ok(mut g) = STRIP_RUN.lock() {
-        if let Some((cp, ch)) = g.as_mut() {
-            if cp.as_path() == p {
-                let _ = ch.kill();
-                log_line(&format!("filmstrip: stopped for {} (clip is being moved)", p.display()));
-            }
-        }
-    }
-}
-
-/// fs::rename that waits a moment when Windows says the file is in use (a preview, a strip being made,
-/// antivirus): stops our own strip build for it, then retries for up to ~4 s.
+/// fs::rename that waits a moment when Windows says the file is in use (a preview, seek pictures being made,
+/// antivirus): it tries again for up to ~4 s.
 pub fn rename_patient(from: &Path, to: &Path) -> Result<(), String> {
     let mut tries = 0;
     loop {
         match fs::rename(from, to) {
             Ok(()) => return Ok(()),
             Err(e) if tries < 16 && matches!(e.raw_os_error(), Some(32) | Some(33) | Some(5)) => {
-                if tries == 0 {
-                    stop_strip_for(from);
-                }
                 tries += 1;
                 std::thread::sleep(Duration::from_millis(250));
             }

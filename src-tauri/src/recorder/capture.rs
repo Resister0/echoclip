@@ -727,10 +727,6 @@ impl Recorder {
                 v.extend(["-b:v".to_string(), avg, "-g".to_string(), (cfg.fps * SEG).to_string()]);
                 v
             };
-            let t0 = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_err(err)?.as_secs_f64();
-            let audio_start = Instant::now();
-            // video over a pipe carries the time of day, ffmpeg's own grab starts at 0
-            let offset = pipe_name.is_some().then_some(t0);
             let tracks = if cfg.app_tracks { 7 } else { 3 };
             let nr = if cfg.mic && cfg.mic_denoise {
                 Some(match super::micmodel::denoise_model() {
@@ -738,18 +734,16 @@ impl Recorder {
                     None => "afftdn=nf=-25".into(),
                 })
             } else { None };
-            // The noise filter can output NaN (ffmpeg 8/9 arnndn: on silence and at the end; tested).
-            // One NaN stops that track's AAC encoder for good -> mix + mic tracks empty/dead, clips can't save.
-            // aeval turns NaN/Inf into 0 (cheap: 4 s of audio in 0.13 s).
             // (9 Nov 2026: a mono noise filter - average of both sides - halved its cost but made the developer's HyperX mic
-            // ~5 dB quieter in clips, hard to hear under game sound: reverted, stereo as before)
-            let nr = nr.map(|f| {
-                let e = (0..if ch == 1 { 1 } else { 2 }).map(|i| format!("if(isnan(val({i}))+isinf(val({i})),0,val({i}))")).collect::<Vec<_>>().join("|");
-                format!("{f},aeval=exprs='{e}'")
-            });
+            // ~5 dB quieter in clips, hard to hear under game sound: reverted. micone.rs does it for microphones with one channel only)
+            let nr = super::micone::filter(nr, &cfg.mic_device, ch); // + NaN and Inf become 0. Before the clocks below: it asks for the microphone
+            let t0 = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_err(err)?.as_secs_f64();
+            let audio_start = Instant::now();
+            // video over a pipe carries the time of day, ffmpeg's own grab starts at 0
+            let offset = pipe_name.is_some().then_some(t0);
             MIX_NO_MIC.store(nr.is_some(), Ordering::Relaxed);
             if let Ok(mut a) = AUDIO_SETUP.lock() {
-                let filt = match &nr { Some(f) if f.starts_with("arnndn") => "RNNoise mic filter", Some(_) => "FFT mic filter", None => "no mic filter" };
+                let filt = match &nr { Some(f) if f.contains("arnndn") => "RNNoise mic filter", Some(_) => "FFT mic filter", None => "no mic filter" };
                 *a = format!("{rate} Hz, {ch} ch, {tracks} tracks, {filt}");
             }
             // a recording only needs the newest pieces in the buffer - the session worker copies them aside

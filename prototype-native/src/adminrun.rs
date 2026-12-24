@@ -164,6 +164,30 @@ pub fn game_hides_keys(game: &str, pid: u32, auto: bool, record: bool) {
     }
 }
 
+/// Whether the task was ever made is kept in this file in Echo's folder: "yes" or "no", nothing = not known yet. Until 24 Dec 2026
+/// every start ran `schtasks` to ask, also on all the PCs where "Run as administrator" was never on, and a program that asks about
+/// tasks each time it starts looks worse than it is.
+#[cfg(windows)]
+fn note() -> std::path::PathBuf {
+    echo_core::settings::data_dir().join("admin-task.txt")
+}
+/// ask Windows about the task? Only a clear "no" saves the question
+#[cfg_attr(not(windows), allow(dead_code))]
+fn must_ask(noted: Option<&str>) -> bool {
+    noted.map(str::trim) != Some("no")
+}
+/// What to note after a try, None = leave it as it is. `there` = Windows' answer, None = it couldn't be asked. "No" only when
+/// Windows says so or the task was just removed: somebody who declines the removal is asked again at the next start, as before.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn to_note(want: bool, ok: bool, there: Option<bool>) -> Option<&'static str> {
+    match (want, ok) {
+        (true, true) => Some("yes"),
+        (true, false) => None,
+        (false, true) => Some("no"),
+        (false, false) => (there == Some(false)).then_some("no"),
+    }
+}
+
 /// `schtasks` in a command that never opens a console window: it is a console program, and called from this GUI app
 /// (every start and after the automatic restart) Windows showed a cmd window for a moment (19 Dec 2026).
 #[cfg(windows)]
@@ -216,16 +240,24 @@ pub fn apply(on: bool, with_windows: bool) -> bool {
     let mut done = DONE.lock().unwrap_or_else(|e| e.into_inner());
     if *done != Some(want) {
         let args = task_args(&exe, want);
-        // removing an admin task needs admin rights too: then Windows asks
-        let ok = if admin || want {
-            let a: Vec<&str> = args.iter().map(String::as_str).collect();
-            let run = |a: &[&str]| schtasks(a).status().is_ok_and(|s| s.success());
-            let whole = want && crate::admintask::make(TASK, &exe, run);
-            if want && !whole { log_line("admin: Windows didn't take the task's full description - made with its defaults"); }
+        let a: Vec<&str> = args.iter().map(String::as_str).collect();
+        let run = |a: &[&str]| schtasks(a).status().is_ok_and(|s| s.success());
+        let noted = std::fs::read_to_string(note()).ok();
+        let mut there = None;
+        let ok = if want {
+            let whole = crate::admintask::make(TASK, &exe, run);
+            if !whole { log_line("admin: Windows didn't take the task's full description - made with its defaults"); }
             whole || run(&a)
+        } else if must_ask(noted.as_deref()) {
+            there = task_exists();
+            // removing an admin task needs admin rights too: then Windows asks
+            there == Some(true) && if admin { run(&a) } else { run_elevated("schtasks", &format!("/Delete /TN \"{TASK}\" /F"), true) == Some(0) }
         } else {
-            task_exists() && run_elevated("schtasks", &format!("/Delete /TN \"{TASK}\" /F"), true) == Some(0)
+            false
         };
+        if let Some(t) = to_note(want, ok, there).filter(|t| noted.as_deref() != Some(*t)) {
+            let _ = std::fs::write(note(), t);
+        }
         if want || ok {
             log_line(&format!("admin: start-with-Windows task {}", if want { if ok { "made" } else { "couldn't be made" } } else { "removed" }));
         }
@@ -240,8 +272,8 @@ pub fn apply(on: bool, with_windows: bool) -> bool {
 }
 
 #[cfg(windows)]
-fn task_exists() -> bool {
-    schtasks(&["/Query", "/TN", TASK]).status().is_ok_and(|s| s.success())
+fn task_exists() -> Option<bool> {
+    schtasks(&["/Query", "/TN", TASK]).status().ok().map(|s| s.success())
 }
 
 #[cfg(test)]
@@ -278,6 +310,24 @@ mod tests {
         assert_eq!(wait_pid(&a(&["echo.exe", "--wait-pid"])), None);
         // a save of a long recording takes more than 15 s: the new one is still waiting then
         assert!(keep_waiting(true, 60) && !keep_waiting(false, 0) && !keep_waiting(true, 120));
+    }
+
+    #[test]
+    fn windows_is_asked_about_the_task_until_the_answer_is_no() {
+        assert!(must_ask(None), "an Echo that never noted it: once");
+        assert!(must_ask(Some("yes")) && must_ask(Some("")) && must_ask(Some("n")), "made, or a file that can't be read right");
+        assert!(!must_ask(Some("no")) && !must_ask(Some("no\r\n")));
+        assert_eq!(to_note(true, true, None), Some("yes"));
+        assert_eq!(to_note(true, false, None), None, "it couldn't be made: an older one may still be there");
+        assert_eq!(to_note(false, true, Some(true)), Some("no"));
+        assert_eq!(to_note(false, false, Some(false)), Some("no"), "never made: the usual PC");
+        assert_eq!(to_note(false, false, Some(true)), None, "the removal was declined");
+        assert_eq!(to_note(false, false, None), None, "no answer isn't a no");
+        // turned on, made, turned off, removed: asked in between, then never again
+        let mut noted = to_note(true, true, None);
+        assert!(must_ask(noted));
+        noted = to_note(false, true, Some(true)).or(noted);
+        assert!(!must_ask(noted) && to_note(false, false, None).or(noted) == Some("no"));
     }
 
     #[test]

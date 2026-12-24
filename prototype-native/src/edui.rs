@@ -763,11 +763,9 @@ fn open_rest(a: &AppWindow, p: &Rc<RefCell<Player>>, idx: usize, pj: Option<serd
     e.normalize = crate::lib_fx::ui_get("ed_normalize").as_bool().unwrap_or(false);
     // how loud each track is (for U: only rows that have sound) - measured in the background like Echo's track_levels
     if let (Some(ff), true) = (ff.clone(), tracks >= 2) {
-        let (clip, w) = (c.path.clone(), a.as_weak());
+        let (clip, kept, w) = (c.path.clone(), c.scrub().with_extension("").with_extension("edsound.json"), a.as_weak());
         std::thread::spawn(move || {
-            let apps = crate::edrender::track_apps(&ff, &clip);
-            let lv = crate::edrender::track_levels(&ff, &clip, tracks);
-            let other = crate::edrender::other_sound(&ff, &clip, &lv);
+            let crate::ed_sound::Sound { levels: lv, apps, other, .. } = crate::ed_sound::of(&ff, &clip, tracks, &kept);
             let _ = slint::invoke_from_event_loop(move || {
                 let Some(a) = w.upgrade() else { return };
                 let mut note = None;
@@ -951,6 +949,7 @@ pub fn close(a: &AppWindow, p: &Rc<RefCell<Player>>, force: bool) {
         crate::ed_textbmp::clear(Some(m));
     }
     crate::pl_layer::clear(None); // the layers' picture strips in %TEMP% go too
+    crate::pl_sticker::forget();
     a.global::<Ed>().set_sticker_menu(false);
     a.global::<Ed>().set_open(false);
     a.global::<Ed>().set_opening(false);
@@ -1176,11 +1175,16 @@ pub fn setup(app: &AppWindow, player: Rc<RefCell<Player>>, play: Rc<dyn Fn(i32)>
             let Some(a) = w.upgrade() else { return };
             let pl = p.borrow();
             let Some(m) = pl.mpv.as_ref() else { return };
+            // Without an open editor there is nothing to do. It asked mpv below anyway, each time mpv started, and mpv answers only once it
+            // has opened its file: the window stood still for up to 9.5 s (a sent log, 24 Dec 2026)
+            if with_ed(|_| ()).is_none() {
+                return;
+            }
             let (gen, waiting) = ED_GEN.with(|g| g.get());
             if gen != pl.mpv_gen || waiting {
                 // mpv started again under the open editor (window closed to the tray on Wayland): once its file is
                 // in, it gets the edit's filters, sound mix, overlays and spot again
-                if m.get_f64("time-pos").is_none() {
+                if !m.first_frame_shown() {
                     ED_GEN.with(|g| g.set((pl.mpv_gen, true)));
                     return;
                 }
