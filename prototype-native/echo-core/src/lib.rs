@@ -87,6 +87,9 @@ pub mod gsrask; // questions to gpu-screen-recorder with a time limit, and the X
 pub mod gsrwatch; // Linux: is gpu-screen-recorder still recording, and why not; tests run everywhere
 #[path = "../../../src-tauri/src/gsrqp.rs"]
 pub mod gsrqp; // Linux, AMD: how hard the encoder may crush a dark picture; tests run everywhere
+#[path = "../../../src-tauri/src/grabload.rs"]
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub mod grabload; // Linux, the Flatpak on X11: how the grab keeps up and who has the processor, for the log; tests run everywhere
 #[path = "../../../src-tauri/src/grablp.rs"]
 pub mod grablp; // Linux, the Flatpak on X11: Intel chips that only have the low-power encoder; tests run everywhere
 #[path = "../../../src-tauri/src/playinfo.rs"]

@@ -12,6 +12,7 @@ internal builds). Release builds since the open-source switch come from this rep
 - Trimming a clip is quick again on every PC, and it still starts exactly where you set it
 - Community: the games in the sidebar no longer change right after Echo opens
 - Windows: Echo no longer writes its "Start with your PC" entry again each time a setting changes
+- Windows, processors without AVX2 (Intel before 2013, many Pentium and Celeron, AMD FX): a Community clip takes far less of the processor, so it lags less
 - Community: on a slow PC, Echo no longer prepares pictures of a clip that are never shown
 - Echo no longer stands still for a moment while a clip opens on a slow PC
 - Less work next to your game: nothing extra is made after a clip is saved, the pictures on the seek bar take less of the processor, and Home lets its clip go while you play

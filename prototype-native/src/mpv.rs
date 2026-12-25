@@ -445,6 +445,22 @@ pub fn base_vf(copied: bool) -> &'static str {
     }
 }
 
+/// 25 Dec 2026: a picture made in memory (`render_sw`) is shrunk and turned into RGB by zimg, and the zimg in our Windows mpv has quick code only
+/// for processors with AVX2. The ones without it (Intel before 2013, Pentium and Celeron until 2020, AMD's FX) ran its plain code: 4.5 to 7.8 ms
+/// a picture on four threads where 0.4 is usual, a Community clip took a whole core more, and on an i5-3475S 9 pictures a second were left of it.
+/// ffmpeg's own way has quick code for them: 1.0 ms on one thread, the colours differ by 1 to 2 of 255. With AVX2 zimg stays the better one
+/// (0.4 against 1.5 ms). Linux keeps what it has: the system's zimg still has the older quick code.
+const PLAIN_SHRINK: [(&str, &str); 3] = [("sws-allow-zimg", "no"), ("sws-scaler", "bilinear"), ("sws-fast", "yes")];
+fn plain_shrink(windows: bool, avx2: bool) -> bool {
+    windows && !avx2
+}
+fn has_avx2() -> bool {
+    #[cfg(target_arch = "x86_64")]
+    return std::arch::is_x86_feature_detected!("avx2");
+    #[cfg(not(target_arch = "x86_64"))]
+    true
+}
+
 /// 9 Dec 2026: the decoder mpv picked hands over GPU frames that base_vf can't turn into RGB (only VAAPI's can): NVIDIA's
 /// nvdec / cuda, vdpau, vulkan. Those reach the drawing as 2-plane NV12, which Echo's GL path draws with stripes and
 /// blocks (seen on an RTX 3050 laptop, Linux Mint 22.3, 2.0.48), so the player switches to the copy-back form.
@@ -947,6 +963,13 @@ impl Mpv {
     /// Software renderer (last fallback: no GPU drawing at all - VMs, remote desktop, broken drivers):
     /// mpv converts + scales each frame on the CPU into memory we hand it.
     pub fn create_sw_render_context(&mut self, on_update: extern "C" fn(*mut c_void), update_ctx: *mut c_void) -> Result<(), String> {
+        if plain_shrink(cfg!(windows), has_avx2()) && !crate::crashmark::off("plain_shrink") {
+            static SAID: std::sync::Once = std::sync::Once::new();
+            SAID.call_once(|| crate::lib_net::log_line("mpv: this processor has no AVX2, pictures in memory are made the way that is quick here"));
+            for (k, v) in PLAIN_SHRINK {
+                self.set(k, v);
+            }
+        }
         let api_type = cs("sw");
         let mut params = [
             RenderParam { kind: P_API_TYPE, data: api_type.as_ptr() as *mut c_void },
@@ -1085,6 +1108,24 @@ mod tests {
     #[test]
     fn the_opengl_parameters_have_mpv_034s_third_field() {
         assert_eq!(std::mem::offset_of!(super::OpenGlInitParams, extra_exts), 2 * std::mem::size_of::<usize>());
+    }
+
+    #[test]
+    fn only_a_windows_pc_without_avx2_makes_pictures_the_plain_way() {
+        assert!(super::plain_shrink(true, false));
+        assert!(!super::plain_shrink(true, true), "zimg is the quicker one there");
+        assert!(!super::plain_shrink(false, false), "the system's zimg has the older quick code");
+    }
+
+    /// cargo test the_plain_way_is_one_mpv_knows -- --ignored   (needs mpv)
+    #[test]
+    #[ignore]
+    fn the_plain_way_is_one_mpv_knows() {
+        let Ok(m) = super::Mpv::new("no", None) else { panic!("mpv didn't start") };
+        for (k, v) in super::PLAIN_SHRINK {
+            m.set(k, v);
+            assert_eq!(m.get(k).as_deref(), Some(v), "{k}");
+        }
     }
 
     #[test]

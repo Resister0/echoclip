@@ -370,12 +370,12 @@ fn gpu_input(i: usize, stop: &Arc<AtomicBool>, _failed: &Arc<AtomicBool>, cfg: &
     };
     PERF_PIDS[1].store(child.id(), Ordering::Relaxed);
     if let Some(e) = child.stderr.take() {
-        let fps = cfg.fps as u64;
+        let (fps, pid) = (cfg.fps as u64, child.id());
         std::thread::spawn(move || {
             use std::io::BufRead;
             let mut last: Option<Instant> = None;
-            // the grab's speed once, 30 s in: does it keep up with the game (fps and 1x), or is it what slows the PC down?
-            let (began, mut fps_line, mut told) = (Instant::now(), String::new(), false);
+            // the grab's speed, 30 s in and every 5 minutes: does it keep up (fps and 1x), and who has the processor? (grabload.rs)
+            let (began, mut fps_line, mut load) = (Instant::now(), String::new(), grab.then(|| crate::grabload::Watch::new(pid)));
             let mut r = std::io::BufReader::new(e);
             let mut raw = vec![];
             while r.read_until(b'\n', &mut raw).is_ok_and(|n| n > 0) {
@@ -385,9 +385,8 @@ fn gpu_input(i: usize, stop: &Arc<AtomicBool>, _failed: &Arc<AtomicBool>, cfg: &
                 if grab {
                     if line.starts_with("fps=") {
                         fps_line = line.clone();
-                    } else if line.starts_with("speed=") && !told && began.elapsed() > Duration::from_secs(30) {
-                        told = true;
-                        log_line(&format!("x11grab: 30 s in: {fps_line}, {line}"));
+                    } else if let Some(who) = load.as_mut().filter(|_| line.starts_with("speed=")).and_then(|w| w.due()) {
+                        log_line(&format!("x11grab: {} s in: {fps_line}, {line}; {who}", began.elapsed().as_secs()));
                     }
                     if line.starts_with("frame=") {
                         crate::gsrwatch::pictures(run);

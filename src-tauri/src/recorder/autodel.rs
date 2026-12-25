@@ -233,7 +233,7 @@ mod delete_tests {
     /// 23 Dec 2026: a list that is there and can't be read counted as "no favourites", and they went to the Bin
     #[test]
     fn a_damaged_favourites_list_stops_the_automatic_deletes() {
-        let root = std::env::temp_dir().join(format!("echo-favs-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("echo-favs-auto-{}", std::process::id()));
         let rec = Recorder::new(Settings { clips_dir: root.to_string_lossy().into(), ..Default::default() });
         fs::create_dir_all(rec.thumbs_dir()).unwrap();
         assert_eq!(rec.favorites_sure(), Some(vec![]), "none yet");
