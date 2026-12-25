@@ -243,6 +243,7 @@ jobs:
           cd prototype-native/echo-core
           cargo test savecases -- --nocapture
           cargo test brokenpiece -- --nocapture
+          cargo test ownsound -- --nocapture
       - name: The recorder's other tests
         # never run on Windows before: what fails here is a list to work through
         if: always()
@@ -254,6 +255,44 @@ jobs:
           cargo test --no-fail-fast > ../../all.txt 2>&1 || true
           grep -E "^test result|^test .* FAILED|^error" ../../all.txt | tee -a "$GITHUB_STEP_SUMMARY" || true
           tail -60 ../../all.txt
+
+  popup-windows:
+    # 25 Dec 2026: does Echo's popup stay out of recordings, also the second and third time it's shown? Only a real desktop can say it, so it's
+    # asked here on both Windows a runner has (popupmark_windows_tests.rs). 2022 is a build below 22621, the ones that forget the popup's mark.
+    # Red doesn't stop a release yet: that comes after the first good runs.
+    if: (github.repository == 'Resister0/echoclip' || github.repository == 'sonela-app/echoclip')
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: 1.100.1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: |
+            prototype-native/echo-core
+      - name: The popup isn't in the picture, whichever time it is shown
+        shell: bash
+        env:
+          CARGO_PROFILE_TEST_DEBUG: "0"
+        run: |
+          cd prototype-native/echo-core
+          cargo test --lib the_popup_stays_out -- --ignored --nocapture --test-threads 1
+      - name: The rest of it, and the way to Discord
+        if: always()
+        shell: bash
+        env:
+          CARGO_PROFILE_TEST_DEBUG: "0"
+        run: |
+          cd prototype-native/echo-core
+          cargo test --lib popupmark -- --nocapture --test-threads 1
+          cargo test --lib discordpipe -- --nocapture
 
   linux:
     if: (github.repository == 'Resister0/echoclip' || github.repository == 'sonela-app/echoclip')
@@ -657,6 +696,8 @@ jobs:
       - name: The AppImage starts (headless, scratch home, no recording)
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq xvfb xauth libegl1 libgl1 libxkbcommon-x11-0 libfontconfig1 libxcursor1 libxi6 libxrandr2 >/dev/null
+          # this start isn't a player: without the address it is in no count of PCs, versions or installs
+          echo "127.0.0.1 echoclip.link" | sudo tee -a /etc/hosts >/dev/null
           chmod +x out/Echo-x86_64.AppImage
           H=$(mktemp -d)
           # a whole home of its own (settings, clips, logs) - nothing of a real PC's Echo is near it

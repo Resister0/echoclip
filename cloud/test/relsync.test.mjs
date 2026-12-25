@@ -3,7 +3,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { syncReleasesIn } from "../src/relsync.js";
+import { readFileSync } from "node:fs";
+import { NOTES_MAX, relNotes, syncReleasesIn } from "../src/relsync.js";
+import { testSite } from "./testsite.mjs";
 
 function d1() {
   const db = new DatabaseSync(":memory:");
@@ -44,4 +46,29 @@ test("a commit GitHub didn't answer for is tried again next time", async () => {
   await syncReleasesIn(env, h, async () => { n++; return new Response("2.0.48"); });
   assert.equal(n, 2);
   assert.equal(env.DB.db.prepare("SELECT version FROM releases").get().version, "2.0.48");
+});
+
+test("a release text that is too long ends after a whole sentence, never inside a word", () => {
+  assert.equal(relNotes("  Two fixes  "), "Two fixes");
+  assert.equal(relNotes("Two fixes\nand a line"), "Two fixes\nand a line", "line breaks from the admin page stay");
+  const s = `${"Trimming is quick again. ".repeat(23)}After a driver update, Echo goes back to recording with the graphics card by itself.`;
+  assert.equal(relNotes(s), "Trimming is quick again. ".repeat(23).trim());
+  assert.equal(relNotes('Discord shows "Playing." And more words here', 30), 'Discord shows "Playing."');
+  assert.equal(relNotes("Echo 2.0.65 has more than forty fixes in it", 24), "Echo 2.0.65 has more…", "the dots of a version end no sentence");
+  assert.equal(relNotes("a".repeat(700)).length, NOTES_MAX);
+  assert.equal(relNotes("b ".repeat(300).trim()).length, 599);
+  assert.equal(relNotes(null), "");
+});
+
+test("the update card gets the shortened text, and the scripts stop at the same length", async () => {
+  const s = await testSite(), key = { "x-admin-key": s.env.ADMIN_KEY, "content-type": "application/json", "cf-connecting-ip": "203.0.113.92" };
+  await s.get("/admin/stats", { headers: key });
+  s.db.exec("INSERT OR REPLACE INTO releases (version, notes, at) VALUES ('2.0.1', 'x', 1)");
+  const long = `${"One more thing works. ".repeat(27)}The last sentence is the one that doesn't fit any more.`;
+  const r = await s.get("/admin/release", { method: "POST", headers: key, body: JSON.stringify({ version: "2.0.1", notes: long }) });
+  assert.equal(r.status, 200);
+  assert.equal(s.db.prepare("SELECT notes FROM releases WHERE version = '2.0.1'").get().notes, "One more thing works. ".repeat(27).trim());
+  for (const f of ["ci/public-copy.sh", "publish.sh"]) assert.match(readFileSync(new URL(`../../${f}`, import.meta.url), "utf8"), new RegExp(`wc -m\\)" -le ${NOTES_MAX} \\]`), f);
+  assert.match(readFileSync(new URL("../../ci/go-back.py", import.meta.url), "utf8"), new RegExp(`len\\(text\\) > ${NOTES_MAX}:`));
+  assert.match(readFileSync(new URL("../site/admin.js", import.meta.url), "utf8"), new RegExp(`id="rel-notes" rows="9" maxlength="${NOTES_MAX}"`));
 });

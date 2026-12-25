@@ -1527,7 +1527,7 @@ impl FrameSrc for Capture {
     fn grab_waiting(&mut self, ms: u32) -> Option<Duration> { (self.wait_ms, self.waited) = (ms, None); Capture::grab(self); self.wait_ms = 0; self.waited.take() }
     fn convert(&self, i: usize) -> Result<&ID3D11Texture2D, String> { Capture::convert(self, i) }
     // SAFETY: the capture's own device, context and frame texture.
-    fn hand_shot(&self) { if self.hdr.is_some() { unsafe { crate::hdrshot::serve(&self.device, &self.ctx, &self.bgra, self.width, self.height, self.log) } } }
+    fn hand_shot(&self) { crate::popupmark::look(&self.device, &self.ctx, &self.bgra); if self.hdr.is_some() { unsafe { crate::hdrshot::serve(&self.device, &self.ctx, &self.bgra, self.width, self.height, self.log) } } }
 }
 
 /// Test hook: the encoder "refuses" every max QP below 51 (the dark-scene boost must switch itself off)

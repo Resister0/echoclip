@@ -1326,6 +1326,7 @@ pub fn run_update(f: &std::path::Path, quiet: bool) -> bool {
         if c.spawn().is_err() {
             return false;
         }
+        crate::crashback::leaving();
         if !quiet {
             let _ = slint::quit_event_loop();
             crate::popup::leave();
@@ -1340,6 +1341,7 @@ pub fn run_update(f: &std::path::Path, quiet: bool) -> bool {
         // 12 Nov 2026: else the new Echo keeps the old AppImage runtime alive (linux.rs)
         // 16 Dec 2026: the new Echo waits for this one, and outlives it under systemd (linux::spawn_new_echo; that also
         // keeps the 12 Nov no_inherit_fds)
+        crate::crashback::leaving(); // before the new one is there, or a crash in between starts a second one
         #[cfg(target_os = "linux")]
         let started = crate::linux::spawn_new_echo(f, &crate::adminrun::restart_args(&[], std::process::id()));
         #[cfg(not(target_os = "linux"))]
@@ -1348,6 +1350,7 @@ pub fn run_update(f: &std::path::Path, quiet: bool) -> bool {
             let _ = slint::quit_event_loop();
             std::process::exit(0);
         }
+        crate::crashback::staying();
         false
     }
 }

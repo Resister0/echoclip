@@ -15,6 +15,8 @@ fn list() -> Vec<(&'static str, &'static AtomicBool)> {
         ("mic_voice", &r::MIC_VOICE_OFF),               // the second mic stream when the first gives only zeros
         ("game_desktop", &r::GAME_DESKTOP_OFF),         // GitHub #7 (gamevoice.rs)
         ("exact_cfr", &r::EXACT_CFR_OFF),               // saves keep the captured picture times (save.rs)
+        ("own_sound_out", &r::ownsound::OFF),           // Echo's own sounds stay in clips
+        ("popup_mark", &echo_core::popupmark::OFF),     // the popup is marked once and not looked for in the picture
         ("ram_buffer", &r::membuf::OFF),                // the buffer goes to the drive
         ("drive_check", &r::drivestop::OFF),            // times the drive while ffmpeg stands still
         ("drive_wait", &r::drivewait::OFF),             // the recorder waits for a drive that stands still
@@ -37,6 +39,7 @@ fn list() -> Vec<(&'static str, &'static AtomicBool)> {
     ];
     #[cfg(target_os = "linux")]
     l.extend([
+        ("gsr_times", &r::gsrtimes::OFF), // Linux: the pictures' own times, the sound starts with the first one
         ("x11_grab", &echo_core::linuxutil::X11GRAB_OFF), // the Flatpak's X11 grab
         ("x11_games", &r::X11_GAMES_OFF),                 // the Flatpak finds the game by the X11 window in front
     ]);

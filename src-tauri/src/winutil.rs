@@ -213,10 +213,32 @@ pub fn make_overlay(hwnd: isize) {
         SetWindowLongPtrW(h, GWL_EXSTYLE, ex);
         // 17 Dec 2026: the "Saving clip" popup was in clips, and while it faded the capture drew it as a black box (its
         // see-through edges and fade only blend on screen). Left out of every screen capture now, Echo's own too - on
-        // screen it's unchanged. Windows before 10 2004 refuses the flag: it then stays as it was (never WDA_MONITOR,
-        // which would black it out).
-        let _ = SetWindowDisplayAffinity(h, WDA_EXCLUDEFROMCAPTURE);
+        // screen it's unchanged. popupmark.rs: which Windows can do it, and why some need it set anew at each show.
+        if crate::popupmark::marks(windows_build()) {
+            let _ = SetWindowDisplayAffinity(h, WDA_EXCLUDEFROMCAPTURE);
+        }
     }
+}
+
+/// Windows' build number (19045 = the last Windows 10), 0 = not known
+pub fn windows_build() -> u32 {
+    use windows::Win32::System::Registry::{RegGetValueW, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ};
+    static BUILD: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *BUILD.get_or_init(|| {
+        let (mut text, mut n) = ([0u16; 32], 64u32);
+        // SAFETY: a fixed key and name; Windows fills at most `n` bytes of `text`.
+        let r = unsafe { RegGetValueW(HKEY_LOCAL_MACHINE, windows::core::w!("SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion"), windows::core::w!("CurrentBuildNumber"),
+            RRF_RT_REG_SZ, None, Some(text.as_mut_ptr() as *mut core::ffi::c_void), Some(&mut n)) };
+        if r.is_err() { return 0; }
+        String::from_utf16_lossy(&text).trim_end_matches('\0').parse().unwrap_or(0)
+    })
+}
+
+/// Width and height of the main monitor in pixels
+pub fn main_monitor_size() -> (i32, i32) {
+    use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CXSCREEN, SM_CYSCREEN};
+    // SAFETY: no pointers; only reads two numbers.
+    unsafe { (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)) }
 }
 
 /// What Windows says the user is doing (SHQueryUserNotificationState as a number, see notifystate.rs; 0 = no answer)
@@ -232,7 +254,15 @@ pub fn overlay_visible(hwnd: isize, on: bool) {
     unsafe {
         let h = HWND(hwnd as *mut core::ffi::c_void);
         if on {
+            let hidden = !IsWindowVisible(h).as_bool();
             let _ = SetWindowPos(h, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+            // off and on again while it's on screen, and still fully see-through (popup.rs): the same mark twice does nothing
+            if hidden && crate::popupmark::each_show(windows_build()) {
+                let _ = SetWindowDisplayAffinity(h, WDA_NONE);
+                if let Err(e) = SetWindowDisplayAffinity(h, WDA_EXCLUDEFROMCAPTURE) {
+                    crate::recorder::log_later(&format!("popup: Windows doesn't leave it out of recordings ({e})"));
+                }
+            }
         } else {
             let _ = ShowWindow(h, SW_HIDE);
         }

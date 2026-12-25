@@ -52,6 +52,12 @@ test("the webhook is gone: after half a day a mail with all of them, and they st
   assert.deepEqual(await sendWaiting(env, async (s, t) => { mails.push([s, t]); return true; }, later), { sent: 0, mailed: 2 });
   assert.equal(left(env), 0);
   assert.match(mails[0][1], /ALERT_WEBHOOK[\s\S]*one[\s\S]*two/);
+  assert.match(mails[0][1], /HTTP 404.*is gone\./, "says what Discord answered");
+  // Discord only slowing us down isn't a webhook that is gone
+  const busy = { DB: d1(), ALERT_WEBHOOK: hook }, slow = async () => ({ ok: false, status: 429 });
+  await say(busy, slow, "Echo alerts", "three");
+  await sendWaiting(busy, async (s, t) => { mails.push([s, t]); return true; }, { ...later, post: slow });
+  assert.match(mails[1][1], /HTTP 429.*still there/);
 });
 
 test("without a webhook (a test server) nothing is posted or kept", async () => {

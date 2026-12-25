@@ -295,6 +295,7 @@ pub fn wire(app: &AppWindow) {
         }
         recorder::log_line("native: another Echo holds the lock - recorder off in this window");
     } else {
+        crate::crashback::ready(); // reads what a crash left behind, so before the next line
         crate::crashmark::starting(); // 16 Dec 2026: a start that never reaches a minute is noticed next time
         let window = recorder::os_thread_id();
         std::panic::set_hook(Box::new(move |info| {
@@ -302,6 +303,7 @@ pub fn wire(app: &AppWindow) {
             recorder::log_line(&format!("APP CRASH: {info}"));
             crate::crashmark::mark();
             crate::errsend::crashed(info, recorder::os_thread_id() == window);
+            crate::crashback::panicked(info, recorder::os_thread_id() == window);
         }));
         // cloud streaming servers an earlier Echo left running (10 Nov 2026: 3 were found, ~40-80 MB each)
         std::thread::spawn(Recorder::reap_stale_serves);
@@ -329,6 +331,7 @@ pub fn wire(app: &AppWindow) {
             #[cfg(target_os = "linux")]
             crate::linux::flatpak_wait(); // Flatpak: Welcome screen -> shortcut dialog -> screen-share dialog
             start_rec(r);
+            crate::crashback::say(r.is_recording());
             watch_loop();
         });
         background_loops();
@@ -571,6 +574,7 @@ pub fn show_window(a: &AppWindow) {
 
 /// Quit for real (tray > Quit, or closing the window with "close to tray" off): stop the recorder + its helpers first.
 pub fn quit() {
+    crate::crashback::leaving();
     crate::savewait::after_saves(quit_now); // 16 Dec 2026: a running save finishes first
 }
 
@@ -610,7 +614,8 @@ pub fn run(app: &AppWindow) {
     let to_tray = std::env::args().any(|a| a == "--to-tray");
     // the restart after an update that installed itself comes back where Echo was: in the tray
     let wants = rec().is_some_and(|r| r.settings().start_minimized);
-    let tray_start = crate::pcstart::hidden(crate::tray::exists(), to_tray || crate::autoupd::quiet_start(), autostarted, wants, cfg!(target_os = "linux"));
+    let back = crate::crashback::came_back(); // after a crash: not over the game
+    let tray_start = crate::pcstart::hidden(crate::tray::exists(), to_tray || back || crate::autoupd::quiet_start(), autostarted || back, wants || back, cfg!(target_os = "linux"));
     let placed = crate::autoupd::back::after(app, tray_start); // after an update: the page and the window as they were
     // test hook ECHO_OFFSCREEN=<w>x<h> (popup.rs): that size, never maximized (it would land on a real screen)
     let off = std::env::var("ECHO_OFFSCREEN").ok().and_then(|v| v.split_once('x').and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?))));
@@ -627,14 +632,19 @@ pub fn run(app: &AppWindow) {
         drop_wayland_ghost(app);
     }
     let end = slint::run_event_loop_until_quit();
+    crate::crashback::ended(end.as_ref().err().map(|e| e.to_string()));
     crate::popup::leave();
-    if let Err(e) = end {
-        crate::errsend::window_failed(&e.to_string());
+    let failed = end.map_err(|e| e.to_string()).err();
+    if let Some(e) = &failed {
+        crate::errsend::window_failed(e);
         std::mem::forget(app.clone_strong()); // putting the window away would ask the graphics driver again, and write a crash over these words
     }
     crate::lib_profile::page::quit(app);
     if let Some(r) = rec() {
         r.shutdown();
+    }
+    if let Some(e) = failed {
+        crate::errsend::window_help(&e, !tray_start || WAS_SHOWN.with(|s| s.get()));
     }
 }
 

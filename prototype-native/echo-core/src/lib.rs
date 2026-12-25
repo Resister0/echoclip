@@ -67,6 +67,10 @@ pub mod storagecap; // which clips make room under the Storage limit (never favo
 pub mod loudness; // how loud the mic is (the "When you shout" auto-clip)
 #[path = "../../../src-tauri/src/voicecmd/mod.rs"]
 pub mod voicecmd; // "Echo Clip It": saying "Echo clip it" in the mic saves a clip (18 Dec 2026)
+#[path = "../../../src-tauri/src/discordpipe.rs"]
+pub mod discordpipe; // the way to the local Discord app; tests run everywhere
+#[path = "../../../src-tauri/src/popupmark.rs"]
+pub mod popupmark; // the popup stays out of recordings, and is it so? (Windows); tests run everywhere
 #[path = "../../../src-tauri/src/notifystate.rs"]
 pub mod notifystate; // may the "Clip saved" popup show (not over exclusive fullscreen games)
 #[cfg(target_os = "linux")]

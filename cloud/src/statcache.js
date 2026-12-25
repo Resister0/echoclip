@@ -52,6 +52,17 @@ export async function kept(env, ctx, k, maxAge, compute, { tooOld = 6 * 3600, af
   return { v: await remake(env, k, compute, nowS), age: 0 };
 }
 
+/// Questions that read a whole month, one at a time with a gap. The database answers one question at a time, and a batch counts as one: the 22 of
+/// the performance tables held everybody else up for 3 to 5 seconds, and what waited got "overloaded" (25 Dec 2026: 80 % of all its work)
+export async function apart(qs, gap = 150) {
+  const out = [];
+  for (const q of qs) {
+    if (out.length) await new Promise((r) => { setTimeout(r, gap); });
+    out.push(((await q.all()) || {}).results || []);
+  }
+  return out;
+}
+
 /// timing for the Server-Timing header: await timed(t, "perf", promise)
 export async function timed(t, name, p) {
   const at = Date.now();

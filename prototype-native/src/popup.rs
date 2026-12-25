@@ -69,6 +69,8 @@ pub fn select_backend() {
 /// The window made ahead of time goes, and with it whatever was up: the next message opens a new one
 fn drop_window() -> Option<crate::PopupWin> {
     UP.with(|u| u.set(false));
+    // the recorder looks for the card as long as it's up (the timer that hides it finds no window anymore)
+    echo_core::popupmark::up(None);
     // or the next window, made ahead of time, came up empty over the game (its message went with this one)
     #[cfg(windows)]
     SHOWING.with(|s| s.set(false));
@@ -264,6 +266,9 @@ fn follow(w: &crate::PopupWin, hwnd: isize) {
             }
             if std::time::Instant::now() > end {
                 T.with(|t| t.stop());
+                if let Some(w) = ww.upgrade().filter(|_| hwnd != 0 && UP.with(|u| u.get())) {
+                    echo_core::popupmark::up(Some(card_at(&w, hwnd)));
+                }
             }
         }));
     }
@@ -304,7 +309,7 @@ fn visible(w: &crate::PopupWin, hwnd: isize, on: bool) {
             // popup at its default spot, top left). Place it right before every show, cut to this text's card width.
             place(w, hwnd);
         }
-        echo_core::winutil::overlay_visible(hwnd, on);
+        on_screen(w, hwnd, on);
         if on {
             // once more after the first frames: moving to the main monitor can change the DPI (other scale), and
             // Slint only picks up the new scale factor on a later event-loop turn
@@ -334,6 +339,31 @@ fn visible(w: &crate::PopupWin, hwnd: isize, on: bool) {
     } else {
         let _ = w.hide();
     }
+}
+
+/// shows or hides the window, and tells the recorder where the card is: it looks whether the card stays out of the recording
+#[cfg(windows)]
+fn on_screen(w: &crate::PopupWin, hwnd: isize, on: bool) {
+    echo_core::winutil::overlay_visible(hwnd, on);
+    echo_core::popupmark::up(on.then(|| card_at(w, hwnd)));
+}
+
+/// The card on the screen: left, top, right, bottom in pixels
+#[cfg(windows)]
+fn card_at(w: &crate::PopupWin, hwnd: isize) -> [i32; 4] {
+    use windows_sys::Win32::Foundation::{POINT, RECT};
+    use windows_sys::Win32::Graphics::Gdi::ClientToScreen;
+    use windows_sys::Win32::UI::WindowsAndMessaging::GetClientRect;
+    let h = hwnd as windows_sys::Win32::Foundation::HWND;
+    // SAFETY: reads the popup window's own size and place into structs Windows fills.
+    let (right, top) = unsafe {
+        let (mut c, mut p): (RECT, POINT) = (std::mem::zeroed(), POINT { x: 0, y: 0 });
+        GetClientRect(h, &mut c);
+        ClientToScreen(h, &mut p);
+        (p.x + c.right, p.y)
+    };
+    let px = |v: f32| (v * w.window().scale_factor()).round() as i32;
+    [right - px(w.get_card_w()), top, right, top + px(w.get_card_h())]
 }
 
 #[cfg(windows)]
@@ -534,7 +564,7 @@ fn ensure() -> Option<(crate::PopupWin, isize)> {
                     if !known {
                         echo_core::winutil::make_overlay(h);
                         place(&w, h);
-                        echo_core::winutil::overlay_visible(h, SHOWING.with(|s| s.get()));
+                        on_screen(&w, h, SHOWING.with(|s| s.get()));
                         WIN.with(|x| {
                             if let Some((_, slot)) = x.borrow_mut().as_mut() {
                                 *slot = h;

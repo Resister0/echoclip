@@ -43,12 +43,19 @@ async function tableNames(env, nowMs) {
 /// the "flags" for this Echo version: FLAGS + the switches table
 export async function flagsFor(env, version, nowMs = Date.now()) {
   const fixed = String(env.FLAGS || "").split(",");
-  return pickFlags([...fixed, ...(await tableNames(env, nowMs))], version);
+  const all = pickFlags([...fixed, ...(await tableNames(env, nowMs))], version);
+  // what testers get is the website's own business, no Echo needs to hear of it
+  return version ? all.filter((n) => !/^(off:)?tester_/.test(n)) : all;
 }
 
 /// is a part of the website or the server itself switched off? "invites" = the switch off:invites
 export async function isOff(env, feature, nowMs = Date.now()) {
   return (await flagsFor(env, "", nowMs)).includes(`off:${feature}`);
+}
+
+/// is something on that is off until its switch is set? "tester_links" = the switch tester_links
+export async function isOn(env, feature, nowMs = Date.now()) {
+  return (await flagsFor(env, "", nowMs)).includes(feature);
 }
 
 /// admin page: GET lists the switches, POST {name, on, note} turns one on or off (takes effect within a minute)

@@ -3,8 +3,24 @@
 Everything that changed in Echo, newest first. Each section is one published version (or a group of small
 internal builds). Release builds since the open-source switch come from this repository's GitHub Actions.
 
-## After 2.0.63
+## After 2.0.65
+### New
+- When Echo crashes, it starts again by itself, stays in the tray and records again. A small message says so. It does that at most three times a day, and never when you close Echo yourself
+
+## 2.0.65 - 25 Dec 2026
 ### Fixed
+- Linux: the sound in clips and Records starts with the picture. It came late by the time the recording needed to start: about 0.1 to 0.5 seconds, more on some PCs
+- Linux: a clip no longer has a picture that stops while the sound goes on when the PC sets its clock forward during recording
+- Linux: when a picture is lost, the sound after it stays in step
+### Changed
+- Linux: when the video player can't start, Echo shows the one command that fixes it on your system
+- Windows: when the graphics driver has no OpenGL, Echo says so and what to install. Before, it closed without a word
+
+## 2.0.64 - 25 Dec 2026
+### Fixed
+- Clips no longer have Echo's own "Clip saved" sound at the end. A sound you picked yourself as a file still gets in
+- Windows 10: Echo's popup no longer leaves a black box in your clips
+- Discord shows "Playing Echo" also when Discord starts after Echo or loads anew
 - Windows: a headset that runs empty or is switched on, or a microphone you unplug, no longer empties the replay buffer. Only that sound pauses for a moment
 - Windows: a monitor you switched off, or a KVM switch, no longer leaves a still picture in every clip after it
 - Windows, "Only the game window" with "Games only": the desktop no longer gets into a clip while a game starts or switches to full screen. When Windows doesn't allow recording only that window, Echo records the whole screen and tells you

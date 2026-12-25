@@ -6,6 +6,21 @@
 
 export const RELSYNC_TABLES = ["CREATE TABLE IF NOT EXISTS relseen (sha TEXT PRIMARY KEY, at INTEGER NOT NULL)"];
 
+/// The longest release text (update card, What's new, changelog). ci/public-copy.sh and publish.sh stop at a longer one
+export const NOTES_MAX = 600;
+
+/// A release text as it's kept. One that is too long ends after a whole sentence, else after a whole word
+/// (25 Dec 2026: 2.0.64 and 2.0.65 ended in "goes back to recordin")
+export function relNotes(text, max = NOTES_MAX) {
+  const t = String(text || "").trim();
+  if (t.length <= max) return t;
+  const cut = t.slice(0, max + 1), ends = [...cut.matchAll(/[.!?]"?(?=\s)/g)].map((m) => m.index + m[0].length);
+  const end = ends[ends.length - 1] || 0;
+  if (end >= max / 3) return t.slice(0, end);
+  const word = t.slice(0, max).lastIndexOf(" ");
+  return (word > 0 ? t.slice(0, word) : t.slice(0, max - 1)).replace(/[\s,;:.]+$/, "") + "…";
+}
+
 /// h = { releaseCols, publicRepo, ghFetch, now } from index.js; fetcher = fetch (tests pass their own)
 export async function syncReleasesIn(env, h, fetcher = fetch) {
   await h.releaseCols(env);
@@ -28,7 +43,7 @@ export async function syncReleasesIn(env, h, fetcher = fetch) {
     if (v === null) continue;   // GitHub didn't answer: looked at again next time
     await env.DB.prepare("INSERT OR IGNORE INTO relseen (sha, at) VALUES (?, ?)").bind(c.sha, h.now()).run();
     if (!/^\d+\.\d+\.\d+$/.test(v)) continue;
-    const notes = String((c.commit && c.commit.message) || "").split("\n")[0].trim().slice(0, 600);
+    const notes = relNotes(String((c.commit && c.commit.message) || "").split("\n")[0]);
     // only the version file was set back, nothing was released
     if (notes.includes("[skip ci]")) continue;
     const at = Math.floor(Date.parse((c.commit && c.commit.committer && c.commit.committer.date) || "") / 1000) || h.now();

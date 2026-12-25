@@ -1122,6 +1122,7 @@ dependencies = [
  "i-slint-core",
  "image",
  "ksni",
+ "libc",
  "libloading 0.8.9",
  "minisign-verify",
  "raw-window-handle",

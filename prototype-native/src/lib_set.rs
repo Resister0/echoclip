@@ -437,16 +437,21 @@ pub fn restart_app() {
     crate::savewait::after_saves(restart_now);
 }
 
-fn restart_now() {
+pub fn echo_file() -> Option<PathBuf> {
     #[cfg(target_os = "linux")]
     let (appimage, flatpak) = (crate::linux::own_appimage().map(|p| p.into_os_string()), echo_core::linuxutil::in_flatpak());
     #[cfg(not(target_os = "linux"))]
     let (appimage, flatpak) = (None, false);
-    if let Some(exe) = echo_to_start(appimage, flatpak, std::env::current_exe().ok()) {
-        let args: Vec<String> = std::env::args().skip(1).collect();
+    echo_to_start(appimage, flatpak, std::env::current_exe().ok())
+}
+
+fn restart_now() {
+    if let Some(exe) = echo_file() {
+        let args = crate::crashback::without(std::env::args().skip(1).collect());
         // 16 Dec 2026 (Linux): the new Echo waits for this one, and outlives it under systemd (linux::spawn_new_echo)
         #[cfg(target_os = "linux")]
         let args = crate::adminrun::restart_args(&args, std::process::id());
+        crate::crashback::leaving(); // before the new one is there, or a crash in between starts a second one
         #[cfg(target_os = "linux")]
         let started = crate::linux::spawn_new_echo(&exe, &args);
         #[cfg(not(target_os = "linux"))]
@@ -457,6 +462,7 @@ fn restart_now() {
             crate::popup::leave();
             std::process::exit(0);
         }
+        crate::crashback::staying();
     }
 }
 

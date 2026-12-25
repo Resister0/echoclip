@@ -374,6 +374,7 @@ fn got_there(mut c: Command, sign: &Path, max: Duration) -> Result<Child, No> {
 /// The new Echo runs and waits for this one to be gone. One that ended meanwhile (a clip was still being saved here) is started again:
 /// the files are the new ones now.
 pub fn leave(mut new: Child) -> ! {
+    crate::crashback::leaving();
     if let (Ok(Some(st)), Some(d)) = (new.try_wait(), home()) {
         log_line(&format!("update: the new Echo ended while it waited ({st}), it's started again"));
         let _ = Command::new(d.join(updswap::EXE)).args([FROM, &std::process::id().to_string()]).spawn();
@@ -439,7 +440,7 @@ pub fn wait_for_old() {
 /// held the lock for a moment, there was no Echo at all.
 #[cfg(windows)]
 pub fn another_runs() -> bool {
-    let mut left = if from(&std::env::args().collect::<Vec<_>>()).is_some() { 100 } else { 0 };
+    let mut left = if from(&std::env::args().collect::<Vec<_>>()).is_some() || crate::crashback::came_back() { 100 } else { 0 };
     while echo_core::winutil::already_running() {
         if left == 0 {
             return true;

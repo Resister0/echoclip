@@ -192,6 +192,7 @@ mod notes; // 2.0.2: the notes at the bottom (kinds, Undo, finished-job buttons,
 mod over; // menus over the video, clicks that close a menu and go on
 mod deaths; // 21 Dec 2026: where you died (CS2, Dota 2), red marks next to the bookmarks
 mod keys; // keys on clips: noting (echo-core keytrail), saving, what's down at a moment
+mod crashback; // Echo starts again by itself after a crash
 mod crashmark; // 7 Dec 2026: a crash is counted in the next update check; server off-switches
 mod saveprog; // 7 Dec 2026: the long recording's "Saving recording…" card with its progress
 #[cfg(windows)]
@@ -872,6 +873,7 @@ fn main() {
         echo_core::recorder::print_rclone_pass();
         return;
     }
+    crashback::early(); // after a crash: wait for the old Echo, before there is a window
     popup::select_backend(); // popup window never takes focus
     if popup::test_hook() {
         return; // ECHO_POPUP_TEST=1: only the in-game popup, nothing else (popup.rs)

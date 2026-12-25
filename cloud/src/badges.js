@@ -1,10 +1,12 @@
 // Badges on profiles, and who has Echo Premium. Premium = a plan (paid, or a code); it gives the Premium badge while it runs, a ring around
 // the picture, a second banner colour and more pins. Supporter is a badge the admin gives to people who help out (testing, translating, answering).
+import { REAL_COLUMNS, realOf } from "./paidreal.js";
 import { offPolar } from "./planstate.js";
 import { MONTHS, intervalOf } from "./interval.js";
 import { earnedOf, reached } from "./earned.js";
 import { book, bookOf } from "./badgebook.js";
 import { dbKey } from "./dbretry.js";
+import { isOff, isOn } from "./switches.js";
 const now = () => Math.floor(Date.now() / 1000);
 /// paying for Premium before this day gives the Early Premium badge for good
 export const EARLY_SUPPORT = Date.UTC(2027, 6, 1) / 1000;
@@ -81,7 +83,7 @@ export const BADGE_TABLES = [
 /// months = how long a payment lasts (a plan: 1, 3 or 12)
 /// note = a word that goes with a badge given by hand: the Translator's language (21 Dec 2026)
 export const BADGE_COLUMNS = [["note", "TEXT NOT NULL DEFAULT ''"]];
-export const SUPPORTER_COLUMNS = [["months", "INTEGER NOT NULL DEFAULT 0"]];
+export const SUPPORTER_COLUMNS = [["months", "INTEGER NOT NULL DEFAULT 0"], ...REAL_COLUMNS];
 export const PROFILE_COLUMNS = [["color2", "TEXT"], ["ring", "INTEGER NOT NULL DEFAULT 0"]];
 
 /// How many months somebody has paid for, from their payments [{ at, months }]. A switch of plan is a payment of its own while the one before still
@@ -124,6 +126,12 @@ export async function isTester(env, userId) {
   }
 }
 
+/// What a tester gets of Echo Premium, two ticks on the admin page (Switches > Testers): the profile extras, on unless
+/// off:tester_looks is set, and the link extras (a name, a password, a number of views, the numbers), off until tester_links is.
+/// Cloud space is never part of it: that is given to one person at a time.
+export const testerLooks = async (env, userId) => (await isTester(env, userId)) && !(await isOff(env, "tester_looks"));
+export const testerLinks = async (env, userId) => (await isOn(env, "tester_links")) && (await isTester(env, userId));
+
 /// "mod" or "helper" for someone on the moderation team (Admin > Moderation), "" for everyone else. The team gets Echo
 /// Premium's profile extras, and moderators the Moderator badge while they're on it (3 Dec 2026).
 export async function teamLevel(env, userId) {
@@ -147,7 +155,8 @@ export async function lookFree(env) {
   const have = looks.get(dbKey(env)), t = now();
   if (have && have.at > t - 60) return have.ids;
   const all = async (q) => { try { return (await env.DB.prepare(q).all()).results || []; } catch { return []; } };
-  const ids = new Set([...await all("SELECT user_id FROM badges WHERE badge IN ('founder', 'admin', 'mod', 'team', 'tester')"), ...await all("SELECT user_id FROM mods")].map((r) => r.user_id));
+  const testers = (await isOff(env, "tester_looks")) ? "" : ", 'tester'";
+  const ids = new Set([...await all(`SELECT user_id FROM badges WHERE badge IN ('founder', 'admin', 'mod', 'team'${testers})`), ...await all("SELECT user_id FROM mods")].map((r) => r.user_id));
   looks.set(dbKey(env), { at: t, ids });
   return ids;
 }
@@ -250,12 +259,16 @@ export const BADGE_TIP_CSS = `.bd .tip{position:absolute;left:50%;bottom:calc(10
 /// "refunded" = all of it went back. A refund whose payment never arrived leaves its row too, so the late payment doesn't count after it
 export async function orderEvent(env, type, o, scramble, uid = null) {
   const meta = (o.product && o.product.metadata) || {}, id = String(o.id || "");
-  if (!(Number(meta.quota_gb) > 0) || !id || !["order.paid", "order.refunded"].includes(type)) return false;
+  if (!(Number(meta.quota_gb) > 0) || !id || !["order.paid", "order.refunded", "order.updated"].includes(type)) return false;
   const cents = Number(o.net_amount ?? o.total_amount) || 0, back = type === "order.refunded";
   if (cents <= 0 || (back && o.status !== "refunded" && (Number(o.refunded_amount) || 0) < cents)) return false;
+  const { tax, fee } = realOf(o);
+  // Polar may know its fee only after the payment: what was missing is filled in, and an update alone never makes a payment
+  if (!back) await env.DB.prepare("UPDATE supporters SET tax = MAX(tax, ?), fee = MAX(fee, ?) WHERE id = ? AND (tax < 0 OR fee < 0)").bind(tax, fee, id).run();
+  if (type === "order.updated") return true;
   const mail = o.customer && o.customer.email ? await scramble(String(o.customer.email)) : "";
-  const r = await env.DB.prepare(`INSERT INTO supporters (id, user_id, mail, cents, currency, at, months, gone) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO ${back ? "UPDATE SET gone = 1" : "NOTHING"}`)
-    .bind(id, uid, mail, cents, String(o.currency || "eur").toUpperCase(), Math.floor(Date.parse(o.created_at || "") / 1000) || now(), MONTHS[intervalOf(o.product, o.subscription)] || 0, back ? 1 : 0).run();
+  const r = await env.DB.prepare(`INSERT INTO supporters (id, user_id, mail, cents, currency, at, months, gone, tax, fee) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO ${back ? "UPDATE SET gone = 1" : "NOTHING"}`)
+    .bind(id, uid, mail, cents, String(o.currency || "eur").toUpperCase(), Math.floor(Date.parse(o.created_at || "") / 1000) || now(), MONTHS[intervalOf(o.product, o.subscription)] || 0, back ? 1 : 0, tax, fee).run();
   if (back) return "refunded";
   // not a renewal, and only once when Polar sends it twice
   return r.meta && r.meta.changes && o.billing_reason === "subscription_create" ? "first" : true;

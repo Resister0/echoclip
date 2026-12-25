@@ -81,3 +81,15 @@ test("a folder that is a date or Echo's own isn't a game", () => {
   for (const [f, name] of [["Resident Evil 4 on GeForce NOW", "Resident Evil 4"], ["ARC Raiders auf GeForce NOW", "ARC Raiders"], ["GeForce NOW", "GeForce NOW"], ["Now or Never", "Now or Never"]]) assert.equal(folderGame(`u/1/Echo/2026/12/20/${f}/a.mp4`), name);
   for (const f of ["Echo", "2026", "December 2026", ".shared"]) assert.equal(folderGame(`u/1/Echo/${f}/a.mp4`), "", f);
 });
+
+test("a clip that's posted without a typed game takes the name the others have", async () => {
+  const s = server();
+  s.db.exec("UPDATE shares SET public = 1, public_at = 5, game = 'SCP: Secret Laboratory' WHERE id = 'clipclip2'");
+  const go = (folder) => setPublic(s.env, me, { id: "clipclip1", public: true }, () => folder, yes);
+  assert.equal((await go("SCP Secret Laboratory")).game, "SCP: Secret Laboratory");
+  // a game nobody has keeps the folder's name, and what its owner once took out stays out
+  s.db.exec("UPDATE shares SET public = 0, game = NULL WHERE id = 'clipclip1'");
+  assert.equal((await go("Portal 2")).game, "Portal 2");
+  s.db.exec("UPDATE shares SET public = 0, game = '' WHERE id = 'clipclip1'");
+  assert.equal((await go("SCP Secret Laboratory")).game, "");
+});

@@ -307,6 +307,7 @@ fn over(a: &AppWindow, f: &std::path::Path) {
     slint::Timer::single_shot(Duration::from_secs(180), move || {
         crate::lib_fx::ui_set("quiet_update", serde_json::Value::Null);
         echo_core::recorder::log_line("update: the installer didn't replace Echo");
+        crate::crashback::staying();
         crate::tray::start();
         if let Some(a) = w.upgrade() {
             a.global::<Upd>().set_busy(false);
@@ -545,6 +546,7 @@ pub mod swap {
                 // Echo recorded on and took clips until here: one that is being saved is waited for
                 Ok(new) => {
                     updrun::note(&ready.version, None, false);
+                    crate::crashback::leaving(); // the new Echo waits already: a crash until then needs no second one
                     crate::savewait::when_saved(move || leave(&w, new));
                 }
                 Err(no) => {

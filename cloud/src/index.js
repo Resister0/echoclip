@@ -12,9 +12,9 @@ import { profilePage } from "./profilepage.js";
 import { appPageRoutes } from "./apppage.js";
 import { appCommunityRoutes, appCommunitySigned, mayAsk } from "./appcommunity.js";
 import { EARNED_TABLES, pickTops } from "./earned.js";
-import { BADGE_COLUMNS, BADGE_TABLES, PINS_PREMIUM, PROFILE_COLUMNS, SUPPORTER_COLUMNS, BADGE_TIP_CSS, badgeHtml as badgeHtml1, badgeSet, badgesOf, planBadges, supporterOf, teamLevel, isTester } from "./badges.js";
+import { BADGE_COLUMNS, BADGE_TABLES, PINS_PREMIUM, PROFILE_COLUMNS, SUPPORTER_COLUMNS, BADGE_TIP_CSS, badgeHtml as badgeHtml1, badgeSet, badgesOf, planBadges, supporterOf, teamLevel, testerLinks, testerLooks } from "./badges.js";
 import { MOD_COLUMNS, MOD_TABLES, NO_MAIL, SHARE_COLUMNS, ROLE_NAMES, allowedTo, checkProfile, checkTitle, checkWords, liftOld, modMore, reported, rightsOf, staffStop, ownReport, suspendedText, suspension } from "./mod.js";
-import { LINK_COLUMNS, LINK_INDEX, LINK_TABLES, SHARE_NAME, cleanNumbers, countDay, linkNumbers, linkSave, myLinks, openLink, opened, usedUp, goneLinks, keyOfLink, endLinks, openAgain } from "./links.js";
+import { cleanNumbers, countDay, endLinks, goneLinks, keyOfLink, LINK_COLUMNS, LINK_INDEX, LINK_TABLES, linkRoutes, openAgain, opened, openLink, SHARE_NAME, usedUp } from "./links.js";
 import { aboutHtml, folderGame } from "./cliptext.js";
 import { shareByline } from "./byline.js";
 import { COMMENT_COLUMNS, USER_COLUMNS, SOCIAL_COLUMNS, SOCIAL_INDEX, SOCIAL_TABLES, cleanSocial, comment, commentLike, commentOf, commentRemove, dropSocial, enough, following, isPublic, like, setAge, setBlock, setPublic, talk } from "./social.js";
@@ -62,8 +62,9 @@ import { backupDb } from "./backup.js";
 import { mailWatch, nightRun, noRoom } from "./nightly.js";
 import { dropClips, expiredLinks, strayCopies, tonight } from "./nightclean.js";
 import { adminStatsRoutes } from "./adminstats.js";
+import { apart } from "./statcache.js";
 import { asked, keepBuilds, withBuilds } from "./skipped.js";
-import { syncReleasesIn } from "./relsync.js";
+import { relNotes, syncReleasesIn } from "./relsync.js";
 import { polarSigOk } from "./polarsig.js";
 import { SWAP_STALE_COLUMN, endStale, hiddenPlays, oldContentGoes } from "./stalecopy.js";
 import { fixedFlag, updateUrl } from "./updurl.js"; // 16 Dec 2026: updates download the fixed copy
@@ -1468,7 +1469,7 @@ async function perfStats(env, path = "gpu") {
     // cost far more CPU - kept apart from the zero-copy numbers; the "Capture path" table shows both side by side.
     const GPU = (path === "cpu" ? "AND enc LIKE '%(CPU copy)%'" : "AND (enc IS NULL OR enc NOT LIKE '%(CPU copy)%')");
     const pathCol = "CASE WHEN enc LIKE '%(CPU copy)%' THEN 'CPU copy fallback' WHEN enc IS NULL OR enc = '' THEN 'Not recording / unknown' ELSE 'Zero-copy GPU' END";
-    // one round trip: per table the all-states rows + the per-state rows, then the totals
+    // per table the all-states rows + the per-state rows, then the totals
     const qs = [];
     for (const col of Object.values(cols)) {
       qs.push(env.DB.prepare(`SELECT ${col} AS k, ${agg} FROM perf WHERE day >= ? ${GPU} GROUP BY ${col} ORDER BY pcs DESC, mins DESC LIMIT 20`).bind(from));
@@ -1482,8 +1483,8 @@ async function perfStats(env, path = "gpu") {
     qs.push(env.DB.prepare(`SELECT SUM(rc * rn) * 1.0 / NULLIF(SUM(rn), 0) / 10 AS rcpu FROM perf WHERE day >= ? ${GPU} GROUP BY day || h`).bind(from));
     // the admin Overview's "software encoder" alert (26 Nov 2026): only PC-days that could have had a graphics
     // encoder - cards that have none at all (NO_ENCODER_GPUS) are left out, nothing can be done for them
-    qs.push(env.DB.prepare(`SELECT COUNT(DISTINCT day || h) AS pcs FROM perf WHERE day >= ? AND enc LIKE '%x264%'
-      AND NOT (${NO_ENCODER_GPUS.map(() => "COALESCE(gpu, '') LIKE ?").join(" OR ")})`).bind(from, ...NO_ENCODER_GPUS.map((g) => `%${g}%`)));
+    qs.push(env.DB.prepare(`SELECT ver, COUNT(DISTINCT day || h) AS pcs FROM perf WHERE day >= ? AND enc LIKE '%x264%'
+      AND NOT (${NO_ENCODER_GPUS.map(() => "COALESCE(gpu, '') LIKE ?").join(" OR ")}) GROUP BY ver`).bind(from, ...NO_ENCODER_GPUS.map((g) => `%${g}%`)));
     // 28 Nov 2026: why the graphics encoder failed (Echo 2.0.28+), the same text on several PCs counted together
     qs.push(env.DB.prepare(`SELECT gpu, cpu, enc, err, COUNT(DISTINCT day || h) AS pcs, MAX(at) AS at, MAX(ver) AS ver, MAX(osname) AS osname
       FROM encfail WHERE day >= ? GROUP BY gpu, err ORDER BY at DESC LIMIT 40`).bind(from));
@@ -1491,13 +1492,13 @@ async function perfStats(env, path = "gpu") {
     // of the report, so a heavy setup shows why without the player sending a log (admin "Heavy in the tray")
     qs.push(env.DB.prepare(`SELECT at, os, ver, cpu, gpu, ram, cores, osname, res, fps, enc, m, mp, c, cp, rm, rc, n, rn, g, gp, cc, state, ce, rce, encn, xr, xj, xu, xc, xa, pdec, aud
       FROM perf WHERE day >= ? AND state = 'tray' AND c >= 10 AND n >= 60 ORDER BY c DESC LIMIT 40`).bind(from));
-    const res = (await env.DB.batch(qs)).map((r) => (r && r.results) || []);
+    const res = await apart(qs);
     const median = (xs) => { const v = xs.filter((x) => x != null).sort((a, b) => a - b); if (!v.length) return null;
       const m = v.length >> 1; return Math.round((v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2) * 100) / 100; };
     const b = Object.keys(cols).length * 2; // the totals etc. come after the per-column tables
     const out = { total: res[b][0] || {}, from, min_ver: PERF_MIN_VER, states: ["tray", "idle", "active", "player", "mixed"], by_state: {}, recent: res[b + 2],
       path: res[b + 3], median_rcpu: median(res[b + 4].map((r) => r.rcpu)),
-      soft_fixable: Number((res[b + 5][0] || {}).pcs || 0), enc_fails: res[b + 6], tray_heavy: res[b + 7] };
+      soft_vers: Object.fromEntries(res[b + 5].map((r) => [r.ver || "", r.pcs])), enc_fails: res[b + 6], tray_heavy: res[b + 7] };
     for (const t of res[b + 1]) out.by_state[t.st || "mixed"] = { total: t };
     Object.keys(cols).forEach((name, i) => {
       out[name] = res[i * 2];
@@ -1571,9 +1572,11 @@ function publicProfile(origin, p, extra = {}) {
 const mailKey = (email) => sha256("supporter:" + canonEmail(String(email || "").toLowerCase()));
 const supporter = async (env, user) => supporterOf(env, user, user.email ? await mailKey(user.email) : "");
 /// Echo Premium's profile perks: any plan (a 100 % code too), the admin, the moderation team (mods and helpers, 3 Dec
-/// 2026) and testers (the Tester badge, 21 Dec 2026). A payment without a plan running gives nothing (the Early Premium and year badges stay, see badges.js).
-/// Cloud space and the link extras stay with the plan.
-const perks = async (env, user) => premium(env, user) || (await Promise.all([teamLevel(env, user.id), isTester(env, user.id)])).some(Boolean);
+/// 2026) and testers (the Tester badge, 21 Dec 2026, unless switched off). A payment without a plan running gives nothing (the Early Premium and year badges stay, see badges.js).
+/// Cloud space stays with the plan, the link extras too unless testers get them (linkPerks).
+const perks = async (env, user) => premium(env, user) || (await Promise.all([teamLevel(env, user.id), testerLooks(env, user.id)])).some(Boolean);
+/// the link extras: a plan, or a tester while the admin page says so
+const linkPerks = async (env, user) => premium(env, user) || testerLinks(env, user.id);
 /// views of all clips somebody shares, and how many there are
 const viewsOf = (env, userId, t) => env.DB.prepare("SELECT COUNT(*) AS n, SUM(views) AS views FROM shares WHERE user_id = ? AND kind != 'image' AND hidden = 0 AND (expires = 0 OR expires > ?)").bind(userId, t).first();
 async function profileMe(user, env, origin) {
@@ -2615,7 +2618,7 @@ async function releasePush(req, env) {
   const verOk = channel === "stable" ? /^\d+\.\d+\.\d+$/.test(v) : new RegExp(`^\\d+\\.\\d+\\.\\d+(-${channel}\\.\\d+)?$`).test(v);
   if (!verOk || !Array.isArray(b.files)) return fail("bad release", 400);
   const repo = publicRepo(env), sigs = b.sigs || {}, tag = CHANNEL_TAG[channel];
-  const notes = String(b.notes || "").split("\n")[0].trim().slice(0, 600);
+  const notes = relNotes(String(b.notes || "").split("\n")[0]);
   const assets = b.files.map(String).filter((n) => /^[A-Za-z0-9._-]{1,80}$/.test(n)).map((n) => ({
     id: `push:${channel}:${v}:${n}`, name: n, sig_text: typeof sigs[n] === "string" ? sigs[n].trim().slice(0, 4000) : undefined,
     browser_download_url: `https://github.com/${repo}/releases/download/${tag}/${encodeURIComponent(n)}` }));
@@ -2700,7 +2703,7 @@ async function adminRelease(req, env) {
   await releaseCols(env);
   const row = await env.DB.prepare("SELECT version FROM releases WHERE version = ?").bind(v).first();
   if (!row) return fail("Version not found", 404);
-  if (typeof b.notes === "string") await env.DB.prepare("UPDATE releases SET notes = ? WHERE version = ?").bind(b.notes.trim().slice(0, 600), v).run();
+  if (typeof b.notes === "string") await env.DB.prepare("UPDATE releases SET notes = ? WHERE version = ?").bind(relNotes(b.notes), v).run();
   if (b.paused !== undefined) await env.DB.prepare("UPDATE releases SET paused = ? WHERE version = ?").bind(b.paused ? 1 : 0, v).run();
   changesSynced = 0;
   return json({ ok: true });
@@ -2894,13 +2897,13 @@ async function changesList(env, since) {
     try { await syncReleases(env); } catch (e) { console.log("changes: sync failed", e && e.message); }
   }
   let rows = [];
-  try { await releaseCols(env); rows = ((await env.DB.prepare("SELECT version, notes, at, built FROM releases ORDER BY at DESC LIMIT 200").all()).results) || []; } catch { /* table not there yet */ }
+  try { await releaseCols(env); rows = ((await env.DB.prepare("SELECT version, notes, at, built, paused FROM releases ORDER BY at DESC LIMIT 200").all()).results) || []; } catch { /* table not there yet */ }
   // only versions that really came out (a build can fail after its commit)
   const latestRel = await releaseOf(env, publicRepo(env)).catch(() => null);
   const latest = relVersion(latestRel);
   // the commit list (GitHub API) can fail; the newest release's own notes keep the changelog current
   if (latest && !rows.some((x) => x.version === latest)) {
-    const notes = (((latestRel.body || "").match(/Built from: (.*)/) || [])[1] || "").trim().slice(0, 600);
+    const notes = relNotes(((latestRel.body || "").match(/Built from: (.*)/) || [])[1]);
     const at = Math.floor(Date.parse(latestRel.published_at || latestRel.created_at || "") / 1000) || now();
     if (notes) {
       rows.push({ version: latest, notes, at });
@@ -2922,7 +2925,8 @@ async function changesList(env, since) {
     if (between.length && between.every((x) => String(x.notes || "").trim().startsWith("#")))
       list[0] = { ...top, version: latest, real: top.version };
   }
-  if (since) list = list.filter((x) => newer(x.real || x.version, since));
+  // Echo's update card: a paused version may have been taken back (ci/go-back.py), so its changes aren't promised
+  if (since) list = list.filter((x) => newer(x.real || x.version, since) && (!x.paused || x.version === latest));
   return { latest, list: list.slice(0, 60) };
 }
 
@@ -3237,8 +3241,9 @@ const SIGNED_ROUTES = { ...DISCORD_SIGNED, ...switchPlanRoutes({ polar, session:
   "GET /me": async (req, env, url, user) => json({ ...me(user, await usage(env, user, url.searchParams.has("fresh"))), premium: premium(env, user), ...(user.plan === "device" ? {} : await inviteForApp(env, user, true)) }),
   ...appCommunitySigned({ json, fail, allow, modFrom, sha256 }), ...settingsRoutes({ body, json, fail, sha256, perks, suspension, meOf: async (env, u) => me(u, await usage(env, u)),
   cleanEmail, canonEmail, emailProblem, accountFor, isAdminEmail, allow, sixDigits, mail: settingsMail, netOf }),
+  ...linkRoutes({ perks: linkPerks, reserved: RESERVED, body, json, fail, allow }),
   ...profileRoutes({ me: profileMe, save: profileSave, avatar: profileAvatar, media: (req, user, env, url) => lookMedia(req, user, env, url, LOOK_LIB) }) };
-const AUTHED = new Set([...Object.keys(SIGNED_ROUTES), "POST /auth/hand", "POST /discord/link", "POST /discord/unlink", "GET /account", "GET /my/links", "GET /my/numbers", "POST /my/links", "POST /my/public", "POST /my/age", "GET /my/feed", "POST /block", "GET /profile/me", "POST /profile", "POST /profile/avatar", "POST /profile/look", "POST /profile/media", "POST /profile/pin", "POST /profile/delete", "POST /follow", "POST /creds", "POST /share", "POST /share/preview", "POST /shares/views", "POST /checkout", "POST /portal", "POST /auth/logout",
+const AUTHED = new Set([...Object.keys(SIGNED_ROUTES), "POST /auth/hand", "POST /discord/link", "POST /discord/unlink", "GET /account", "POST /my/public", "POST /my/age", "GET /my/feed", "POST /block", "GET /profile/me", "POST /profile", "POST /profile/avatar", "POST /profile/look", "POST /profile/media", "POST /profile/pin", "POST /profile/delete", "POST /follow", "POST /creds", "POST /share", "POST /share/preview", "POST /shares/views", "POST /checkout", "POST /portal", "POST /auth/logout",
   "POST /upload", "PUT /upload/part", "POST /upload/done", "POST /upload/abort", "POST /upload/check", "POST /upload/swap", "POST /objects/fmt", "POST /objects/mark", "POST /keep", "POST /touch", "POST /delete", "POST /move", "POST /share/remove", "POST /account/delete",
   "GET /games", "POST /games/icons", "POST /games/icon", "POST /thumbs/have", "POST /thumbs/get", "POST /thumbs/put"]);
 
@@ -3445,8 +3450,6 @@ const app = {
       if (route === "POST /share/preview") return await sharePreview(req, user, env);
       if (route === "POST /share/remove") return await unshare(req, user, env);
       if (route === "POST /shares/views") return await shareViews(req, user, env);
-      if (route === "GET /my/links") { const r = json(await myLinks(env, user, premium(env, user))); r.headers.set("cache-control", "no-store"); return r; }
-      if (route === "GET /my/numbers") { const r = await linkNumbers(env, user, premium(env, user), url.searchParams.get("id") || ""); return r.error ? fail(r.error, r.status) : json(r); }
       if (route === "POST /my/age") return json(await setAge(env, user));
       if (route === "GET /my/feed") { const r = json({ html: (await following(env, user.id)).map((s) => clipCard(s)).join("") }); r.headers.set("cache-control", "no-store"); return r; }
       const said = (r) => (r.error ? json({ error: r.error, ...(r.need ? { need: r.need } : {}) }, r.status || 400) : json(r));
@@ -3469,11 +3472,6 @@ const app = {
         if (cm[2] === "remove") return said(await commentRemove(env, user, Number(cm[1])));
         if (!(await allow(env, `like:${user.id}`, 200, 3600))) return fail("Slow down a little - try again in a while", 429);
         return said(await commentLike(env, user, Number(cm[1]), (await body(req)).on));
-      }
-      if (route === "POST /my/links") {
-        if (!(await allow(env, `links:${user.id}`, 120, 3600))) return fail("Slow down a little - try again in a while", 429);
-        const r = await linkSave(env, user, premium(env, user), await body(req), RESERVED);
-        return r.error ? fail(r.error, r.status || 400) : json(r);
       }
       if (route === "POST /upload") return await upload(req, user, env);
       if (route === "PUT /upload/part") return await uploadPart(req, user, env, url);

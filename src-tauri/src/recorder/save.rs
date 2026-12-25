@@ -559,6 +559,7 @@ impl Recorder {
         let list = at.join(format!("list_{}_{}.txt", std::process::id(), JOIN_N.fetch_add(1, Ordering::Relaxed)));
         let _gone = JoinList(list.clone());
         let paths: Vec<PathBuf> = segs.iter().map(|(_, p)| p.clone()).collect();
+        let (paths, _copies) = super::ownsound::without(&paths, at); // Echo's own sounds don't belong in a clip
         let ConcatList { body, ts_video } = concat_list(&paths);
         fs::write(&list, &body).map_err(err)?;
         let cfg = self.settings();
