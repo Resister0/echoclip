@@ -4264,7 +4264,8 @@
   "Echo stays open and restarts by itself.": "Echo zůstane otevřené a restartuje se samo.",
   "Echo restarts for the update when your recording has stopped.": "Echo se kvůli aktualizaci restartuje, až nahrávání skončí.",
   "The update doesn't start on this PC. Echo stays on this version.": "Aktualizace se na tomto PC nespustí. Echo zůstává na této verzi.",
-  "The update couldn't be installed right now. Try again in a moment.": "Aktualizaci teď nešlo nainstalovat. Zkus to za chvíli znovu."
+  "The update couldn't be installed right now. Try again in a moment.": "Aktualizaci teď nešlo nainstalovat. Zkus to za chvíli znovu.",
+  "Recording in H.264": "Nahrává se v H.264"
  },
  "version": 36
 }

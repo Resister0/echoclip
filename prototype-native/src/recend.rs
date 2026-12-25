@@ -40,11 +40,21 @@ pub fn said_no(rec: &Recorder, err: &str) {
 }
 
 /// why the processor records, and what helps: on Linux it's always a graphics driver without the encoder
-pub fn soft_why(r: &Recorder) -> String {
+pub fn soft_why() -> String {
     if cfg!(target_os = "linux") {
-        gsrwatch::fix_here(&r.settings().codec)
+        gsrwatch::fix_here("h264") // the picked format failed before it, and H.264 with the graphics card after that (plaincodec.rs)
     } else {
         "Your graphics card's video encoder didn't start - update your graphics drivers, or games may lag".into()
+    }
+}
+
+/// H.264 is recorded although another format is picked, and it looks as if this graphics card can't do that one (not after a fault that
+/// passes, see plaincodec.rs). Said once until Echo restarts
+pub fn tell_h264() {
+    static SAID: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    let Some(picked) = recorder::plaincodec::cant() else { return };
+    if !SAID.swap(true, std::sync::atomic::Ordering::Relaxed) {
+        crate::rec_core::toast("Recording in H.264", &gsrwatch::no_encoder_fix("", &picked.to_lowercase(), false), false);
     }
 }
 

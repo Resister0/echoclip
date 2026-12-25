@@ -212,7 +212,7 @@ pub fn shrink(ff: &Path, src: &Path, thumbs: &Path, target_mb: f64, progress: &d
     let _ = std::fs::remove_file(&sig_file);
     let dur = probe_len(src).or_else(|| crate::pl_media::duration(ff, src)).ok_or("could not read the clip length")?;
     let (_, h, audio, _) = crate::edrender::probe(ff, src);
-    let mk = || crate::edrender::hidden_cmd(ff);
+    let mk = || crate::edrender::long_cmd(ff);
     fit_to_size(&mk, src, &echo_core::recorder::shrink_tmp(&out), &out, limit, dur, h.max(2), audio, &FIT_ENCS, &|_| None, fit, progress).map_err(|e| {
         let mut c = e.chars();
         c.next().map_or(String::new(), |f| f.to_uppercase().chain(c).collect())

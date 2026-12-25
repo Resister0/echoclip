@@ -17,7 +17,7 @@ pub struct Pick {
 }
 
 /// "SCP: Secret Laboratory" and the folder "SCP Secret Laboratory" are one game
-fn key(name: &str) -> String {
+pub(super) fn key(name: &str) -> String {
     name.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
 }
 

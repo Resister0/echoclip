@@ -67,6 +67,8 @@ test("the choice comes with the update check, one per PC and day", async () => {
 
 test("only totals stay: no address, account or install number is in what was written", () => {
   const all = ["stats", "uv"].flatMap((t) => S.db.prepare(`SELECT * FROM ${t}`).all()).map((r) => JSON.stringify(r)).join("\n");
-  for (const x of ["203.0.113", "u2", "1".repeat(32)]) assert.ok(!all.includes(x), x);
+  // the account is called u2 here; a code of the day ("u" + hex) may begin with the same letters
+  for (const x of [/203\.0\.113/, /(?<![0-9a-z])u2(?![0-9a-z])/, /1{32}/]) assert.doesNotMatch(all, x);
+  assert.match('{"k":"com:u2"}', /(?<![0-9a-z])u2(?![0-9a-z])/, "would be seen");
   assert.ok(S.db.prepare("SELECT 1 FROM stats WHERE k = 'com:open'").get());
 });

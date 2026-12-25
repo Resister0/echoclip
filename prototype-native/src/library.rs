@@ -4,6 +4,7 @@
 //! look-only until the real port calls recorder.rs (they also have to update cloud.json).
 //! Thumbnails are decoded on a background thread and only for cards on (or near) the screen; at most CACHE_MAX
 //! stay in memory, the least recently shown are dropped first.
+use crate::diskscan::{disk_scan, walk_dirs, DiskScan};
 use crate::{Card, FLine, FOpt, GridRow, NavItem};
 use slint::{Image, Model, ModelNotify, ModelRc, ModelTracker, Rgb8Pixel, SharedPixelBuffer, SharedString, VecModel};
 use std::cell::{Cell, RefCell};
@@ -286,88 +287,6 @@ pub fn shown_name(stem: &str) -> String {
 }
 
 /// a clip file that appeared after the scan (e.g. a trimmed copy), `root` = the clips folder
-/// every real folder on disk under the clips folder, 5 levels deep (also empty ones, like Echo's sidebar)
-fn walk_dirs(root: &Path) -> BTreeSet<String> {
-    fn walk(dir: &Path, rel: &str, depth: u32, out: &mut BTreeSet<String>) {
-        let Ok(rd) = std::fs::read_dir(dir) else { return };
-        for e in rd.flatten() {
-            if !e.file_type().is_ok_and(|t| t.is_dir()) {
-                continue;
-            }
-            let name = e.file_name().to_string_lossy().to_string();
-            let r = if rel.is_empty() { name.clone() } else { format!("{rel}/{name}") };
-            if folder_reserved(&r) {
-                continue;
-            }
-            out.insert(r.clone());
-            if depth < 4 {
-                walk(&e.path(), &r, depth + 1, out);
-            }
-        }
-    }
-    let mut set = BTreeSet::new();
-    walk(root, "", 0, &mut set);
-    set
-}
-
-/// what the disk sync reads from the disk - gathered on a worker, applied by `LibModel::sync_apply`
-pub struct DiskScan {
-    root_ok: bool,
-    /// the folders on disk (the sidebar's folder list)
-    dirs: BTreeSet<String>,
-    on_disk: HashSet<PathBuf>,
-    conly: Vec<(String, u64, u64)>,
-    /// clip files the library doesn't know yet, already read (settled: not written to for 3 s)
-    new_clips: Vec<Clip>,
-}
-
-/// the clips tree (depth 5), Echo's cloud-only files and the new clips (`known` = the library's
-/// files, `LibModel::known_paths`). Blocking: run it on a worker.
-pub fn disk_scan(root: &Path, known: HashSet<PathBuf>) -> DiskScan {
-    let mut on_disk: HashSet<PathBuf> = HashSet::new();
-    fn walk(dir: &Path, depth: u32, out: &mut HashSet<PathBuf>) {
-        let Ok(rd) = std::fs::read_dir(dir) else { return };
-        for e in rd.flatten() {
-            let name = e.file_name().to_string_lossy().to_string();
-            if name.starts_with('.') {
-                continue;
-            }
-            let p = e.path();
-            match e.file_type() {
-                Ok(t) if t.is_dir() => {
-                    if depth < 5 {
-                        walk(&p, depth + 1, out);
-                    }
-                }
-                Ok(_) => {
-                    let ext = p.extension().map(|x| x.to_string_lossy().to_lowercase()).unwrap_or_default();
-                    if matches!(ext.as_str(), "mp4" | "mkv" | "mov" | "webm") {
-                        out.insert(p);
-                    }
-                }
-                _ => {}
-            }
-        }
-    }
-    if !root.is_dir() {
-        return DiskScan { root_ok: false, dirs: BTreeSet::new(), on_disk, conly: vec![], new_clips: vec![] };
-    }
-    walk(root, 0, &mut on_disk);
-    let conly = crate::cloud::cloud_only_files();
-    let mut new_clips = vec![];
-    for p in on_disk.difference(&known) {
-        // a new file still being written (a recording / export) shows once it's settled
-        let settled = std::fs::metadata(p).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|d| d.as_secs() >= 3);
-        if p.extension().is_some_and(|x| x == "tmp") || !settled {
-            continue;
-        }
-        if let Some(c) = clip_from(p, root) {
-            new_clips.push(c);
-        }
-    }
-    DiskScan { root_ok: true, dirs: walk_dirs(root), on_disk, conly, new_clips }
-}
-
 pub fn clip_from(path: &Path, root: &Path) -> Option<Clip> {
     let md = std::fs::metadata(path).ok()?;
     let rel = path.parent()?.strip_prefix(root).ok()?.to_string_lossy().replace('\\', "/");
@@ -1081,7 +1000,7 @@ impl LibModel {
             }
         }
         // path (lower-case) -> index, to turn a clip that just left this PC into its cloud-only card in place
-        let known_l: HashMap<String, usize> = self.all.borrow().iter().enumerate().map(|(i, c)| (c.path.to_string_lossy().replace('\\', "/").to_lowercase(), i)).collect();
+        let known_l: HashMap<String, usize> = if conly.is_empty() { HashMap::new() } else { self.all.borrow().iter().enumerate().map(|(i, c)| (c.path.to_string_lossy().replace('\\', "/").to_lowercase(), i)).collect() };
         for (rel, size, m) in conly.values() {
             let p = root.join(rel);
             if let Some(&i) = known_l.get(&p.to_string_lossy().replace('\\', "/").to_lowercase()) {
@@ -2477,6 +2396,8 @@ impl LibModel {
         }
         let root = self.root();
         let alias = folder_alias();
+        // each folder is looked up on the disk once (it was once for every other folder, on the window's thread)
+        let real: BTreeSet<&str> = folders.iter().map(String::as_str).filter(|f| root.join(f).is_dir() && !folder_reserved(f)).collect();
         for (k, f) in folders.iter().enumerate() {
             let icon = if f.contains('/') { None } else { self.game_icon(f, &alias) };
             let lit = crate::navlight::of_icon(icon.as_ref());
@@ -2492,7 +2413,7 @@ impl LibModel {
                 section: if k == 0 { "FOLDERS".into() } else { "".into() },
                 depth: depth as i32,
                 folder: f.as_str().into(),
-                real: root.join(f).is_dir() && !folder_reserved(f),
+                real: real.contains(f.as_str()),
                 drop: "".into(),
                 has_img: icon.is_some(),
                 img: icon.unwrap_or_default(),
@@ -2503,7 +2424,7 @@ impl LibModel {
                 merge: ModelRc::new(VecModel::from(
                     folders
                         .iter()
-                        .filter(|o| *o != f && !o.starts_with(&format!("{f}/")) && root.join(o.as_str()).is_dir() && !folder_reserved(o))
+                        .filter(|o| *o != f && !o.starts_with(&format!("{f}/")) && real.contains(o.as_str()))
                         .map(|o| SharedString::from(o.as_str()))
                         .collect::<Vec<_>>(),
                 )),
@@ -2856,7 +2777,7 @@ pub fn make_card_hi(clip: &Path, thumb: &Path, hi: &Path) -> bool {
     let stem = thumb.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
     let at = std::fs::read_to_string(thumb.with_file_name(format!("{stem}.thumbt"))).ok().and_then(|s| s.trim().parse::<f64>().ok()).unwrap_or(0.5);
     let tmp = hi.with_extension("tmp.jpg");
-    let ok = crate::edrender::hidden_cmd(&ff)
+    let ok = crate::sheets::quiet_cmd(&ff)
         .args(["-hide_banner", "-loglevel", "error", "-y", "-ss", &format!("{at:.3}"), "-i"])
         .arg(clip)
         .args(["-frames:v", "1", "-vf", "scale=720:-2:flags=lanczos", "-q:v", "3"])

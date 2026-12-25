@@ -836,6 +836,11 @@ fn over_plan(a: &AppWindow) {
 
 // ---------- the sidebar's extra health lines ----------
 /// (kind 0 ok / 1 warn, text): "GPU busy - N% of frames late …", "☁ <busy> NN%", "☁ 3.1 GB of 10 GB in the cloud"
+/// nobody sees the lines now: the late frames are counted from the next look on
+pub fn health_rests() {
+    FRAMES.with(|p| p.set(None));
+}
+
 pub fn health_lines(a: &AppWindow, r: &Recorder) -> Vec<(i32, String)> {
     let mut out = vec![];
     // late frames since the last draw (Windows GPU capture counts them; Linux has no counter, like Echo)

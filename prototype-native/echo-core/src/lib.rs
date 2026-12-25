@@ -67,6 +67,10 @@ pub mod storagecap; // which clips make room under the Storage limit (never favo
 pub mod loudness; // how loud the mic is (the "When you shout" auto-clip)
 #[path = "../../../src-tauri/src/voicecmd/mod.rs"]
 pub mod voicecmd; // "Echo Clip It": saying "Echo clip it" in the mic saves a clip (18 Dec 2026)
+#[path = "../../../src-tauri/src/discordpipe.rs"]
+pub mod discordpipe; // the way to the local Discord app; tests run everywhere
+#[path = "../../../src-tauri/src/popupmark.rs"]
+pub mod popupmark; // the popup stays out of recordings, and is it so? (Windows); tests run everywhere
 #[path = "../../../src-tauri/src/notifystate.rs"]
 pub mod notifystate; // may the "Clip saved" popup show (not over exclusive fullscreen games)
 #[cfg(target_os = "linux")]
@@ -87,6 +91,9 @@ pub mod gsrask; // questions to gpu-screen-recorder with a time limit, and the X
 pub mod gsrwatch; // Linux: is gpu-screen-recorder still recording, and why not; tests run everywhere
 #[path = "../../../src-tauri/src/gsrqp.rs"]
 pub mod gsrqp; // Linux, AMD: how hard the encoder may crush a dark picture; tests run everywhere
+#[path = "../../../src-tauri/src/grabload.rs"]
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub mod grabload; // Linux, the Flatpak on X11: how the grab keeps up and who has the processor, for the log; tests run everywhere
 #[path = "../../../src-tauri/src/grablp.rs"]
 pub mod grablp; // Linux, the Flatpak on X11: Intel chips that only have the low-power encoder; tests run everywhere
 #[path = "../../../src-tauri/src/playinfo.rs"]
@@ -108,6 +115,8 @@ pub mod recyclebin; // Windows: would the Recycle Bin keep a file or delete it f
 pub mod killfeed; // Valorant: your own kills in the kill list of the recorded picture; tests run everywhere
 #[path = "../../../src-tauri/src/cornerprobe.rs"]
 pub mod cornerprobe; // copies that corner off the graphics card for it (Windows); tests run everywhere
+#[path = "../../../src-tauri/src/capretry.rs"]
+pub mod capretry; // Windows: the screen capture is refused, when to look for the monitor anew; tests run everywhere
 #[path = "../../../src-tauri/src/lockstart.rs"]
 pub mod lockstart; // Windows: a start behind the lock screen; tests run everywhere
 #[path = "../../../src-tauri/src/otherchip.rs"]

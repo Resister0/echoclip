@@ -1,7 +1,7 @@
 // The admin page's numbers: GET /admin/stats (echoclip.link/admin and sonela.app/admin). All parts run side by side;
 // the two 30-day performance tables come from a copy kept up to 10 minutes (statcache.js); Server-Timing says how long
 // each part took. The helpers come from index.js (L), so this file holds only the page's own work.
-import { monthLeft } from "./interval.js";
+import { monthOf } from "./paidreal.js";
 import { kept, timed } from "./statcache.js";
 import { clusters } from "./newacc.js";
 import { inviteBoard } from "./invites.js";
@@ -69,7 +69,8 @@ export function adminStatsRoutes(L) {
       // income: what each subscription really pays per month after discounts (stored by the Polar webhook);
       // subscriptions from before that (sub_cents -1) are counted as "unknown", not guessed. Premium given by hand is
       // a "gift:" subscription: neither income nor a paying account.
-      all("SELECT sub_cents, sub_currency, paid_ends, paid_due, (SELECT months FROM supporters s WHERE s.user_id = users.id AND s.gone = 0 ORDER BY at DESC LIMIT 1) AS months FROM users WHERE polar_sub IS NOT NULL AND polar_sub NOT LIKE 'gift:%'"),
+      all(`SELECT u.sub_cents, u.sub_currency, u.paid_ends, u.paid_due, s.months, s.cents, s.tax, s.fee FROM users u
+        LEFT JOIN supporters s ON s.id = (SELECT x.id FROM supporters x WHERE x.user_id = u.id AND x.gone = 0 ORDER BY x.at DESC LIMIT 1) WHERE u.polar_sub IS NOT NULL AND u.polar_sub NOT LIKE 'gift:%'`),
       // storage cost: everything in R2, Lasso's no-account pictures included (users.used leaves device accounts out)
       one("SELECT SUM(used_bytes) AS b FROM users"),
       logsP, backupP,
@@ -91,6 +92,7 @@ export function adminStatsRoutes(L) {
       q("dayone", dayOne(env, span, Z).catch(() => null)),   // new people who keep clipping, clips that saved, per day (dayone.js)
       q("links", linkStats(env, Z).catch(() => null)),   // share links made, drawn in Discord and watched, per day (linkstats.js)
     ]);
+    const off = { vat: 0, fee: 0, vat_real: 0, vat_none: 0, fee_real: 0 };   // what goes off, and for how many plans it's Polar's own number
     let gross = 0, net = 0, cur = "EUR", paying = 0, free = 0, unknown = 0, due = 0, ending = 0, lastEnd = 0;
     for (const u of paidRows) {
       if (u.sub_cents < 0) { unknown++; continue; }
@@ -98,18 +100,20 @@ export function adminStatsRoutes(L) {
       // a refused card brings nothing until it works again
       if (u.paid_due > 0) { due++; continue; }
       if (u.paid_ends > 0) { ending += u.sub_cents / 100; lastEnd = Math.max(lastEnd, u.paid_ends); }
-      gross += u.sub_cents / 100; net += monthLeft(u.sub_cents, u.months) / 100; paying++; cur = (u.sub_currency || cur).toUpperCase();
+      const m = monthOf(u.sub_cents, u);
+      off.vat += m.vat / 100; off.fee += m.fee / 100; off.vat_real += m.realVat ? 1 : 0; off.vat_none += m.realVat && !m.vat ? 1 : 0; off.fee_real += m.realFee ? 1 : 0;
+      gross += u.sub_cents / 100; net += m.left / 100; paying++; cur = (u.sub_currency || cur).toUpperCase();
     }
     const usedGB = (allUsed.b || users.used || 0) / GB;
     const r2 = Math.max(0, usedGB - 10) * (Date.now() < Date.UTC(2027, 2, 15) ? 0.015 : 0.0185);   // R2: first 10 GB free, then dollars per GB-month, dearer from 15 March 2027
     const logs = logsR.n, logList = logsR.list;
     const body = ({
-      at: t,
+      at: t, code: (env.CF_VERSION_METADATA || {}).id, // a page that was open before a deploy sees that there is a newer one
       users: { total: users.total || 0, new_1d: users.d1 || 0, new_7d: users.d7 || 0, new_30d: users.d30 || 0, paid: users.paid || 0, over: users.over || 0 },
       active: { d1: active.d1 || 0, d7: active.d7 || 0, d30: active.d30 || 0 },
       plans: byPlan,
       storage: { used_bytes: allUsed.b || users.used || 0 },
-      money: { currency: cur, gross_month: +gross.toFixed(2), net_month: +net.toFixed(2), paying, discounted_free: free, unknown, due, ending: +ending.toFixed(2), last_end: lastEnd, r2_usd_month: +r2.toFixed(2), tips: tipsR },
+      money: { currency: cur, gross_month: +gross.toFixed(2), net_month: +net.toFixed(2), off: { ...off, vat: +off.vat.toFixed(2), fee: +off.fee.toFixed(2) }, paying, discounted_free: free, unknown, due, ending: +ending.toFixed(2), last_end: lastEnd, r2_usd_month: +r2.toFixed(2), tips: tipsR },
       shares: { total: shares.total || 0, live: shares.live || 0, new_7d: shares.d7 || 0, top: topShares, lasso: lassoLive.n || 0 },
       logs, log_list: logList, backup, top, over, people,
       profiles: { total: profs.n || 0, new_7d: profs.d7 || 0, follows: fl.n || 0 },

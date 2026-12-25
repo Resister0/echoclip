@@ -243,6 +243,7 @@ jobs:
           cd prototype-native/echo-core
           cargo test savecases -- --nocapture
           cargo test brokenpiece -- --nocapture
+          cargo test ownsound -- --nocapture
       - name: The recorder's other tests
         # never run on Windows before: what fails here is a list to work through
         if: always()
@@ -254,6 +255,44 @@ jobs:
           cargo test --no-fail-fast > ../../all.txt 2>&1 || true
           grep -E "^test result|^test .* FAILED|^error" ../../all.txt | tee -a "$GITHUB_STEP_SUMMARY" || true
           tail -60 ../../all.txt
+
+  popup-windows:
+    # 25 Dec 2026: does Echo's popup stay out of recordings, also the second and third time it's shown? Only a real desktop can say it, so it's
+    # asked here on both Windows a runner has (popupmark_windows_tests.rs). 2022 is a build below 22621, the ones that forget the popup's mark.
+    # Red doesn't stop a release yet: that comes after the first good runs.
+    if: (github.repository == 'Resister0/echoclip' || github.repository == 'sonela-app/echoclip')
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: 1.100.1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: |
+            prototype-native/echo-core
+      - name: The popup isn't in the picture, whichever time it is shown
+        shell: bash
+        env:
+          CARGO_PROFILE_TEST_DEBUG: "0"
+        run: |
+          cd prototype-native/echo-core
+          cargo test --lib the_popup_stays_out -- --ignored --nocapture --test-threads 1
+      - name: The rest of it, and the way to Discord
+        if: always()
+        shell: bash
+        env:
+          CARGO_PROFILE_TEST_DEBUG: "0"
+        run: |
+          cd prototype-native/echo-core
+          cargo test --lib popupmark -- --nocapture --test-threads 1
+          cargo test --lib discordpipe -- --nocapture
 
   linux:
     if: (github.repository == 'Resister0/echoclip' || github.repository == 'sonela-app/echoclip')
@@ -675,9 +714,10 @@ jobs:
           bash ci/check-sig.sh out/Echo-x86_64.AppImage
 
   release:
-    # publishes whatever built AND passed its smoke test (one OS failing doesn't block the other)
+    # Stable goes out for Windows and Linux together or not at all (24 Dec 2026: with one missing, its download is gone for everybody until the
+    # next build). Is one red, nothing is published; `gh run rerun <id> --failed` or a new push repairs it. Beta and dev take whatever passed.
     needs: [windows, linux, smoke-windows, smoke-linux, update-test]
-    if: always() && ((needs.windows.result == 'success' && needs.smoke-windows.result == 'success' && needs.update-test.result == 'success') || (needs.linux.result == 'success' && needs.smoke-linux.result == 'success'))
+    if: always() && ((needs.windows.result == 'success' && needs.smoke-windows.result == 'success' && needs.update-test.result == 'success' && needs.linux.result == 'success' && needs.smoke-linux.result == 'success') || ((github.ref_name == 'beta' || github.ref_name == 'dev') && ((needs.windows.result == 'success' && needs.smoke-windows.result == 'success' && needs.update-test.result == 'success') || (needs.linux.result == 'success' && needs.smoke-linux.result == 'success'))))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4

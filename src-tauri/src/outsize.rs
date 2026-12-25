@@ -2,6 +2,30 @@
 //! graphics card's encoder takes. H.264 stops at 4096 pixels on NVIDIA, AMD and Intel: a 5120x1440 monitor failed every
 //! hardware mode and ended on the slow software encoder (an RTX 4090, Dec 2026). HEVC and AV1 go up to 8192.
 
+use std::sync::Mutex;
+
+/// size, chosen height, format
+type Shape = ((u32, u32), u32, String);
+/// (the last capture's, the one a running Record keeps)
+static SHAPE: Mutex<(Option<Shape>, Option<Shape>)> = Mutex::new((None, None));
+
+/// The recorder starts. While a Record runs (`record`) its pictures keep their size, also when the game's new window or the screen has
+/// another one: the pieces are joined into one file without encoding them again, and that file has one size
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn starts(record: bool) {
+    let mut s = SHAPE.lock().unwrap_or_else(|e| e.into_inner());
+    s.1 = if record { s.1.take().or_else(|| s.0.clone()) } else { None };
+}
+
+/// The size a capture records at: `size`, or the running Record's when it was made with the same settings
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn same(size: (u32, u32), (target_h, codec): (u32, &str)) -> (u32, u32) {
+    let mut s = SHAPE.lock().unwrap_or_else(|e| e.into_inner());
+    let size = s.1.as_ref().filter(|k| k.1 == target_h && k.2 == codec).map_or(size, |k| k.0);
+    s.0 = Some((size, target_h, codec.into()));
+    size
+}
+
 /// (width, height) to record at, both even. `target_h` 0 = the screen's own height.
 pub fn out_size(width: u32, height: u32, target_h: u32, codec: &str) -> (u32, u32) {
     let (mut w, mut h) = if target_h == 0 || target_h >= height {
@@ -26,7 +50,21 @@ pub fn out_size(width: u32, height: u32, target_h: u32, codec: &str) -> (u32, u3
 
 #[cfg(test)]
 mod tests {
-    use super::out_size;
+    use super::*;
+
+    #[test]
+    fn a_record_keeps_its_size_over_the_games_new_window() {
+        starts(false);
+        assert_eq!(same((1280, 720), (0, "h264")), (1280, 720));
+        starts(true);
+        assert_eq!(same((1920, 1080), (0, "h264")), (1280, 720), "full screen now");
+        starts(true);
+        assert_eq!(same((1600, 900), (0, "h264")), (1280, 720), "and a third one");
+        assert_eq!(same((1280, 720), (720, "h264")), (1280, 720), "the processor's own height counts for itself");
+        assert_eq!(same((1920, 1080), (0, "hevc")), (1920, 1080), "another format can't be joined anyway");
+        starts(false);
+        assert_eq!(same((1920, 1080), (0, "h264")), (1920, 1080), "the Record is over");
+    }
 
     #[test]
     fn sizes() {

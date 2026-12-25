@@ -27,6 +27,7 @@ fn start_rec(r: &Recorder) {
         return;
     }
     let e = r.start().err().unwrap_or_default();
+    if e.is_empty() && !r.pause_reason().is_empty() { return; } // it waits for the game's window (onlywin.rs)
     crate::recend::said_no(r, &e);
     // 21 Dec 2026: no screen yet (asleep, not up at login) is tried again quietly and reported after 5 min (noscreen.rs)
     let (log, report) = crate::noscreen::after_start(&e);
@@ -39,8 +40,9 @@ fn start_rec(r: &Recorder) {
     // 18 Nov 2026: no graphics encoder worked, the software one records instead - say so once per run (it costs a lot
     // more CPU, so games can lag); the status card says it too (draw_status)
     if e.is_empty() && is_software(r) && !SOFT_WARNED.swap(true, Ordering::Relaxed) {
-        toast("Recording with your processor", &crate::recend::soft_why(r), false);
+        toast("Recording with your processor", &crate::recend::soft_why(), false);
     }
+    if e.is_empty() { crate::recend::tell_h264(); }
     crate::whynot::set(e); // the header says so instead of "Starting…"
 }
 static SOFT_WARNED: AtomicBool = AtomicBool::new(false);
@@ -49,7 +51,7 @@ fn is_software(r: &Recorder) -> bool {
     r.mode.lock().map_or(false, |m| m.as_str() == recorder::SOFTWARE_MODE)
 }
 /// The self-test runs: the watch loop leaves the recorder alone (it would pause it again while it waits for a game)
-static SELFTEST_ON: AtomicBool = AtomicBool::new(false);
+pub static SELFTEST_ON: AtomicBool = AtomicBool::new(false);
 
 /// Settings > Self-test. With "Only while a game runs" (or games + voice calls) and no game open, an idle pause or
 /// "Game window only" without a game window the recorder is off, and the test only said "Not recording" - so it
@@ -261,6 +263,7 @@ pub fn wire(app: &AppWindow) {
     let cfg = Settings::load();
     recorder::set_rclone_pass(&cfg.rclone_pass);
     let _ = REC.set(Recorder::new(cfg.clone()));
+    let _ = recorder::wholewin::WAITS.set(crate::onlywin::hold);
     #[cfg(target_os = "linux")]
     crate::linux::wait_for_old(); // 16 Dec 2026: an update / restart waits for the old Echo (linux.rs)
     if !take_instance_lock() {
@@ -606,7 +609,7 @@ pub fn run(app: &AppWindow) {
     // 18 Dec 2026: restarted with admin rights for a game (adminrun.rs auto_elevate) - start in the tray, not over the game
     let to_tray = std::env::args().any(|a| a == "--to-tray");
     // the restart after an update that installed itself comes back where Echo was: in the tray
-    let wants = rec().is_some_and(|r| { let c = r.settings(); c.start_minimized || c.close_to_tray });
+    let wants = rec().is_some_and(|r| r.settings().start_minimized);
     let tray_start = crate::pcstart::hidden(crate::tray::exists(), to_tray || crate::autoupd::quiet_start(), autostarted, wants, cfg!(target_os = "linux"));
     let placed = crate::autoupd::back::after(app, tray_start); // after an update: the page and the window as they were
     // test hook ECHO_OFFSCREEN=<w>x<h> (popup.rs): that size, never maximized (it would land on a real screen)
@@ -729,8 +732,9 @@ fn draw_status(a: &AppWindow) {
         _ if !paused.is_empty() => pause_tip.into(),
         _ if error_only => err.clone().into(),
         _ if !err.is_empty() && !on => format!("{err} - double-click the status to try again").into(),
+        _ if on && crate::onlywin::whole() => "Recording the whole screen: Windows doesn't let Echo record only this game's window".into(),
         "gpu" => "Your last moments are always ready · GPU".into(),
-        recorder::SOFTWARE_MODE if cfg!(target_os = "linux") => format!("Recording with your processor. {}", crate::recend::soft_why(r)).into(),
+        recorder::SOFTWARE_MODE if cfg!(target_os = "linux") => format!("Recording with your processor. {}", crate::recend::soft_why()).into(),
         recorder::SOFTWARE_MODE => "Recording with your processor - no graphics encoder worked. Update your graphics drivers".into(),
         "" => "Settings → App → Restart recorder".into(),
         _ => "Your last moments are always ready · CPU fallback".into(),
@@ -831,6 +835,8 @@ fn draw_status(a: &AppWindow) {
             if out.is_empty() {
                 a.set_rail_health("".into());
             }
+        } else if crate::idle::asleep() {
+            crate::cloud_live::health_rests(); // in the tray nobody sees it: no look at the drive and the pieces every 4 s (24 Dec 2026)
         } else {
             // the buffer folder and free space are read on a worker every 4 s (Echo's get_status)
             let (age, free) = crate::bgwork::health(r, std::path::Path::new(&cfg.clips_dir));
@@ -923,24 +929,9 @@ fn draw_game(a: &AppWindow, r: &Recorder, paused: &str, on: bool) {
 // ---------- hotkeys ----------
 fn register_hotkeys(cfg: &Settings) {
     recorder::PTT_ON.store(cfg.push_to_talk && !cfg.ptt_keys().is_empty(), Ordering::Relaxed);
-    recorder::MIC_VOICE_OFF.store(crate::crashmark::off("mic_voice"), Ordering::Relaxed); // STANDARDS K7: switchable
-    recorder::GAME_DESKTOP_OFF.store(crate::crashmark::off("game_desktop"), Ordering::Relaxed); // GitHub #7 (gamevoice.rs)
-    recorder::EXACT_CFR_OFF.store(crate::crashmark::off("exact_cfr"), Ordering::Relaxed); // saves keep the captured picture times (save.rs)
-    recorder::membuf::OFF.store(crate::crashmark::off("ram_buffer"), Ordering::Relaxed); // the buffer goes to the drive
-    recorder::drivestop::OFF.store(crate::crashmark::off("drive_check"), Ordering::Relaxed); // times the drive while ffmpeg stands still
-    echo_core::picqueue::OFF.store(crate::crashmark::off("picture_queue"), Ordering::Relaxed); // pictures wait while ffmpeg stalls
-    echo_core::gsrqp::OFF.store(crate::crashmark::off("gsr_qp"), Ordering::Relaxed);
-    echo_core::grablp::OFF.store(crate::crashmark::off("grab_lp"), Ordering::Relaxed); // the X11 grab's low-power encoder
+    crate::recswitches::set(); // what the server switched off in the recorder
     #[cfg(target_os = "linux")]
-    {
-        echo_core::hotkey::X11_OFF.store(crate::crashmark::off("x11_keys"), Ordering::Relaxed); // X11 keys (hotkey_linux.rs)
-        echo_core::linuxutil::X11GRAB_OFF.store(crate::crashmark::off("x11_grab"), Ordering::Relaxed); // the Flatpak's X11 grab
-        echo_core::recorder::X11_GAMES_OFF.store(crate::crashmark::off("x11_games"), Ordering::Relaxed); // the Flatpak finds the game by the X11 window in front
-    }
-    recorder::ENC_SKIP_OFF.store(crate::crashmark::off("enc_skip"), Ordering::Relaxed); // a dead backup encoder is left out
-    recorder::encsilent::OFF.store(crate::crashmark::off("enc_silent"), Ordering::Relaxed); // a hanging graphics encoder restarts the recorder
-    recorder::TS_LEARN_OFF.store(crate::crashmark::off("ts_learn"), Ordering::Relaxed); // the learnt frame step (capture.rs)
-    recorder::CAPTURE_TIMES_OFF.store(crate::crashmark::off("capture_times"), Ordering::Relaxed); // frames with their own time (framepipe.rs)
+    echo_core::hotkey::X11_OFF.store(crate::crashmark::off("x11_keys"), Ordering::Relaxed); // X11 keys (hotkey_linux.rs)
     #[cfg(any(windows, target_os = "linux"))]
     {
         let mut list: Vec<(String, u32)> = cfg.hotkeys.iter().map(|h| (h.keys.clone(), h.seconds)).collect();
@@ -1031,8 +1022,7 @@ pub fn do_save(seconds: Option<u32>) -> Result<String, String> {
                 let n = rec.wipe_buffer();
                 recorder::log_line(&format!("buffer emptied after the clip ({n} segments)"));
             }
-            strip_soon(p);
-            SYNC_SOON.store(true, Ordering::Relaxed);
+            crate::gamecheck::clip_saved(&cfg.cloud_upload);
         }
         Err(e) => {
             recorder::play_sound(Sound::Failed, &cfg, false);
@@ -1097,24 +1087,13 @@ pub fn auto_save(mo: &crate::autoclip::Moment, before: f64, tag: bool, popup: bo
             recorder::play_sound(Sound::Auto, &cfg, false);
             if popup { crate::popup::show("Auto-clip saved", &match game { Some(g) => format!("{} · {g}", mo.label), None => mo.label.clone() }, true, &icon); }
             crate::discord::CLIPS.fetch_add(1, Ordering::Relaxed);
-            strip_soon(p);
-            SYNC_SOON.store(true, Ordering::Relaxed);
+            crate::gamecheck::clip_saved(&cfg.cloud_upload);
         }
         Err(e) => recorder::log_line(&format!("auto-clips: {}: not saved: {e}", mo.label)),
     }
     let ok = r.is_ok();
     push(Ev::Saved(Some(id), r));
     ok
-}
-
-fn strip_soon(p: &str) {
-    let p = p.to_string();
-    std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_secs(2));
-        if let Some(r) = rec() {
-            let _ = r.filmstrip(&p);
-        }
-    });
 }
 
 pub fn do_screenshot() -> Result<String, String> {
@@ -1205,8 +1184,8 @@ pub fn session_for(game: &str) -> Result<Option<String>, String> {
         match &r {
             Ok(Some(p)) => {
                 let _ = rec.thumb(p);
-                strip_soon(p);
                 recorder::play_sound(Sound::Mark, &cfg, false);
+                crate::gamecheck::clip_saved(&cfg.cloud_upload);
                 toast("Recording saved", &std::path::Path::new(p).file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default(), true);
             }
             Err(e) => toast("Recording failed", e, false),
@@ -1278,27 +1257,8 @@ fn autostart(on: bool) {
     }
     #[cfg(target_os = "linux")]
     {
-        let dir = std::env::var("XDG_CONFIG_HOME").map(std::path::PathBuf::from)
-            .unwrap_or_else(|_| std::path::PathBuf::from(std::env::var("HOME").unwrap_or_default()).join(".config")).join("autostart");
-        let f = dir.join("echo.desktop");
         let exe = crate::linux::own_appimage().map(|p| p.to_string_lossy().to_string()).unwrap_or_else(|| exe.to_string_lossy().to_string());
-        // 10 Nov 2026: leave an entry alone that starts ANOTHER Echo which still exists - a dev build (./Echo in the
-        // repo, also named "echo") kept replacing the developer's AppImage entry, and turning the switch off in it removed it
-        let other = std::fs::read_to_string(&f).ok().and_then(|s| {
-            let e = s.lines().find_map(|l| l.strip_prefix("Exec="))?.trim().to_string();
-            let path = match e.strip_prefix('"') { Some(r) => r.split('"').next()?.to_string(), None => e.split_whitespace().next()?.to_string() };
-            (path != exe && std::path::Path::new(&path).exists()).then_some(path)
-        });
-        if let Some(p) = other {
-            echo_core::recorder::log_line(&format!("autostart: left alone - it starts another Echo ({p})"));
-            return;
-        }
-        if on {
-            let _ = std::fs::create_dir_all(&dir);
-            let _ = std::fs::write(&f, format!("[Desktop Entry]\nType=Application\nName=Echo\nExec=\"{exe}\" --autostart\nIcon=link.echoclip.Echo\nX-GNOME-Autostart-enabled=true\n"));
-        } else {
-            let _ = std::fs::remove_file(&f);
-        }
+        crate::startentry::set(on, &exe);
     }
 }
 
@@ -1334,15 +1294,10 @@ pub fn apply_settings_now() -> bool {
 
 // ---------- self-healing watch loop (Echo's main.rs, Windows + Linux in one) ----------
 /// "Games + voice calls": is a voice chat app in a call now? Logs when that changes.
-/// A call that just let go of the microphone (muted, switched headset) is still a call for a minute: every pause of the
-/// recorder empties the replay buffer.
+/// A call that just let go of the microphone (muted, switched headset) is still a call for a minute, and longer while the others are
+/// heard (callkeep.rs): every pause of the recorder empties the replay buffer.
 fn in_call(last: &mut bool) -> bool {
-    static SEEN: Mutex<Option<Instant>> = Mutex::new(None);
-    let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
-    if recorder::discord_call() {
-        *seen = Some(Instant::now());
-    }
-    let now = seen.is_some_and(|t| t.elapsed() < recorder::CALL_TAIL);
+    let now = recorder::callkeep::look();
     if now != *last {
         *last = now;
         recorder::log_line(if now { "voice call started - recording (no game needed)" } else { "voice call ended" });
@@ -1414,6 +1369,7 @@ fn watch_loop() {
             if game.as_ref().is_some_and(|g| !winutil::pid_alive(g.1)) {
                 game = None;
                 SYNC_SOON.store(true, Ordering::Relaxed);
+                crate::gamecheck::game_closed(&cfg.cloud_upload);
             }
             if game.is_none() || (game_hwnd != 0 && !winutil::window_alive(game_hwnd)) {
                 game_hwnd = 0;
@@ -1427,6 +1383,7 @@ fn watch_loop() {
             if game.as_ref().map_or(true, gone) {
                 if game.take().is_some() {
                     SYNC_SOON.store(true, Ordering::Relaxed);
+                    crate::gamecheck::game_closed(&cfg.cloud_upload);
                 }
                 if let Some((name, pid, exe)) = flat.unwrap_or_else(recorder::game_in_front) {
                     recorder::log_line(&format!("game: {name} (pid {pid})"));
@@ -1437,7 +1394,9 @@ fn watch_loop() {
         }
         if let Some(g) = &game {
             *rec.last_game.lock().unwrap() = Some((g.0.clone(), Instant::now()));
+            recorder::gamenow::seen();
         }
+        crate::headset::look();
         crate::keys::apply(cfg.keys_on_clips, cfg.buffer_seconds() as f64);
         crate::keys::front(game.as_ref().map(|g| g.0.as_str()));
         #[cfg(windows)]
@@ -1451,7 +1410,8 @@ fn watch_loop() {
         #[cfg(windows)]
         let (want, only_window) = {
             use echo_core::winutil;
-            // "Games only" (or "Games + voice calls") with "Only the game window": the desktop is never recorded
+            // "Games only" with "Only the game window": the desktop isn't recorded (onlywin.rs). With "Games + voice calls" it is during
+            // a call without a game's window
             let only = cfg.capture == "game" && cfg.only_while_game && game.is_some();
             let mut want = if cfg.capture == "game" { game_hwnd } else if vr_hwnd != 0 && !winutil::window_alive(vr_hwnd) { 0 } else { vr_hwnd };
             let big = |h: isize| {
@@ -1512,6 +1472,8 @@ fn watch_loop() {
             down = 0;
             continue;
         }
+        #[cfg(windows)]
+        crate::onlywin::follow(rec, want, want_seen.1, game.as_ref().map_or(0, |g| g.1));
         // audio/video clocks split (PC slept, clock jumped), a capture part broke (GPU reset, device gone): a fresh start
         // fixes it. 16 Dec 2026: during a Record too - the Record goes on over a restart (its sound is placed piece by
         // piece, like after the watchdog's restarts); skipping it lost the rest of the Record's picture or sound
@@ -1530,9 +1492,10 @@ fn watch_loop() {
             } else if reason.is_empty() {
                 recorder::log_line(&format!("resuming recorder (was {cur})"));
                 rec.set_pause("");
-                // straight on the game's window, not a few seconds of the monitor first
+                // straight on the game's window, not a few seconds of the monitor first. And never on the window of a game that is closed:
+                // a voice call after it waited for that window for good
                 #[cfg(windows)]
-                if only_window {
+                if only_window || !echo_core::winutil::window_alive(rec.window.load(Ordering::Relaxed)) {
                     rec.window.store(want, Ordering::Relaxed);
                 }
                 start_rec(rec);
@@ -1556,6 +1519,11 @@ fn watch_loop() {
                 continue;
             }
         }
+        if cur.is_empty() && !rec.busy() && !rec.switching() && rec.is_recording() && crate::onlywin::look(rec) {
+            start_rec(rec);
+            down = 0;
+            continue;
+        }
         // running but broken (stuck, or an encoder inside ffmpeg died): restart, once a minute at most; during a Record too
         if cur.is_empty() && !rec.busy() && !FPS_TESTING.load(Ordering::Relaxed) && last_fix.elapsed().as_secs() > 60 {
             if let Some(why) = rec.health() {
@@ -1565,6 +1533,14 @@ fn watch_loop() {
                 down = 0;
                 continue;
             }
+        }
+        // what a start couldn't have yet and is there now: the monitor picked in Settings (monback.rs), the graphics card (gpuagain.rs)
+        let quiet = cur.is_empty() && game.is_none() && !rec.busy() && !rec.switching() && rec.session_secs().is_none() && rec.is_recording() && !FPS_TESTING.load(Ordering::Relaxed);
+        if quiet && (recorder::monback::back() || (last_fix.elapsed().as_secs() > 60 && recorder::gpuagain::due(|| !recorder::callkeep::look()))) {
+            recorder::log_line("the picked monitor or the graphics card may be back - restarting the recorder");
+            start_rec(rec);
+            down = 0;
+            continue;
         }
         // Linux: no picture any more (gpu-screen-recorder ended by itself)? The watchdog below starts it again
         if let Some(why) = crate::recend::check(rec) {
@@ -1615,12 +1591,15 @@ fn background_loops() {
             rec.stop_idle_serve(600);
             // faster-share-links: the smaller copies of share-first uploads (Echo Cloud), on a thread of their own
             if rec.swaps_waiting() { std::thread::spawn(move || rec.run_swaps()); }
-            if !crate::gamecheck::sync_due(SYNC_SOON.load(Ordering::Relaxed), last.elapsed().as_secs()) { // within 30 s
+            let clip = crate::gamecheck::clip_waits();
+            let rests = (crate::idle::in_tray() || recorder::gamenow::runs()) && !rec.cloud_has_work();
+            if !crate::gamecheck::sync_due(clip || SYNC_SOON.load(Ordering::Relaxed), last.elapsed().as_secs(), rests) { // within 30 s
                 continue;
             }
             SYNC_SOON.store(false, Ordering::Relaxed);
+            if clip { crate::gamecheck::clip_taken(); }
             last = Instant::now();
-            let _ = rec.cloud_sync(); // the library follows the disk; cloud.json changes show with cloud code
+            let _ = rec.cloud_sync_behind(); // the library follows the disk; cloud.json changes show with cloud code
         }
     });
     std::thread::spawn(|| loop {

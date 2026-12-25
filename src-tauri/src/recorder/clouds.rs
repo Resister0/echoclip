@@ -268,6 +268,7 @@ fn rclone_cmd() -> Result<Command, String> {
 
 pub(super) fn rclone_cmd_raw() -> Result<Command, String> {
     let mut c = hidden(&ensure_rclone()?.to_string_lossy());
+    super::save::maybe_behind(&mut c);
     c.arg("--config").arg(cloud_conf());
     // encrypted cloud config (Windows): the password goes in the child's environment, never on the command line;
     // without it rclone must fail instead of waiting for someone to type a password into a hidden window
@@ -577,12 +578,11 @@ pub(super) fn remote(rel: &str) -> String {
 
 impl Recorder {
     pub(super) fn cloud_state(&self) -> CloudState {
-        fs::read_to_string(self.thumbs_dir().join("cloud.json")).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+        super::listfile::read(&self.thumbs_dir().join("cloud.json"))
     }
 
     pub(super) fn save_cloud_state(&self, st: &CloudState) {
-        let _ = fs::create_dir_all(self.thumbs_dir());
-        let _ = write_patient(&self.thumbs_dir().join("cloud.json"), &serde_json::to_string(st).unwrap_or_default());
+        super::listfile::save(&self.thumbs_dir().join("cloud.json"), &serde_json::to_string(st).unwrap_or_default());
     }
 
     /// Where a clip lives in the cloud (with its date folder), from the last listing; rel itself if unknown.
@@ -817,7 +817,7 @@ impl Recorder {
         st.files.clear();
         self.save_cloud_state(&st);
         drop(held);
-        let _ = fs::remove_file(self.thumbs_dir().join("links.json"));
+        super::listfile::remove(&self.thumbs_dir().join("links.json"));
         let mut c = self.cfg.lock().unwrap();
         c.cloud.clear();
         c.cloud_accounts.clear();
@@ -923,7 +923,7 @@ impl Recorder {
                 path,
             })
         }).collect();
-        let files = apply_recent_moves(files, &root);
+        let files = apply_recent_moves(super::cloudsilent::whole(files, &self.cloud_state().files, &accs), &root);
         let held = super::statelock::hold();
         let mut st = self.cloud_state();
         st.files = files.clone();
@@ -1152,7 +1152,8 @@ impl Recorder {
                 continue; // another program has this port: its "yes" below would look like rclone's
             }
             let t0 = Instant::now();
-            let mut c = rclone_cmd()?;
+            // at normal priority also when the round that comes by itself starts it: a clip opened later plays from this same server
+            let mut c = super::save::aloud(rclone_cmd)?;
             // --dir-cache-time 10s (26 Nov 2026): rclone remembers a folder's list for 5 min by default - a clip that
             // reached the cloud after that (a share-first original moved into place, an upload from another PC) was
             // "not found" for minutes: "Couldn't stream this clip" + a full download on every open
@@ -1224,11 +1225,25 @@ impl Recorder {
         }
     }
 
+    /// Something waits for the round every 5 minutes: clips from other PCs, a round that didn't get through, uploads that failed or free up
+    /// space, a server somebody watches from
+    pub fn cloud_has_work(&self) -> bool {
+        let c = self.settings();
+        LEFT.load(Ordering::Relaxed) || c.cloud_download || c.cloud_free_after || uphold::waiting() > 0 || self.cloud_serve.lock().unwrap_or_else(|e| e.into_inner()).is_some()
+    }
+
+    /// the round that comes by itself: its rclone runs behind a game (24 Dec 2026, it ran at normal priority every 5 minutes)
+    pub fn cloud_sync_behind(&self) -> bool {
+        super::save::quietly(|| self.cloud_sync())
+    }
+
     pub fn cloud_sync(&self) -> bool {
         if !self.cloud_on() {
             uphold::none();
+            LEFT.store(false, Ordering::Relaxed);
             return false;
         }
+        LEFT.store(true, Ordering::Relaxed); // until this round got through
         let Ok(_one) = self.cloud_lock.try_lock() else { return false };
         // Echo Cloud keys renewed: a running streaming server gets them too (restarted on the same port)
         ec_ensure();
@@ -1248,6 +1263,7 @@ impl Recorder {
         changed |= self.free_waiting(cfg.cloud_free_after, &in_cloud);
         { let root = self.clips_dir(); uphold::keep(|rel| cfg.cloud_upload != "off" && !in_cloud.contains(rel) && root.join(rel).exists()); }
         // 1) uploads
+        let mut through = true;
         if cfg.cloud_upload != "off" {
             let favs = self.favorites();
             let st0 = self.cloud_state();
@@ -1277,7 +1293,7 @@ impl Recorder {
                     && !uphold::waits(&rel, ec_space_left()) // couldn't go up a while ago
                     && !up_busy(&rel) // a share link is sending it right now (it'll be in the cloud after that)
                     && !no_up.contains(&rel) // its cloud copy was deleted on purpose (cloud space manager)
-                    && now_unix().saturating_sub(c.modified) > 20 // not still being written
+                    && { let done = now_unix().saturating_sub(c.modified) > 20; through &= done; done } // not still being written; last, it says so for the next round
             }).collect();
             let mut round = uphold::Round::default();
             for (i, c) in todo.iter().enumerate() {
@@ -1292,9 +1308,10 @@ impl Recorder {
                     Ok(Some(_)) => { round.sent(); continue }
                     Err(e) if round.failed(&rel_of(c), &e, ec_space_left()) => {
                         log_line(&format!("cloud: {} didn't go up ({e}), on with the next clip", rel_of(c)));
+                        through = false;
                         continue;
                     }
-                    Err(_) => break,
+                    Err(_) => { through = false; break }
                 }
                 if cfg.cloud_free_after { changed |= self.free_or_later(&rel_of(c), &c.path); }
             }
@@ -1319,9 +1336,14 @@ impl Recorder {
             }
         }
         self.set_busy("");
+        LEFT.store(!through, Ordering::Relaxed);
         changed
     }
 }
+
+/// The last round didn't get through: no answer from the cloud, a clip that failed or was still too new, another cloud job in its way. It comes again after 5 minutes,
+/// also in the tray (gamecheck.rs `sync_due`). True at the start: what waits from last time isn't known yet
+static LEFT: AtomicBool = AtomicBool::new(true);
 
 /// the cloud list's entry for a clip that is in the cloud at `path` (where it really is under Echo/), made here instead of
 /// waiting for the next read of the whole cloud. None = `rel` isn't a clip path.

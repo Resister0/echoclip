@@ -94,6 +94,7 @@ pub fn start(m: Moving, send: impl Fn(Frame) + Send + 'static) {
         let mut c = crate::hover_vid::decoder(&ff, &f, m.size, FPS, m.blur);
         let mut child = c.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
         let mut out = child.stdout.take()?;
+        let _job = echo_core::recorder::jobname::plays(child.id(), "a page's moving picture");
         {
             // closed while the file came in: this one never starts
             let mut slot = CHILD.lock().unwrap_or_else(|e| e.into_inner());

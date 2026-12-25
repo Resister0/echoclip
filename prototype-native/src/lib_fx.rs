@@ -256,7 +256,7 @@ pub fn wire(app: &AppWindow) {
         let Some(a) = w.upgrade() else { return };
         tick(&a);
     });
-    crate::idle::keep(t); // pauses while Echo is hidden in the tray
+    crate::idle::keep_front(t); // only while Echo is in front
 }
 
 fn tick(a: &AppWindow) {

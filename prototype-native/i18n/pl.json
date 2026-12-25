@@ -4366,7 +4366,8 @@
   "Echo stays open and restarts by itself.": "Echo pozostaje otwarte i samo uruchomi się ponownie.",
   "Echo restarts for the update when your recording has stopped.": "Echo uruchomi się ponownie, aby się zaktualizować, gdy nagrywanie się zakończy.",
   "The update doesn't start on this PC. Echo stays on this version.": "Aktualizacja nie uruchamia się na tym komputerze. Echo zostaje przy tej wersji.",
-  "The update couldn't be installed right now. Try again in a moment.": "Nie udało się teraz zainstalować aktualizacji. Spróbuj ponownie za chwilę."
+  "The update couldn't be installed right now. Try again in a moment.": "Nie udało się teraz zainstalować aktualizacji. Spróbuj ponownie za chwilę.",
+  "Recording in H.264": "Nagrywanie w H.264"
  },
  "version": 73
 }

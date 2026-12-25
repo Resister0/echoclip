@@ -139,7 +139,9 @@ pub fn fit_to_size(ff: &dyn Fn() -> Command, src: &Path, tmp: &Path, out: &Path,
             c.args(TV_TAGS);
             if audio { c.args(["-c:a", "aac", "-b:a", &ab, "-ac", "2"]); }
             let mut child = c.args(["-movflags", "+faststart", "-progress", "pipe:1", "-nostats", "-f", "mp4"]).arg(tmp)
-                .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(err)?;
+                .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(err)?;
+            let _job = super::jobname::started(child.id(), "Discord copy");
+            let said = super::copywhy::listen(&mut child);
             // ffmpeg reports "out_time_us=<microseconds>" while encoding
             if let Some(o) = child.stdout.take() {
                 use std::io::BufRead;
@@ -153,6 +155,7 @@ pub fn fit_to_size(ff: &dyn Fn() -> Command, src: &Path, tmp: &Path, out: &Path,
             }
             let st = child.wait().map_err(err)?;
             if link_cancelled() { return Err("Upload cancelled".into()); }
+            if !st.success() { super::copywhy::failed(&c, said); }
             Ok(st.success() && fs::metadata(tmp).map_or(false, |m| m.len() > 0))
         };
         // the encoder that worked first comes first again (same encoder = the miss is a good correction)
@@ -245,7 +248,7 @@ pub fn av1_encoder() -> Option<&'static str> {
             else if cfg!(target_os = "linux") { &["av1_vaapi", "av1_nvenc"] } else { &[] };
         let dev = vaapi_device();
         for &enc in list {
-            let mut cmd = ffmpeg();
+            let mut cmd = super::save::ffmpeg_save();
             cmd.args(["-hide_banner", "-loglevel", "error", "-y"]);
             if enc == "av1_vaapi" {
                 let Some(d) = dev.as_deref() else { continue };
@@ -256,7 +259,7 @@ pub fn av1_encoder() -> Option<&'static str> {
             let ok = cmd.args(["-c:v", enc, "-b:v", "1M", "-f", "mp4"]).arg(&tmp)
                 .stdout(Stdio::null()).stderr(Stdio::null()).status().map_or(false, |s| s.success())
                 && fs::metadata(&tmp).map_or(false, |m| m.len() > 0)
-                && ffmpeg().args(["-hide_banner", "-loglevel", "error", "-i"]).arg(&tmp).args(["-f", "null", "-"])
+                && super::save::ffmpeg_save().args(["-hide_banner", "-loglevel", "error", "-i"]).arg(&tmp).args(["-f", "null", "-"])
                     .stdout(Stdio::null()).stderr(Stdio::null()).status().map_or(false, |s| s.success());
             let _ = fs::remove_file(&tmp);
             if ok {
@@ -518,7 +521,7 @@ impl Recorder {
         }
         let (_w, h, audio) = self.probe(&src);
         let wm = |th: u32| self.watermark_graph("v0", "out", th);
-        fit_to_size(&ffmpeg, &src, &shrink_tmp(&out), &out, limit, dur, h, audio, &FIT_ENCS, &wm, fit, progress)?;
+        fit_to_size(&super::save::ffmpeg_copy, &src, &shrink_tmp(&out), &out, limit, dur, h, audio, &FIT_ENCS, &wm, fit, progress)?;
         let _ = fs::write(&sig_file, &sig);
         Ok(out.to_string_lossy().into())
     }
@@ -576,7 +579,7 @@ impl Recorder {
         // with libaom - 60 s for a 3 min clip, 33 s on the GPU, same file); the CPU is the fallback
         let run = |venc: &[&str], vaapi: bool, hw: bool| -> bool {
             if skip_enc(venc) || cancel() { return false; }
-            let mut c = ffmpeg();
+            let mut c = super::save::ffmpeg_copy();
             c.args(["-hide_banner", "-loglevel", "error", "-progress", "pipe:1", "-nostats", "-y"]);
             if vaapi {
                 let Some(d) = vaapi_device() else { return false };
@@ -585,8 +588,8 @@ impl Recorder {
             if hw { c.args(cloudsave::AMF_DEC); }
             c.arg("-i").arg(src).args(["-map", "0", "-c:a", "copy"]);
             if vaapi { c.args(["-vf", "format=nv12,hwupload"]); }
-            c.args(venc).args(["-movflags", "+faststart", "-f", "mp4"]).arg(&tmp).stderr(Stdio::null());
-            ffmpeg_watch(&mut c, dur, progress, cancel) && fs::metadata(&tmp).map_or(false, |m| m.len() > 0)
+            c.args(venc).args(["-movflags", "+faststart", "-f", "mp4"]).arg(&tmp);
+            ffmpeg_watch("H.264 copy", &mut c, dur, progress, cancel) && fs::metadata(&tmp).map_or(false, |m| m.len() > 0)
                 && (!hw || cloudsave::video_secs(&tmp) >= cloudsave::video_secs(src) * 0.97)
         };
         // Linux: VA-API (AMD / Intel GPU) like Echo Cloud's copy (cloudsave.rs, constant QP 23 there too) - libx264 on
@@ -643,20 +646,10 @@ impl Recorder {
             // every picture keeps its own time, as in the Echo Cloud copy (copyguess.rs). ⚠ AV1 encoders weren't tried with it
             let keep = cloudsave::keep_times();
             let times: &[&str] = if venc.iter().any(|a| a.starts_with("av1")) { &[] } else { &keep };
-            let child = super::save::ffmpeg_copy().args(["-hide_banner", "-loglevel", "error", "-y", "-i"]).arg(&src)
-                .args(["-map", "0", "-c:a", "copy"]).args(times).args(venc)
-                .args(["-movflags", "+faststart", "-progress", "pipe:1", "-nostats", "-f", "mp4"]).arg(&tmp)
-                .stdout(Stdio::piped()).stderr(Stdio::null()).spawn();
-            let Ok(mut child) = child else { return false };
-            if let Some(out) = child.stdout.take() {
-                use std::io::BufRead;
-                for line in std::io::BufReader::new(out).lines().map_while(Result::ok) {
-                    if let Some(v) = line.strip_prefix("out_time_us=").and_then(|v| v.trim().parse::<f64>().ok()) {
-                        progress((v / 1e6 / dur).clamp(0.0, 1.0));
-                    }
-                }
-            }
-            child.wait().map_or(false, |s| s.success()) && fs::metadata(&tmp).map_or(false, |m| m.len() > 0)
+            let mut c = super::save::ffmpeg_copy();
+            c.args(["-hide_banner", "-loglevel", "error", "-y", "-i"]).arg(&src).args(["-map", "0", "-c:a", "copy"]).args(times).args(venc)
+                .args(["-movflags", "+faststart", "-progress", "pipe:1", "-nostats", "-f", "mp4"]).arg(&tmp);
+            ffmpeg_watch("making a clip smaller", &mut c, dur, progress, &|| false) && fs::metadata(&tmp).map_or(false, |m| m.len() > 0)
         };
         let enc = if av1 && av1_ready() { av1_encoder() } else { None };
         let peak = format!("{}k", kbps * 3 / 2);
@@ -721,7 +714,7 @@ impl Recorder {
         }
         if let Some(stem) = src.file_stem() {
             let stem = stem.to_string_lossy();
-            for x in ["strip.jpg", "strip2.jpg", "strip3.jpg", "levels.json", "a1.m4a", "a2.m4a", "a3.m4a", "a4.m4a", "a5.m4a"] {
+            for x in ["strip.jpg", "strip2.jpg", "strip3.jpg", "levels.json", "edsound.json", "a1.m4a", "a2.m4a", "a3.m4a", "a4.m4a", "a5.m4a"] {
                 let _ = fs::remove_file(self.thumbs_dir().join(format!("{stem}.{x}")));
             }
         }
@@ -918,13 +911,13 @@ mod av1_upload_tests {
             c
         };
         let last = std::cell::Cell::new(0.0f64);
-        let ok = ffmpeg_watch(&mut cmd("2"), 2.0, &|f| last.set(last.get().max(f)), &|| false);
+        let ok = ffmpeg_watch("test", &mut cmd("2"), 2.0, &|f| last.set(last.get().max(f)), &|| false);
         assert!(ok, "ffmpeg failed");
         assert!(fs::metadata(&out).map_or(0, |m| m.len()) > 0);
         // the last progress line may land after the final poll: well on the way is enough
         assert!(last.get() > 0.3 && last.get() <= 1.0, "progress {}", last.get());
         let t0 = Instant::now();
-        let ok = ffmpeg_watch(&mut cmd("600"), 600.0, &|_| {}, &|| t0.elapsed() > Duration::from_millis(300));
+        let ok = ffmpeg_watch("test", &mut cmd("600"), 600.0, &|_| {}, &|| t0.elapsed() > Duration::from_millis(300));
         assert!(!ok, "cancel didn't stop ffmpeg");
         assert!(t0.elapsed() < Duration::from_secs(10));
         let _ = fs::remove_dir_all(&dir);

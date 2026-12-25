@@ -59,9 +59,9 @@ pub fn export_ends() {
     EXPORTING.with(|x| x.set(false));
 }
 
-/// where pieces played backwards are kept between exports of the same edit (in the temp folder: RAM on Fedora / Nobara)
+/// where pieces played backwards are kept between exports of the same edit
 pub fn reverse_dir() -> std::path::PathBuf {
-    std::env::temp_dir().join("echo-proto-reverse")
+    crate::sheets::big_temp("reverse")
 }
 
 /// the editor closed or an export ended: the reversed pieces go once no editor is open and no export runs - they

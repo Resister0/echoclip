@@ -219,12 +219,12 @@ impl Recorder {
             guess.borrow_mut().again();
             let room = plan.map(|p| p.room.to_string());
             match &room { Some(r) => c.args(["-moov_size", r]), None => c.args(["-movflags", "+faststart"]) };
-            c.args(["-f", "mp4"]).arg(&tmp).stderr(Stdio::null());
+            c.args(["-f", "mp4"]).arg(&tmp);
             // the parts start with ffmpeg's first bytes (an older copy must be gone before that)
             let _ = fs::remove_file(&tmp);
             let up: std::cell::RefCell<Option<super::partup::PartUp>> = Default::default();
             // "Cancel" in the upload box stops the conversion too; its progress shows in the box
-            let ok = ffmpeg_watch(&mut c, dur, &|f| {
+            let ok = ffmpeg_watch("Echo Cloud copy", &mut c, dur, &|f| {
                 stage("smaller", f);
                 got.set(f);
                 if !sure && !is_av1(path) {
@@ -262,7 +262,7 @@ impl Recorder {
         // ⚠ NVENC / QSV GPU decoding: not tried on a real NVIDIA / Intel PC (this PC is AMD only)
         let nv_hw: (&[&str], String) = (&["-hwaccel", "cuda", "-hwaccel_output_format", "cuda", "-extra_hw_frames", "24"], format!("scale_cuda={wide}:{lines}:interp_algo=bicubic"));
         let qsv_hw: (&[&str], String) = (&["-hwaccel", "qsv", "-hwaccel_output_format", "qsv", "-extra_hw_frames", "24"], format!("scale_qsv=w={wide}:h={lines}:mode=hq"));
-        let dark = clip_is_dark(&ffmpeg, &src);
+        let dark = clip_is_dark(&ffmpeg_copy, &src);
         if dark { log_line(&format!("echo cloud: {rel} is mostly dark - its smaller copy keeps more detail")); }
         let (qa, qn, qq, qv, qx) = if dark { (QP_AMF_DARK, Q_NVENC_DARK, Q_QSV_DARK, Q_VAAPI_DARK, Q_X264_DARK) } else { (QP_AMF, Q_NVENC, Q_QSV, Q_VAAPI, Q_X264) };
         let amf = ["-c:v", "h264_amf", "-frame_skipping", "0", "-quality", "speed", "-rc", "cqp", "-qp_i", qa[0], "-qp_p", qa[1], "-qp_b", qa[2]];
@@ -947,6 +947,13 @@ impl Recorder {
         loop {
             let t = now_unix();
             let Some(job) = self.swaps().into_iter().find(|j| j.next <= t) else { break };
+            if super::gamenow::puts_off(job.created, t) {
+                let _held = super::statelock::hold();
+                let mut v = self.swaps();
+                v.iter_mut().filter(|x| x.rel == job.rel && x.key == job.key).for_each(|x| x.next = t + 300);
+                self.save_swaps(&v);
+                continue;
+            }
             let r = self.finish_swap(&job);
             let held = super::statelock::hold();
             let mut v = self.swaps();

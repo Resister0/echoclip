@@ -190,3 +190,17 @@ export async function endLinks(env, user, ids, at) {
 /// A new link for a clip that had one. If the old one had ended, the clip is only a link again: being on the Community page is a new choice
 export const openAgain = (env, id, expires, at) =>
   env.DB.prepare("UPDATE shares SET public = CASE WHEN expires > 0 AND expires <= ?1 THEN MIN(public, 0) ELSE public END, expires = ?2 WHERE id = ?3").bind(at, expires, id).run();
+
+/// echoclip.link/links for the person signed in: the list, one clip's numbers, and a link's name, password or views.
+/// L = { perks (who has the link extras), reserved, body, json, fail, allow }
+export function linkRoutes(L) {
+  return {
+    "GET /my/links": async (req, env, url, user) => { const r = L.json(await myLinks(env, user, await L.perks(env, user))); r.headers.set("cache-control", "no-store"); return r; },
+    "GET /my/numbers": async (req, env, url, user) => { const r = await linkNumbers(env, user, await L.perks(env, user), url.searchParams.get("id") || ""); return r.error ? L.fail(r.error, r.status) : L.json(r); },
+    "POST /my/links": async (req, env, url, user) => {
+      if (!(await L.allow(env, `links:${user.id}`, 120, 3600))) return L.fail("Slow down a little - try again in a while", 429);
+      const r = await linkSave(env, user, await L.perks(env, user), await L.body(req), L.reserved);
+      return r.error ? L.fail(r.error, r.status || 400) : L.json(r);
+    },
+  };
+}

@@ -123,6 +123,8 @@ mod blur_gpu; // editor blur boxes in the preview, as a GPU shader
 mod pl_layer; // editor video layers (PiP) in the preview
 mod pl_sticker;
 mod pl_actions;
+mod ed_sound; // how loud a clip's tracks are, kept
+mod trim_join; // a trim between two keyframes, quick and with nothing left over
 mod pl_cuts; // 9 Nov: cut out parts on the player's strip (Shift+drag, X)
 mod speed; // 2 Dec 2026: the SPEED menu's ticks and typed values
 mod pl_clock;
@@ -150,11 +152,18 @@ mod copy;
 mod copynote; // says what a size-fitted copy gave up to fit
 mod dl_smooth; // 10 Nov: cloud download bars move evenly (rclone hands bytes over in 1 MiB lumps)
 mod autoupd;
+mod diskscan; // what the library reads from the clips folder
 mod bgwork; //, blocking work moved off the UI thread
 // Echo's real recorder (echo-core), in-game popup, tray
+mod headset; // a Bluetooth headset in call quality, told once
+mod onlywin; // "Only the game window": the desktop stays out
 mod noscreen; // 21 Dec 2026: Linux, no screen to record yet - try again quietly
 mod rec_core;
 mod whynot; // why nothing is being recorded, for the save key, Record and the status card
+mod admintask; // Windows: the task that starts Echo as administrator, in full
+#[cfg(any(target_os = "linux", test))]
+mod startentry; // Linux: whose autostart entry is it?
+mod recswitches; // the recorder's copies of the server's switches
 mod recend; // Linux: gpu-screen-recorder ended by itself, and the "recording with your processor" texts
 mod autorec; // Record whole games: starts with a game, saves when it closes
 mod site_names; // a clip renamed on echoclip.link gets that name here too
@@ -1809,6 +1818,7 @@ fn main() {
     // ---------- seek-picture sheets (the player's seek preview; made ready while a card is hovered) ----------
     let sheet_tx = sheets::spawn(|d| {
         let _ = slint::invoke_from_event_loop(move || {
+            sheets::answered();
             let Some(a) = UI.with(|u| u.borrow().as_ref().and_then(|w| w.upgrade())) else { return };
             SHEETS.with(|s| {
                 let mut s = s.borrow_mut();
@@ -1884,7 +1894,9 @@ fn main() {
                     if !cloud::play_ready(&c.path, || {}) {
                         return None; // its stream address is being worked out (worker)
                     }
-                    let _ = tx.send(sheets::Job { key: idx, clip: cloud::play_path(&c.path), echo_sheet: c.scrub(), dur: c.dur.unwrap_or(0.0) });
+                    if sheets::first_ask(idx) {
+                        let _ = tx.send(sheets::Job { key: idx, clip: cloud::play_path(&c.path), echo_sheet: c.scrub(), dur: c.dur.unwrap_or(0.0) });
+                    }
                     None
                 }
             }
@@ -1920,9 +1932,9 @@ fn main() {
                     return;
                 }
                 // the seek-bar pictures of a clip that's likely to be opened next (Echo: "filmstrip" on hover)
-                let _ = ask2(idx);
-                // 9 Nov: the real clip, like Echo on Windows (was the 60-picture flipbook)
                 let c = lib2.clip(idx);
+                if sheets::ready(&c.scrub(), &c.path) { let _ = ask2(idx); } // made when it opens
+                // 9 Nov: the real clip, like Echo on Windows (was the 60-picture flipbook)
                 if c.cloud.is_none() && HOVER_PLAY.load(std::sync::atomic::Ordering::Relaxed) {
                     hover_vid::start(&a, row, c.path.clone(), hover_vid::size_for(&a, row));
                 }
@@ -2040,7 +2052,7 @@ fn main() {
             pl.set_poster(if keep_still { thumb.unwrap_or_default() } else { slint::Image::default() });
             pl.set_poster_on(true);
             pl.set_snap(true);
-            pl.set_progress(0.0);
+            pl_clock::put(&pl, 0.0);
             pl.set_paused(false);
             pl.set_duration(p.duration as f32);
             pl.set_time_text("0:00".into());
@@ -2089,7 +2101,7 @@ fn main() {
             // extras AFTER the video starts: opening stays instant
             let (w2, ask2) = (w.clone(), ask.clone());
             // (a cloud clip after 6 s - its seek pictures read the stream too, the video goes first)
-            let soon = if c.cloud.is_some() { 6000 } else if a.global::<Play>().get_inline() { 0 } else { 400 }; // Home: at once
+            let soon = if c.cloud.is_some() { 6000 } else if a.global::<Play>().get_inline() && sheets::ready(&c.scrub(), &c.path) { 0 } else if a.global::<Play>().get_inline() { 1500 } else { 400 }; // Home: at once, or after its first picture when they have to be made
             slint::Timer::single_shot(Duration::from_millis(soon), move || {
                 let Some(a) = w2.upgrade() else { return };
                 if SHEETS.with(|s| s.borrow().player) != Some(idx) {
@@ -2171,7 +2183,7 @@ fn main() {
                 && !ed.get_open()
                 && !ed.get_opening()
                 && !a.global::<Dlg>().get_open();
-            let on_pc = idx.is_some_and(|i| lib.clip(i).path.is_file());
+            let on_pc = shown && idx.is_some_and(|i| lib.clip(i).path.is_file());
             let (open, clip) = {
                 let pb = p.borrow();
                 (pb.open, pb.clip)
@@ -2188,7 +2200,7 @@ fn main() {
             });
             // mpv running already (Home again, after a clip): nothing to wait for
             let settled = p.borrow().mpv.is_some() || a.global::<HomeState>().get_hero_hover() || since.is_some_and(|t| t.elapsed() >= Duration::from_millis(400));
-            let now = home_play::Now { shown, on_pc, settled, open, inline: ps.get_inline(), full: ps.get_full(), started: ps.get_inline_active(), same: clip == idx };
+            let now = home_play::Now { shown, on_pc, settled, open, inline: ps.get_inline(), full: ps.get_full(), started: ps.get_inline_active(), same: clip == idx, behind: hdr_home::long_behind(&a), touched: ps.get_trimming() || ps.get_h0() >= 0.0 };
             match home_play::next(now) {
                 home_play::Next::Load => hl(&a, false),
                 home_play::Next::Close => ps.invoke_close(),
@@ -2209,6 +2221,7 @@ fn main() {
     {
         let (lib, play) = (lib.clone(), play.clone());
         pl_actions::set_reopen(Rc::new(move |idx| {
+            sheets::answered(); // the clip is another one now: ask again
             SHEETS.with(|s| {
                 let mut s = s.borrow_mut();
                 s.items.retain(|x| x.0 != idx);
@@ -2450,7 +2463,7 @@ fn main() {
                             pl.set_inline_active(true);
                         }
                         pl.set_snap(true);
-                        pl.set_progress(if d > 0.0 { (t / d) as f32 } else { 0.0 });
+                        pl_clock::put(&pl, if d > 0.0 { (t / d) as f32 } else { 0.0 });
                     }
                     return;
                 }
@@ -2467,7 +2480,7 @@ fn main() {
                     let pos = m.get_f64("time-pos").unwrap_or(0.0);
                     if p.duration > 0.0 {
                         pl.set_snap(true);
-                        pl.set_progress((pos / p.duration).clamp(0.0, 1.0) as f32);
+                        pl_clock::put(&pl, (pos / p.duration).clamp(0.0, 1.0) as f32);
                     }
                 }
             }
@@ -2499,7 +2512,7 @@ fn main() {
             if let Some(a) = w.upgrade() {
                 let pl = a.global::<Play>();
                 pl.set_snap(true);
-                pl.set_progress(frac);
+                pl_clock::put(&pl, frac);
             }
         });
     }
@@ -2533,7 +2546,7 @@ fn main() {
                     if dur > 0.0 {
                         let pl = a.global::<Play>();
                         pl.set_snap(true);
-                        pl.set_progress((to / dur) as f32);
+                        pl_clock::put(&pl, (to / dur) as f32);
                     }
                     return;
                 }
@@ -2545,7 +2558,7 @@ fn main() {
                 if let (Some(a), true) = (w.upgrade(), p.duration > 0.0) {
                     let pl = a.global::<Play>();
                     pl.set_snap(true);
-                    pl.set_progress((pos / p.duration) as f32);
+                    pl_clock::put(&pl, (pos / p.duration) as f32);
                 }
             }
         });
@@ -2810,7 +2823,7 @@ fn main() {
                 // always: the last picture of the drag may still be on its way and lands on a keyframe before the part
                 m.seek_sent(false);
                 m.command(&["seek", &format!("{:.3}", t0 as f64 * d), "absolute+exact"]);
-                { pl.set_snap(true); pl.set_progress(t0); } // the line is there at once (it caught up late, 21 Dec 2026)
+                { pl.set_snap(true); pl_clock::put(&pl, t0); } // the line is there at once (it caught up late, 21 Dec 2026)
             }
         });
     }
@@ -3028,6 +3041,7 @@ fn main() {
                     over::frame_starts(&a);
                     let gl_ref = gl_slot.borrow();
                     let gl = gl_ref.as_ref();
+                    hover_vid::shown::draw(gl, &a);
                     // 1. a mode didn't work: drop it, try the next one (same clip, same position)
                     // 0. fullscreen <-> normal: change drawing mode, same clip, same position, same pause state
                     pl.switch_to = pl.switch_to.or(pl.pic.back_to(pl.mode, pl.base_mode, pl.pending.as_ref().map(|p| p.0.as_path()))); // after a clip that was only slow
@@ -3041,6 +3055,7 @@ fn main() {
                             #[cfg(windows)]
                             if let Some(vw) = pl.vwin.as_ref() {
                                 vw.show(false);
+                                over::set_video_win(&a, false); // the next way draws in the page
                             }
                             let line = format!("player: {} -> {} (fullscreen {})", pl.mode.name(), target.name(), if target == pl.base_mode { "off" } else { "on" });
                             log(pl, line);
@@ -3060,6 +3075,7 @@ fn main() {
                         #[cfg(windows)]
                         if let Some(vw) = pl.vwin.as_ref() {
                             vw.show(false);
+                            over::set_video_win(&a, false); // the next way draws in the page
                         }
                         match pl.mode.next() {
                             Some(n) => {
@@ -3106,6 +3122,7 @@ fn main() {
                         #[cfg(windows)]
                         if let Some(vw) = pl.vwin.as_ref() {
                             vw.show(false);
+                            over::set_video_win(&a, false); // the next way draws in the page
                         }
                         #[cfg(windows)]
                         if let Some(po) = pl.poster.as_ref() {
@@ -3229,7 +3246,7 @@ fn main() {
                                 log_to(&mut pl.log, line);
                             }
                         } else {
-                            a.window().request_redraw(); // look again next frame
+                            hdr_home::look_again(&a);
                         }
                     }
                     // a clip loaded paused: mpv shows its picture once more, as soon as it has one (firstpic.rs)
@@ -3436,7 +3453,7 @@ fn main() {
                                 w: vw,
                                 sf,
                                 show: ps.get_ui_on(),
-                                progress: a.get_osd_progress(),
+                                progress: osd::line(ps.get_ui_on(), || a.get_osd_progress()),
                                 paused: ps.get_paused(),
                                 time: format!("{} / {}", ps.get_time_text(), ps.get_dur_text()),
                                 trimming: ps.get_trimming(),
@@ -3506,6 +3523,7 @@ fn main() {
                     }
                 }
                 RenderingState::AfterRendering => {
+                    community::onscreen::drawn();
                     glide_step(&w);
                     if let Some(a) = w.upgrade() {
                         #[cfg(windows)]
@@ -3534,6 +3552,7 @@ fn main() {
                         }
                     }
                     pl.mpv = None;
+                    hover_vid::shown::lost(w.upgrade());
                     let gl = gl_slot.borrow_mut().take();
                     free_gpu(gl.as_ref(), &mut pl.gpu);
                 }
@@ -3547,7 +3566,7 @@ fn main() {
 
     // ---------- 4x a second: player state + stats ----------
     let timer = slint::Timer::default();
-    let _clock = pl_actions::start_clock(&app, player.clone(), drag_seek.clone());
+    pl_actions::start_clock(&app, player.clone(), drag_seek.clone());
     // ECHO_IDLE_SECS = test knob for the 60 s shutdown
     let idle_after = Duration::from_secs(std::env::var("ECHO_IDLE_SECS").ok().and_then(|v| v.parse().ok()).unwrap_or(60));
     {
@@ -3571,7 +3590,7 @@ fn main() {
             }
             // every 3 s: clips deleted / added outside Echo (file manager) leave / join the library
             // the walk runs on a worker (bgwork.rs), the library follows on the UI thread
-            if tick % 12 == 6 && a.window().is_visible() && !a.window().is_minimized() {
+            if tick % (if hdr_home::in_front(&a) { 12 } else { 60 }) == 6 && a.window().is_visible() && !a.window().is_minimized() { // (15 s behind another window)
                 bgwork::disk_tick(&a, &lib, &root);
             }
             // 9 Nov: hidden (tray / minimized) for 30 s = efficiency mode for the UI side (idle.rs: fast
@@ -3715,7 +3734,7 @@ fn main() {
                 // playing: pl_clock.rs moves the line every frame
                 if paused {
                     pl.set_snap(true);
-                    pl.set_progress((pos / dur).clamp(0.0, 1.0) as f32);
+                    pl_clock::put(&pl, (pos / dur).clamp(0.0, 1.0) as f32);
                 }
                 pl.set_duration(dur as f32);
                 pl.set_dur_text(library::fmt_dur(dur).into());
@@ -3875,7 +3894,7 @@ fn main() {
                     EventResult::Propagate
                 }
                 winit::event::WindowEvent::Focused(false) => {
-                    WIN_FOCUSED.with(|f| f.set(false));
+                    WIN_FOCUSED.with(|f| f.set(false)); idle::front(false);
                     // Ctrl's key-up never arrives when the window loses focus (Alt+Tab with Ctrl held): Echo's blur
                     if let Some(a) = wk.upgrade() {
                         let l = a.global::<Lib>();
@@ -3910,7 +3929,7 @@ fn main() {
                     EventResult::Propagate
                 }
                 winit::event::WindowEvent::Focused(true) => {
-                    WIN_FOCUSED.with(|f| f.set(true));
+                    WIN_FOCUSED.with(|f| f.set(true)); idle::front(true);
                     unstick_mods(win);
                     site_names::focused(); setup::focused(); // links ended on the website; Echo's updSoon (update re-check, at most every 5 min)
                     hdr_home::on_focus(); // 10 Nov: KDE may have changed Echo's keys

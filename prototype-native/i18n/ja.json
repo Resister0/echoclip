@@ -4366,7 +4366,8 @@
   "Echo stays open and restarts by itself.": "Echoは開いたままで、自動で再起動します。",
   "Echo restarts for the update when your recording has stopped.": "録画が終わると、Echo はアップデートのために再起動します。",
   "The update doesn't start on this PC. Echo stays on this version.": "このPCではアップデートが起動しません。Echo は今のバージョンのままです。",
-  "The update couldn't be installed right now. Try again in a moment.": "今はアップデートをインストールできませんでした。少し待ってからもう一度試してください。"
+  "The update couldn't be installed right now. Try again in a moment.": "今はアップデートをインストールできませんでした。少し待ってからもう一度試してください。",
+  "Recording in H.264": "H.264で録画中"
  },
  "version": 72
 }

@@ -188,7 +188,9 @@ export async function setPublic(env, user, b, gameOf, allow) {
     const no = (await mayWrite(env, user)) || (await checkWords(env, row.id, [text.set.title ?? row.title, text.set.about ?? row.about, text.set.game ?? row.game].filter(Boolean).join("\n")));
     if (no) return typeof no === "string" ? bad(no) : no;
     if (!(await allow(env, `public:${user.id}`, 25, DAY))) return bad("That's a lot of clips for one day. Try again tomorrow", 429);
-    save.push(env.DB.prepare("UPDATE shares SET public = 1, public_at = CASE WHEN public_at = 0 THEN ? ELSE public_at END, game = ? WHERE id = ?").bind(now(), text.set.game ?? row.game ?? String(gameOf(row) || "").slice(0, 60), row.id));
+    // nobody typed a game: the folder's name, written the way the other clips of that game have it (onegame.js)
+    const own = row.game ?? String(gameOf(row) || "").slice(0, 60), game = text.set.game ?? ((await knownGame(env, own, row.id)) || own);
+    save.push(env.DB.prepare("UPDATE shares SET public = 1, public_at = CASE WHEN public_at = 0 THEN ? ELSE public_at END, game = ? WHERE id = ?").bind(now(), game, row.id));
   }
   save.push(...textSave(env, row.id, text.set));
   if (save.length) await env.DB.batch(save);

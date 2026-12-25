@@ -20,6 +20,7 @@ function bot() {
   return { calls, TICKETS: {
     list: async (o) => { calls.push(["list", o]); const from = o.before ? o.before - 1 : 60; return Array.from({ length: Math.min(from, o.limit) }, (_, i) => ({ id: from - i })); },
     link: async (id) => { calls.push(["link", id]); return id === 7 ? { ok: false, error: "This ticket is still open." } : { ok: true, url: `https://tickets.example/o/${id}` }; },
+    storage: async () => { calls.push(["storage"]); return { pictures: { n: 80, bytes: 1e8 }, videos: { n: 12, bytes: 4e8 }, rest: { n: 9, bytes: 3e6 }, more: false, secret: 1 }; },
     remove: async (id) => { calls.push(["remove", id]); return id === 7 ? { ok: false, error: "This ticket is still open." } : { ok: true }; },
   } };
 }
@@ -37,6 +38,15 @@ test("fifty at a time, and the next page goes on where the last one ended", asyn
   const two = await (await get(env, "?before=11")).json();
   assert.deepEqual(two.list.map((t) => t.id), [10, 9, 8, 7, 6, 5, 4, 3, 2, 1]); assert.equal(two.more, false);
   await get(env, "?before=1;drop"); assert.equal(env.calls[2][1].before, 0);
+});
+
+test("the room the files take comes apart from the list, for the admin only", async () => {
+  const env = bot();
+  assert.equal((await get(env, "?room=1", false)).status, 403); assert.deepEqual(env.calls, []);
+  assert.deepEqual(await (await get(env, "?room=1")).json(), { pictures: { n: 80, bytes: 1e8 }, videos: { n: 12, bytes: 4e8 }, rest: { n: 9, bytes: 3e6 }, more: false });
+  await get(env); assert.deepEqual(env.calls.map((c) => c[0]), ["storage", "list"], "the list doesn't wait for the count");
+  // a bot from before it could count, and one that isn't there
+  for (const e of [{ TICKETS: { list: async () => [] } }, { TICKETS: { storage: async () => null } }, {}]) assert.equal((await get(e, "?room=1")).status, 502);
 });
 
 test("a link comes back, deleting is written down, and the bot's no is passed on", async () => {
@@ -65,8 +75,9 @@ test("a bot that isn't connected or breaks is an answer, not an error page", asy
 const page = readFileSync(new URL("../site/admin-pages.js", import.meta.url), "utf8");
 const part = page.slice(page.indexOf("const TK = {"));
 const esc = (t) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-const { tkRow, tkLoad, tkAct, TK } = new Function("esc", "PPL", "ago", "day", "$", "fetch", "auth", "API", "confirm", "window", `${part}; return { tkRow, tkLoad, tkAct, TK };`)(
-  esc, { list: [{ did: "42", handle: "kim", email: "k@example.invalid" }] }, (t) => "at " + t, (t) => "day " + t, () => null, (...a) => globalThis.tkFetch(...a), () => ({}), "", () => true, { open: () => globalThis.tkTab });
+const { tkRow, tkLoad, tkAct, tkRoom, tkSpace, TK } = new Function("esc", "PPL", "ago", "day", "$", "fetch", "auth", "API", "confirm", "window", "gb", `${part}; return { tkRow, tkLoad, tkAct, tkRoom, tkSpace, TK };`)(
+  esc, { list: [{ did: "42", handle: "kim", email: "k@example.invalid" }] }, (t) => "at " + t, (t) => "day " + t, () => null, (...a) => globalThis.tkFetch(...a), () => ({}), "", () => true, { open: () => globalThis.tkTab }, (b) => b / 1e6 + " MB");
+TK.roomAt = Date.now(); // the count has a test of its own
 
 test("what people wrote is never code on the page", () => {
   const bad = '<img src=x onerror=alert(1)>"';
@@ -80,8 +91,19 @@ test("each state shows what can be done with it", () => {
   assert.match(ready, /data-tk="link"/); assert.match(ready, /data-tk="delete"/); assert.match(ready, /kept until day 9/); assert.match(ready, /Sam/);
   assert.match(ready, /data-pe="k@example.invalid">@kim/, "their Echo account");
   for (const state of ["open", "waiting", "deleted"]) assert.doesNotMatch(row({ state }), /data-tk=/, state);
-  assert.match(row({ state: "open", taken_by: "" }), /nobody has it yet/);
+  assert.doesNotMatch(row({ state: "open" }), /undefined|taken|nobody/, "nobody takes a ticket, whoever answers it answers");
   assert.match(row({ state: "ready", closed_by: "" }), /not recorded/, "the two first tickets");
+});
+
+test("the count is one line, asked for once in ten minutes, and again after no answer", async () => {
+  const r = { pictures: { n: 1200, bytes: 1e8 }, videos: { n: 12, bytes: 4e8 }, rest: { n: 9, bytes: 3e6 }, more: false };
+  assert.equal(tkSpace(r), "503 MB in all. Pictures: 1,200 (100 MB), videos: 12 (400 MB), texts: 9 (3 MB).");
+  assert.match(tkSpace({ ...r, more: true }), /^At least 503 MB/); assert.equal(tkSpace(null), "");
+  assert.doesNotMatch(tkSpace({ ...r, videos: { n: "<img>", bytes: "<img>" } }), /</);
+  let n = 0, ok = false; globalThis.tkFetch = async (u) => { assert.match(u, /room=1$/); n++; return { ok, status: 502, json: async () => (ok ? r : { error: "away" }) }; };
+  TK.roomAt = 0; await tkRoom(); assert.equal(TK.room, null); ok = true;
+  await tkRoom(); await tkRoom(); assert.equal(n, 2); assert.equal(TK.room.videos.n, 12);
+  delete globalThis.tkFetch;
 });
 
 test("a refresh keeps the older ones that were loaded", async () => {

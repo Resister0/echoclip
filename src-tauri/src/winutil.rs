@@ -148,6 +148,25 @@ pub fn admin_held_back() -> bool {
     }
 }
 
+/// The number Windows gave this sign-in. Another one after signing out, a restart, and a shutdown with fast startup (there the clock since
+/// the start runs on)
+pub fn logon_id() -> Option<u64> {
+    use windows::Win32::Foundation::HANDLE;
+    use windows::Win32::Security::{GetTokenInformation, TokenStatistics, TOKEN_QUERY, TOKEN_STATISTICS};
+    use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+    // SAFETY: the current-process pseudo handle; the token opened here is closed before returning.
+    unsafe {
+        let mut t = HANDLE::default();
+        OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut t).ok()?;
+        let mut s = TOKEN_STATISTICS::default();
+        let mut n = 0u32;
+        let r = GetTokenInformation(t, TokenStatistics, Some(&mut s as *mut TOKEN_STATISTICS as *mut core::ffi::c_void),
+            std::mem::size_of::<TOKEN_STATISTICS>() as u32, &mut n);
+        let _ = CloseHandle(t);
+        r.is_ok().then_some(((s.AuthenticationId.HighPart as u32 as u64) << 32) | s.AuthenticationId.LowPart as u64)
+    }
+}
+
 // SAFETY: callers pass a process handle that stays open through the call; the token opened here is closed inside.
 unsafe fn token_elevated(p: windows::Win32::Foundation::HANDLE) -> Option<bool> {
     use windows::Win32::Foundation::HANDLE;
@@ -194,10 +213,32 @@ pub fn make_overlay(hwnd: isize) {
         SetWindowLongPtrW(h, GWL_EXSTYLE, ex);
         // 17 Dec 2026: the "Saving clip" popup was in clips, and while it faded the capture drew it as a black box (its
         // see-through edges and fade only blend on screen). Left out of every screen capture now, Echo's own too - on
-        // screen it's unchanged. Windows before 10 2004 refuses the flag: it then stays as it was (never WDA_MONITOR,
-        // which would black it out).
-        let _ = SetWindowDisplayAffinity(h, WDA_EXCLUDEFROMCAPTURE);
+        // screen it's unchanged. popupmark.rs: which Windows can do it, and why some need it set anew at each show.
+        if crate::popupmark::marks(windows_build()) {
+            let _ = SetWindowDisplayAffinity(h, WDA_EXCLUDEFROMCAPTURE);
+        }
     }
+}
+
+/// Windows' build number (19045 = the last Windows 10), 0 = not known
+pub fn windows_build() -> u32 {
+    use windows::Win32::System::Registry::{RegGetValueW, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ};
+    static BUILD: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *BUILD.get_or_init(|| {
+        let (mut text, mut n) = ([0u16; 32], 64u32);
+        // SAFETY: a fixed key and name; Windows fills at most `n` bytes of `text`.
+        let r = unsafe { RegGetValueW(HKEY_LOCAL_MACHINE, windows::core::w!("SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion"), windows::core::w!("CurrentBuildNumber"),
+            RRF_RT_REG_SZ, None, Some(text.as_mut_ptr() as *mut core::ffi::c_void), Some(&mut n)) };
+        if r.is_err() { return 0; }
+        String::from_utf16_lossy(&text).trim_end_matches('\0').parse().unwrap_or(0)
+    })
+}
+
+/// Width and height of the main monitor in pixels
+pub fn main_monitor_size() -> (i32, i32) {
+    use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CXSCREEN, SM_CYSCREEN};
+    // SAFETY: no pointers; only reads two numbers.
+    unsafe { (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)) }
 }
 
 /// What Windows says the user is doing (SHQueryUserNotificationState as a number, see notifystate.rs; 0 = no answer)
@@ -213,7 +254,15 @@ pub fn overlay_visible(hwnd: isize, on: bool) {
     unsafe {
         let h = HWND(hwnd as *mut core::ffi::c_void);
         if on {
+            let hidden = !IsWindowVisible(h).as_bool();
             let _ = SetWindowPos(h, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+            // off and on again while it's on screen, and still fully see-through (popup.rs): the same mark twice does nothing
+            if hidden && crate::popupmark::each_show(windows_build()) {
+                let _ = SetWindowDisplayAffinity(h, WDA_NONE);
+                if let Err(e) = SetWindowDisplayAffinity(h, WDA_EXCLUDEFROMCAPTURE) {
+                    crate::recorder::log_later(&format!("popup: Windows doesn't leave it out of recordings ({e})"));
+                }
+            }
         } else {
             let _ = ShowWindow(h, SW_HIDE);
         }
@@ -257,6 +306,20 @@ pub fn foreground_pid() -> Option<(u32, String, String)> {
         let (stem, title) = foreground_app()?;
         Some((pid, stem, title))
     }
+}
+
+/// (pid, parent pid, exe name) of each program
+pub type Procs = std::sync::Arc<Vec<(u32, u32, String)>>;
+/// `processes`, at most `ms` old: the sound loop takes a new one every 2 s, and the watch loop took another at the same time (24 Dec 2026)
+pub fn processes_within(ms: u64) -> Procs {
+    static LAST: std::sync::Mutex<Option<(std::time::Instant, Procs)>> = std::sync::Mutex::new(None);
+    let mut l = LAST.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((_, p)) = l.as_ref().filter(|(t, _)| t.elapsed().as_millis() < ms as u128) {
+        return p.clone();
+    }
+    let p = Procs::new(processes());
+    *l = Some((std::time::Instant::now(), p.clone()));
+    p
 }
 
 /// All running processes: (pid, parent pid, lowercase exe file name like "discord.exe").
@@ -370,7 +433,7 @@ pub fn vr_game() -> Option<(u32, isize, String, String)> {
         "vrstartup.exe", "vrserverhelper.exe", "vrprismhost.exe", "ovrserver_x64.exe", "ovrserverhelper_x64.exe",
         "oculusclient.exe", "oculusdash.exe", "oculusmirror.exe", "ovrredir.exe", "virtualdesktop.streamer.exe",
         "virtualdesktop.server.exe", "steam.exe", "steamwebhelper.exe", "echo.exe", "explorer.exe"];
-    let procs = processes();
+    let procs = processes_within(2500);
     if !procs.iter().any(|(_, _, n)| RUNTIMES.contains(&n.as_str())) {
         return None;
     }
@@ -471,12 +534,14 @@ pub fn app_loopback(pid: u32, rate: u32, ch: u16, stop: std::sync::Arc<std::sync
 
 /// 8 Dec 2026: the microphone opened as a voice-call stream (Windows' Communications category), the way Discord
 /// opens it. A player's onboard mic (Windows 11 25H2) gave Echo's plain stream nothing but zeros while Discord heard
-/// it; Windows runs a voice-call stream through another processing chain. The stream opts out of Windows' "turn other
-/// sounds down during calls", so games stay as loud as they were. `name` = the device's name, "" = Windows' default
+/// it; Windows runs a voice-call stream through another processing chain. Windows can turn everything else down while such
+/// a stream is open ("Communications" in its sound settings). Windows 11 lets one stream ask for that not to happen, and
+/// `calm` hears before the first sound whether it took it: Windows 10 has no such wish, so there a stream that is only
+/// compared stays open for a short time (recorder/micwatch.rs). `name` = the device's name, "" = Windows' default
 /// voice-call mic. Pushes f32 at `rate`/`ch` until `stop`.
-pub fn mic_voice(name: &str, rate: u32, ch: u16, stop: &std::sync::atomic::AtomicBool, mut push: impl FnMut(&[f32])) -> Result<(), String> {
+pub fn mic_voice(name: &str, rate: u32, ch: u16, stop: &std::sync::atomic::AtomicBool, calm: impl FnOnce(bool), mut push: impl FnMut(&[f32])) -> Result<(), String> {
     use std::sync::atomic::Ordering;
-    use windows::core::{Interface, HSTRING};
+    use windows::core::HSTRING;
     use windows::Win32::Media::Audio::*;
     use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_ALL, COINIT_MULTITHREADED};
     use windows::Win32::System::Threading::{CreateEventW, WaitForSingleObject};
@@ -519,9 +584,8 @@ pub fn mic_voice(name: &str, rate: u32, ch: u16, stop: &std::sync::atomic::Atomi
         let ev = CreateEventW(None, false, false, None).map_err(e)?;
         client.SetEventHandle(ev).map_err(e)?;
         let cap: IAudioCaptureClient = client.GetService().map_err(e)?;
-        if let Ok(s2) = client.GetService::<IAudioSessionControl>().and_then(|s| s.cast::<IAudioSessionControl2>()) {
-            let _ = s2.SetDuckingPreference(true);
-        }
+        calm(client.GetService::<IAudioClientDuckingControl>()
+            .and_then(|d| d.SetDuckingOptionsForCurrentStream(AUDIO_DUCKING_OPTIONS_DO_NOT_DUCK_OTHER_STREAMS)).is_ok());
         client.Start().map_err(e)?;
         let mut samples: Vec<f32> = Vec::new();
         let res = 'run: loop {
@@ -629,6 +693,34 @@ fn default_render_id() -> Option<String> {
         let s = p.to_string().ok();
         CoTaskMemFree(Some(p.0 as *const _));
         s
+    }
+}
+
+/// What the microphone `name` is connected with, and whether it's part of the same device as Windows' default speakers
+/// (recorder/handsfree.rs). None = Windows doesn't say.
+pub fn mic_bus(name: &str) -> Option<crate::recorder::handsfree::Mic> {
+    use windows::core::{GUID, HSTRING};
+    use windows::Win32::Media::Audio::{eConsole, eRender, IMMDevice, IMMDeviceEnumerator, MMDeviceEnumerator};
+    use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoTaskMemFree, CLSCTX_ALL, COINIT_MULTITHREADED, STGM_READ};
+    use windows::Win32::System::Com::StructuredStorage::PropVariantToStringAlloc;
+    use windows::Win32::UI::Shell::PropertiesSystem::PROPERTYKEY;
+    // DEVPKEY_Device_EnumeratorName and DEVPKEY_Device_ContainerId
+    const BUS: PROPERTYKEY = PROPERTYKEY { fmtid: GUID::from_u128(0xa45c254e_df1c_4efd_8020_67d146a850e0), pid: 24 };
+    const DEVICE: PROPERTYKEY = PROPERTYKEY { fmtid: GUID::from_u128(0x8c7ed206_3f8a_4827_b3ab_ae9e1faefc6c), pid: 2 };
+    let id = wasapi::DeviceCollection::new(&wasapi::Direction::Capture).and_then(|c| c.get_device_with_name(name)).ok()?.get_id().ok()?;
+    // SAFETY: COM calls on objects made here; each string from PropVariantToStringAlloc is freed once with CoTaskMemFree.
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let en: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).ok()?;
+        let of = |d: &IMMDevice, key: &PROPERTYKEY| -> Option<String> {
+            let p = PropVariantToStringAlloc(&d.OpenPropertyStore(STGM_READ).ok()?.GetValue(key).ok()?).ok()?;
+            let s = p.to_string().ok();
+            CoTaskMemFree(Some(p.0 as *const _));
+            s
+        };
+        let mic = en.GetDevice(&HSTRING::from(id.as_str())).ok()?;
+        let sound = en.GetDefaultAudioEndpoint(eRender, eConsole).ok()?;
+        Some(crate::recorder::handsfree::Mic { bus: of(&mic, &BUS)?, mic_in: of(&mic, &DEVICE).unwrap_or_default(), sound_in: of(&sound, &DEVICE).unwrap_or_default() })
     }
 }
 
@@ -1032,8 +1124,28 @@ pub fn folder_protection() -> (Option<u32>, Option<u32>) {
         read(r"SOFTWARE\Microsoft\Windows Defender\Windows Defender Exploit Guard\Controlled Folder Access"))
 }
 
-/// HKCU\...\Run entry: Some(command) sets it, None removes it.
+/// What stands in HKCU\...\Run under this name; None = nothing there. One that can't be read as text comes back empty, so it's written anew.
+fn run_entry(name: &str) -> Option<String> {
+    use windows::Win32::Foundation::ERROR_FILE_NOT_FOUND;
+    use windows::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_SZ};
+    let (sub, name) = (wide(r"Software\Microsoft\Windows\CurrentVersion\Run"), wide(name));
+    let mut text = [0u16; 2048];
+    let mut n = std::mem::size_of_val(&text) as u32;
+    // SAFETY: Windows writes at most `n` bytes into `text`, which is that long; the strings live through the call.
+    let r = unsafe { RegGetValueW(HKEY_CURRENT_USER, PCWSTR(sub.as_ptr()), PCWSTR(name.as_ptr()), RRF_RT_REG_SZ, None, Some(text.as_mut_ptr() as *mut core::ffi::c_void), Some(&mut n)) };
+    if r == ERROR_FILE_NOT_FOUND {
+        return None;
+    }
+    let end = if r.is_ok() { text.iter().position(|&c| c == 0).unwrap_or(0) } else { 0 };
+    Some(String::from_utf16_lossy(&text[..end]))
+}
+
+/// HKCU\...\Run entry: Some(command) sets it, None removes it. What is right already stays untouched: until 24 Dec 2026 every changed
+/// setting, also the bitrate, wrote Echo's own start entry anew, which is no work a program should do without need.
 pub fn set_run_entry(name: &str, command: Option<&str>) -> bool {
+    if run_entry(name).as_deref() == command {
+        return true;
+    }
     use windows::Win32::System::Registry::{RegCloseKey, RegDeleteValueW, RegOpenKeyExW, RegSetValueExW, HKEY, HKEY_CURRENT_USER, KEY_SET_VALUE, REG_SZ};
     // SAFETY: registry calls with NUL-terminated strings; the key is closed below.
     unsafe {
@@ -1133,5 +1245,41 @@ pub fn exe_icon_bgra(exe: &str, size: i32) -> Option<Vec<u8>> {
         }
         let _ = DestroyIcon(icons[0]);
         ok.then_some(px)
+    }
+}
+
+#[cfg(all(test, windows))]
+mod run_tests {
+    use super::*;
+
+    /// when anything in the Run list was written last
+    fn written() -> u64 {
+        use windows::Win32::Foundation::FILETIME;
+        use windows::Win32::System::Registry::{RegCloseKey, RegOpenKeyExW, RegQueryInfoKeyW, HKEY, HKEY_CURRENT_USER, KEY_READ};
+        let sub = wide(r"Software\Microsoft\Windows\CurrentVersion\Run");
+        let (mut key, mut t) = (HKEY::default(), FILETIME::default());
+        // SAFETY: a key opened, asked for its time and closed here.
+        unsafe {
+            assert!(RegOpenKeyExW(HKEY_CURRENT_USER, PCWSTR(sub.as_ptr()), 0, KEY_READ, &mut key).is_ok());
+            assert!(RegQueryInfoKeyW(key, windows::core::PWSTR::null(), None, None, None, None, None, None, None, None, None, Some(&mut t)).is_ok());
+            let _ = RegCloseKey(key);
+        }
+        (t.dwHighDateTime as u64) << 32 | t.dwLowDateTime as u64
+    }
+
+    /// a changed setting that has nothing to do with the start leaves the start entry alone (it writes into the real list: by hand, under Wine)
+    #[test]
+    #[ignore]
+    fn a_start_entry_that_is_right_is_not_written_again() {
+        let (name, one, two) = ("Echo test entry", r#""C:\Echo ä\EchoClip.exe" --autostart"#, r#""D:\Echo\EchoClip.exe" --autostart"#);
+        let wait = || std::thread::sleep(std::time::Duration::from_millis(50));
+        assert!(set_run_entry(name, Some(one)) && run_entry(name).as_deref() == Some(one));
+        let t = written();
+        wait();
+        assert!(set_run_entry(name, Some(one)) && set_run_entry("Echo test nothing", None));
+        assert_eq!(written(), t, "nothing was written");
+        assert!(set_run_entry(name, Some(two)) && run_entry(name).as_deref() == Some(two) && written() > t, "another place is written");
+        wait();
+        assert!(set_run_entry(name, None) && run_entry(name).is_none());
     }
 }

@@ -280,10 +280,18 @@ pub fn start(cb: Box<dyn Fn(u32) + Send + Sync>) {
     std::thread::spawn(ptt_loop);
     // SAFETY: the hook proc only reads the event Windows hands it and passes every key on; this thread runs the message loop the hook needs.
     std::thread::spawn(|| unsafe {
-        let mut hk = match SetWindowsHookExW(WH_KEYBOARD_LL, Some(hook), None, 0) {
-            Ok(h) => h,
-            Err(_) => { crate::recorder::log_line("hotkey: failed to install keyboard hook"); return; }
+        // refused (a PC out of resources while signing in): tried again, or Echo had no keys until it was restarted
+        let mut said = false;
+        let mut hk = loop {
+            match SetWindowsHookExW(WH_KEYBOARD_LL, Some(hook), None, 0) {
+                Ok(h) => break h,
+                Err(e) => {
+                    if !std::mem::replace(&mut said, true) { crate::recorder::log_line(&format!("hotkey: failed to install keyboard hook ({e}) - trying again every 10 s")); }
+                    std::thread::sleep(std::time::Duration::from_secs(10));
+                }
+            }
         };
+        if said { crate::recorder::log_line("hotkey: the keyboard hook is in now"); }
         // watchdog, every 20 s: Windows quietly removes a keyboard hook after a hard stall. Someone is using
         // the PC but the hook saw no key for a minute -> put a fresh one in (a few microseconds of work)
         let _ = SetTimer(None, 0, 20_000, None);

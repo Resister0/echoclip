@@ -27,7 +27,7 @@ fn defaults() -> Value {
         "clips_dir": echo_core::settings::videos_dir().join("EchoClips").to_string_lossy(),
         // the recorder's own numbers (bug hunt 2 F7: the QP / Quality boxes were empty while it used 20 / 75)
         "rec_fps": 0, "rec_kbps": 0, "rec_max_kbps": 0, "rec_qp": 20, "rec_cq": 75,
-        "max_storage_gb": 0, "start_with_windows": false, "run_as_admin": false, "auto_elevate": false, "start_minimized": false, "close_to_tray": true,
+        "max_storage_gb": 0, "start_with_windows": false, "run_as_admin": false, "auto_elevate": false, "start_minimized": true, "min_v": 1, "close_to_tray": true,
         "discord_presence": true, "discord_game_only": false, "discord_details": true,
         "sound_on_save": true, "sound_on_fail": true, "sound_volume": 0.6,
         "name_by_game": true, "game_folders": true, "caption_model": "base", "caption_lang": "auto", "voice_clip": false,
@@ -110,6 +110,7 @@ impl Store {
             v.insert("cloud_download".into(), Value::Bool(false));
             v.insert("dl_v".into(), Value::from(1));
         }
+        if found { crate::pcstart::own_switch(&mut v); }
         crate::pcstart::offer(&mut v);
         if let Value::Object(d) = defaults() {
             for (k, dv) in d {
@@ -164,6 +165,7 @@ impl Store {
             for (key, picked) in [(crate::pcstart::KEY, crate::pcstart::PICKED), ("copy_default", crate::copy_home::PICKED)] {
                 if *k == key { disk.insert(picked.into(), Value::Bool(true)); }
             }
+            if *k == crate::pcstart::MIN { disk.insert(crate::pcstart::MIN_V.into(), Value::from(1)); }
         }
         if let Some(d) = self.file.parent() {
             std::fs::create_dir_all(d).map_err(|e| e.to_string())?;

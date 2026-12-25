@@ -27,6 +27,8 @@ fn take_from(f: &Path, numbers_on: bool) -> bool {
 // it takes the recorder lock and removes it after a minute (or at a clean quit): a file already there at the next start
 // = that start never got that far. One such start makes the first update check come at once; two in a row (a crash
 // loop) install a newer version without waiting for a click (setup.rs).
+// 24 Dec 2026: a PC that is shut down within a minute of signing in, twice in a row, looked like that loop too, and Echo installed an
+// update nobody had asked for. The file says now which sign-in it was: one from another sign-in only counts next to a crash's own mark.
 fn start_file() -> PathBuf {
     echo_core::recorder::app_dir_pub().join("starting")
 }
@@ -34,19 +36,54 @@ static UNFINISHED: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::
 /// this copy wrote the file (it holds the recorder lock); a second window leaves the running Echo's file alone
 static MINE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// how many starts in a row never reached a minute, from the file's old text (None = no file); and the file's new text
-fn next_count(old: Option<&str>) -> (u32, String) {
-    let n = old.map_or(0, |t| t.trim().parse::<u32>().unwrap_or(1).max(1));
-    (n, (n.saturating_add(1)).min(99).to_string())
+/// the starts in a row that count as a crash loop, and whether Echo's own crash mark was there
+static LOOP: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+static CRASHED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// so many are one
+const LOOPS: u32 = 2;
+
+struct Starts {
+    /// starts in a row that never reached a minute
+    unfinished: u32,
+    /// how many of them Echo itself is to blame for
+    looped: u32,
+    /// the file's new text
+    text: String,
+}
+
+/// From the file's old text (None = no file). `sign_in` = this sign-in's own name, "" = not known, `crashed` = the last run left the mark
+/// of a crash. Older Echos wrote the number alone: it counts as before.
+fn next_count(old: Option<&str>, sign_in: &str, crashed: bool) -> Starts {
+    let mut parts = old.unwrap_or_default().split_whitespace();
+    let n = old.map_or(0, |_| parts.next().and_then(|t| t.parse::<u32>().ok()).unwrap_or(1).max(1));
+    let other = parts.next().is_some_and(|s| !sign_in.is_empty() && s != sign_in);
+    let looped = if other && !crashed { 0 } else { n };
+    Starts { unfinished: n, looped, text: format!("{} {sign_in}", looped.saturating_add(1).min(99)).trim_end().to_string() }
+}
+
+/// This sign-in's own name: signing out, a restart and Windows' fast startup all give a new one
+fn sign_in() -> String {
+    #[cfg(windows)]
+    return echo_core::winutil::logon_id().map(|i| format!("{i:x}")).unwrap_or_default();
+    #[cfg(not(windows))]
+    {
+        let boot = std::fs::read_to_string("/proc/sys/kernel/random/boot_id").unwrap_or_default();
+        let boot = boot.trim();
+        if boot.is_empty() { String::new() } else { format!("{boot}-{}", std::env::var("XDG_SESSION_ID").unwrap_or_default()) }
+    }
 }
 
 /// rec_core::wire, once this Echo holds the recorder lock
 pub fn starting() {
     let f = start_file();
     let old = std::fs::read_to_string(&f).ok();
-    let (n, new) = next_count(old.as_deref());
+    let crashed = mark_file().exists();
+    let s = next_count(old.as_deref(), &sign_in(), crashed);
+    let n = s.unfinished;
     UNFINISHED.store(n, std::sync::atomic::Ordering::Relaxed);
-    MINE.store(std::fs::write(&f, new).is_ok(), std::sync::atomic::Ordering::Relaxed);
+    LOOP.store(s.looped, std::sync::atomic::Ordering::Relaxed);
+    CRASHED.store(crashed, std::sync::atomic::Ordering::Relaxed);
+    MINE.store(std::fs::write(&f, s.text).is_ok(), std::sync::atomic::Ordering::Relaxed);
     if n > 0 {
         echo_core::recorder::log_line(&format!("start: the last {n} start(s) ended within a minute - asking for updates at once"));
     }
@@ -64,9 +101,24 @@ pub fn unfinished() -> u32 {
     UNFINISHED.load(std::sync::atomic::Ordering::Relaxed)
 }
 
-/// this start is one of a row that all ended within their first minute, and it's still in that minute
+/// Echo keeps ending in its first minute, by its own fault as far as I can tell
+pub fn crash_loop() -> bool {
+    LOOP.load(std::sync::atomic::Ordering::Relaxed) >= LOOPS
+}
+
+/// ... and this start is still in that minute
 pub fn looping() -> bool {
-    unfinished() >= 2 && MINE.load(std::sync::atomic::Ordering::Relaxed)
+    crash_loop() && MINE.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Install a newer version without a click? Somebody who switched automatic updates off gets the card and the tray's offer like always,
+/// unless Echo's own mark says that it crashed
+pub fn needs_newer(automatic: bool) -> bool {
+    by_itself(LOOP.load(std::sync::atomic::Ordering::Relaxed), automatic, CRASHED.load(std::sync::atomic::Ordering::Relaxed))
+}
+
+fn by_itself(looped: u32, automatic: bool, crashed: bool) -> bool {
+    looped >= LOOPS && (automatic || crashed)
 }
 
 /// the flag name that switches a feature off on the server: "off:<feature>" (any version) - the server also knows
@@ -102,12 +154,40 @@ mod tests {
 
     #[test]
     fn starts_that_never_reached_a_minute_are_counted() {
-        assert_eq!(next_count(None), (0, "1".to_string()), "no file: the last start ended well");
-        assert_eq!(next_count(Some("1")), (1, "2".to_string()));
-        assert_eq!(next_count(Some("2\n")), (2, "3".to_string()));
-        assert_eq!(next_count(Some("")), (1, "2".to_string()), "an empty or broken file still means one");
-        assert_eq!(next_count(Some("x")), (1, "2".to_string()));
-        assert_eq!(next_count(Some("99")), (99, "99".to_string()), "it stops counting");
+        let next = |old: Option<&str>| {
+            let s = next_count(old, "", false);
+            assert_eq!(s.unfinished, s.looped);
+            (s.unfinished, s.text)
+        };
+        assert_eq!(next(None), (0, "1".to_string()), "no file: the last start ended well");
+        assert_eq!(next(Some("1")), (1, "2".to_string()));
+        assert_eq!(next(Some("2\n")), (2, "3".to_string()));
+        assert_eq!(next(Some("")), (1, "2".to_string()), "an empty or broken file still means one");
+        assert_eq!(next(Some("x")), (1, "2".to_string()));
+        assert_eq!(next(Some("99")), (99, "99".to_string()), "it stops counting");
+    }
+
+    #[test]
+    fn a_pc_shut_down_right_after_signing_in_is_no_crash_loop() {
+        let go = |old: &str, sign_in: &str, crashed: bool| {
+            let s = next_count(Some(old), sign_in, crashed);
+            (s.unfinished, s.looped, s.text)
+        };
+        assert_eq!(go("1 a", "b", false), (1, 0, "1 b".into()), "asks for updates early, but counts from the start");
+        assert_eq!(go("1 b", "c", false), (1, 0, "1 c".into()), "however often");
+        assert_eq!(go("2 a", "a", false), (2, 2, "3 a".into()), "three starts within one sign-in: Echo's fault");
+        assert_eq!(go("2 a", "b", true), (2, 2, "3 b".into()), "another sign-in, and Echo's own crash mark");
+        assert_eq!(go("2", "b", false), (2, 2, "3 b".into()), "written by an older Echo");
+        assert_eq!(go("2 a", "", false), (2, 2, "3".into()), "the sign-in isn't known: as before");
+        assert!(!sign_in().contains(char::is_whitespace));
+    }
+
+    #[test]
+    fn with_updates_off_only_a_crash_installs_by_itself() {
+        assert!(!by_itself(2, false, false), "updates are off, and nothing says that Echo crashed");
+        assert!(by_itself(2, false, true), "Echo's own crash mark");
+        assert!(by_itself(2, true, false));
+        assert!(!by_itself(1, true, true) && !by_itself(0, true, true), "one start isn't a loop");
     }
 
     #[test]

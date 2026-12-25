@@ -4,7 +4,8 @@
 //!
 //! The pieces keep the names their files would have (`seg_0003.ts` in the buffer folder), so everything that lists the
 //! buffer asks `list` and works the same for both places. When memory runs low, new pieces go to the drive and the ones
-//! here stay until they're old: no restart, no lost buffer.
+//! here stay until they're old: no restart, no lost buffer. Not when the drive is full, which is often why somebody picked memory: then
+//! the pieces stay here as long as 1 GB of memory is free (24 Dec 2026; they were written into nothing before, and the clip had a hole).
 
 use super::{log_later, log_line, modified, SEG};
 use std::collections::{HashMap, VecDeque};
@@ -13,7 +14,7 @@ use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 /// Server switch `off:ram_buffer` (rec_core.rs): the buffer goes to the drive whatever is set
 pub static OFF: AtomicBool = AtomicBool::new(false);
@@ -28,6 +29,11 @@ const GB: u64 = 1024 * 1024 * 1024;
 /// new pieces go to the drive below this much free memory, and back to memory above the second
 const LOW: u64 = 2 * GB;
 const FINE: u64 = 3 * GB;
+/// ... unless the drive has less room than this and there is still this much memory
+const ROOM: u64 = GB / 2;
+const LAST: u64 = GB;
+/// how long an answer about the drive's room counts
+const LOOK: Duration = Duration::from_secs(60);
 /// the pieces' memory comes in blocks of this size, used again by the next piece
 const BLOCK: usize = 256 * 1024;
 /// the size of an MPEG-TS packet
@@ -144,6 +150,9 @@ struct Piece {
     path: PathBuf,
     wrote: Mutex<SystemTime>,
     data: Kept,
+    /// the drive didn't take it. It keeps its place all the same: ffmpeg's names go round, and one place less took the file of a piece
+    /// that was just finished for the oldest one, and deleted it (24 Dec 2026, before it went out)
+    lost: AtomicBool,
 }
 
 struct Buf {
@@ -155,27 +164,59 @@ struct Buf {
     spare: Arc<Spare>,
     n: AtomicUsize,
     on_drive: AtomicBool,
+    /// memory is low, and the drive has no room for the pieces either
+    stuck: AtomicBool,
+    /// the last look at the drive's room: when, and whether it was full
+    full: Mutex<Option<(Instant, bool)>>,
     stop: AtomicBool,
     free: fn() -> Option<u64>,
+    room: fn(&Path) -> Option<u64>,
 }
 
 impl Buf {
+    /// asked only when memory is low
+    fn drive_full(&self) -> bool {
+        let mut f = lock(&self.full);
+        if let Some((_, full)) = f.filter(|(t, _)| t.elapsed() < LOOK) {
+            return full;
+        }
+        let full = (self.room)(&self.dir).is_some_and(|r| r < ROOM);
+        *f = Some((Instant::now(), full));
+        full
+    }
+
+    /// The drive didn't take a piece: what came of it is no use, and the next ones stay in memory where they can
+    fn refused(&self, p: &Arc<Piece>, e: &std::io::Error) {
+        *lock(&self.full) = Some((Instant::now(), true));
+        p.lost.store(true, Ordering::Relaxed);
+        let _ = std::fs::remove_file(&p.path);
+        crate::hiccups::note("buffer-drive", 2000, 1, log_later, || format!("buffer: the drive didn't take a piece ({e}) - 2 seconds are missing"));
+    }
+
     /// room for one more piece; the oldest goes (a save that still reads it keeps its own hold on it)
     fn begin(&self) -> Arc<Piece> {
         let n = self.n.fetch_add(1, Ordering::Relaxed);
         let path = self.dir.join(format!("seg_{:04}.ts", n % self.wrap));
         let was = self.on_drive.load(Ordering::Relaxed);
-        let drive = to_drive((self.free)(), was);
+        let free = (self.free)();
+        let low = to_drive(free, was);
+        let stuck = low && free.is_some_and(|f| f >= LAST) && self.drive_full();
+        if stuck != self.stuck.swap(stuck, Ordering::Relaxed) && stuck {
+            log_later("buffer: this PC is low on memory and the drive is full - new pieces stay in memory");
+        }
+        let drive = low && !stuck;
         if drive != was {
             self.on_drive.store(drive, Ordering::Relaxed);
-            log_later(if drive { "buffer: this PC is low on memory - new pieces go to the drive" } else { "buffer: enough memory again - new pieces stay in memory" });
+            if !stuck {
+                log_later(if drive { "buffer: this PC is low on memory - new pieces go to the drive" } else { "buffer: enough memory again - new pieces stay in memory" });
+            }
         }
         let data = if drive {
             Kept::File
         } else {
             Kept::Memory(Mutex::new(Bytes { blocks: Vec::new(), len: 0, spare: self.spare.clone() }))
         };
-        let p = Arc::new(Piece { path, wrote: Mutex::new(SystemTime::now()), data });
+        let p = Arc::new(Piece { path, wrote: Mutex::new(SystemTime::now()), data, lost: AtomicBool::new(false) });
         let mut all = lock(&self.pieces);
         while all.len() >= self.wrap {
             if let Some(old) = all.pop_front() {
@@ -203,7 +244,7 @@ impl Buf {
         }
         let p = self.begin();
         let mut file = match p.data {
-            Kept::File => std::fs::File::create(&p.path).ok(),
+            Kept::File => std::fs::File::create(&p.path).map_err(|e| self.refused(&p, &e)).ok(),
             Kept::Memory(_) => None,
         };
         let mut n = first;
@@ -211,8 +252,10 @@ impl Buf {
             match &p.data {
                 Kept::Memory(b) => lock(b).add(&chunk[..n]),
                 Kept::File => {
-                    if let Some(f) = file.as_mut() {
-                        let _ = f.write_all(&chunk[..n]);
+                    // (after a failed write ffmpeg's bytes are still read: it would end when nobody takes them)
+                    if let Some(Err(e)) = file.as_mut().map(|f| f.write_all(&chunk[..n])) {
+                        file = None;
+                        self.refused(&p, &e);
                     }
                 }
             }
@@ -255,12 +298,16 @@ pub(super) fn open(dir: &Path, secs: u32, need: u64) {
 }
 
 fn open_with(dir: &Path, wrap: usize, free: fn() -> Option<u64>) -> std::io::Result<()> {
+    open_in(dir, wrap, free, super::free_space)
+}
+
+fn open_in(dir: &Path, wrap: usize, free: fn() -> Option<u64>, room: fn(&Path) -> Option<u64>) -> std::io::Result<()> {
     close(dir);
     let l = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
     let port = l.local_addr()?.port();
     let buf = Arc::new(Buf {
         dir: dir.to_path_buf(), port, wrap: wrap.max(2), pieces: Mutex::default(), spare: Arc::default(), n: AtomicUsize::new(0),
-        on_drive: AtomicBool::new(false), stop: AtomicBool::new(false), free,
+        on_drive: AtomicBool::new(false), stuck: AtomicBool::new(false), full: Mutex::new(None), stop: AtomicBool::new(false), free, room,
     });
     lock(&BUFS).get_or_insert_with(HashMap::new).insert(dir.to_path_buf(), buf.clone());
     std::thread::spawn(move || {
@@ -285,9 +332,22 @@ fn open_with(dir: &Path, wrap: usize, free: fn() -> Option<u64>) -> std::io::Res
     Ok(())
 }
 
+/// the buffer open for `dir` right now. None = the pieces are files, also when memory was picked and there was no room for it
+fn running(dir: &Path) -> Option<Arc<Buf>> {
+    of(dir).filter(|b| !b.stop.load(Ordering::Relaxed))
+}
+pub(super) fn in_memory(dir: &Path) -> bool {
+    running(dir).is_some()
+}
+
+/// Does this buffer need room on its drive now? None = it isn't kept in memory at all (or was let go of)
+pub fn wants_drive(dir: &Path) -> Option<bool> {
+    of(dir).map(|b| b.on_drive.load(Ordering::Relaxed) || b.stuck.load(Ordering::Relaxed))
+}
+
 /// Where ffmpeg writes the pieces: the open buffer in memory, else files in `dir`
 pub(super) fn target(dir: &Path) -> String {
-    match of(dir).filter(|b| !b.stop.load(Ordering::Relaxed)) {
+    match running(dir) {
         Some(b) => format!("tcp://127.0.0.1:{}?n=%04d", b.port),
         None => dir.join("seg_%04d.ts").to_string_lossy().into_owned(),
     }
@@ -333,11 +393,20 @@ fn names_the_connection(said: &str) -> bool {
     said.contains("tcp://127.0.0.1:") || said.contains("Connection to tcp")
 }
 
+/// When ffmpeg last sent something, also when the drive didn't take it: the recorder runs, and a restart would throw away the good
+/// minutes that are still in memory
+pub(super) fn newest(dir: &Path) -> Option<SystemTime> {
+    match of(dir) {
+        Some(b) => lock(&b.pieces).back().map(|p| *lock(&p.wrote)),
+        None => Some(list(dir).ok()?.last()?.0),
+    }
+}
+
 /// All pieces of the buffer, oldest first, with the time each was last written: from memory or from the folder
 pub(super) fn list(dir: &Path) -> std::io::Result<Vec<(SystemTime, PathBuf)>> {
     let mut v: Vec<(SystemTime, PathBuf)> = match of(dir) {
         // in the order they came: on a busy PC the last bytes of one can be read after the first ones of the next
-        Some(b) => return Ok(lock(&b.pieces).iter().map(|p| (*lock(&p.wrote), p.path.clone())).collect()),
+        Some(b) => return Ok(lock(&b.pieces).iter().filter(|p| !p.lost.load(Ordering::Relaxed)).map(|p| (*lock(&p.wrote), p.path.clone())).collect()),
         None => std::fs::read_dir(dir)?
             .filter_map(|e| e.ok().map(|e| e.path()))
             .filter(|p| p.extension().is_some_and(|x| x == "ts"))
@@ -416,7 +485,11 @@ pub(super) fn files_at(dir: &Path, segs: Vec<(SystemTime, PathBuf)>, place: &Pat
             // moved next to the others, so all of them have one list
             Kept::File => {
                 if std::fs::hard_link(&path, &at).is_err() {
-                    std::fs::copy(&path, &at).map_err(bad)?;
+                    match std::fs::copy(&path, &at) {
+                        // gone since: 2 seconds are missing, the rest of the clip is there
+                        Err(_) if !path.exists() => continue,
+                        r => r.map_err(bad)?,
+                    };
                 }
             }
         }
@@ -603,7 +676,7 @@ mod tests {
     fn low_memory_puts_new_pieces_on_the_drive_in_one_buffer() {
         static FREE: AtomicU64 = AtomicU64::new(16 * GB);
         let d = dir("low");
-        open_with(&d, 4, || Some(FREE.load(Ordering::Relaxed))).unwrap();
+        open_in(&d, 4, || Some(FREE.load(Ordering::Relaxed)), |_| Some(100 * GB)).unwrap();
         let sent = |n: u8, count: usize| {
             send(&d, &piece(n, 4000));
             wait_for(|| list(&d).unwrap().len() == count);
@@ -624,6 +697,75 @@ mod tests {
             sent(n, 4);
         }
         assert!(!d.join("seg_0001.ts").exists(), "an old piece on the drive goes when its turn is over");
+        close(&d);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_full_drive_keeps_the_pieces_in_memory_while_there_is_some() {
+        static FREE: AtomicU64 = AtomicU64::new(3 * GB / 2);
+        static ROOM_LEFT: AtomicU64 = AtomicU64::new(1000);
+        let d = dir("full");
+        open_in(&d, 9, || Some(FREE.load(Ordering::Relaxed)), |_| Some(ROOM_LEFT.load(Ordering::Relaxed))).unwrap();
+        let sent = |n: u8, count: usize| {
+            send(&d, &piece(n, 4000));
+            wait_for(|| of(&d).unwrap().n.load(Ordering::Relaxed) == n as usize);
+            std::thread::sleep(Duration::from_millis(60));
+            assert_eq!(list(&d).unwrap().len(), count);
+        };
+        let on_drive = || std::fs::read_dir(&d).unwrap().count();
+        sent(1, 1);
+        assert_eq!((on_drive(), wants_drive(&d)), (0, Some(true)), "in memory, and the warning about the drive comes");
+        // there is room again: to the drive, as always when memory is low
+        ROOM_LEFT.store(100 * GB, Ordering::Relaxed);
+        *lock(&of(&d).unwrap().full) = None;
+        sent(2, 2);
+        assert_eq!(on_drive(), 1);
+        // the drive says no all the same (a folder is in the piece's place): the piece is dropped, the ones after it stay here
+        std::fs::create_dir(d.join("seg_0002.ts")).unwrap();
+        sent(3, 2);
+        sent(4, 3);
+        assert_eq!(on_drive(), 2);
+        // hardly any memory left: the drive, whatever it says
+        FREE.store(GB / 2, Ordering::Relaxed);
+        sent(5, 4);
+        assert!(d.join("seg_0004.ts").exists());
+        // a piece on the drive that went away costs 2 seconds, not the clip
+        std::fs::remove_file(d.join("seg_0001.ts")).unwrap();
+        let (f, _w) = files(&d, list(&d).unwrap()).unwrap();
+        assert_eq!(f.iter().map(|(_, p)| std::fs::read(p).unwrap()[1]).collect::<Vec<_>>(), [1, 4, 5]);
+        FREE.store(16 * GB, Ordering::Relaxed);
+        sent(6, 5);
+        assert_eq!(wants_drive(&d), Some(false));
+        close(&d);
+        assert_eq!(wants_drive(&d), None);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_piece_the_drive_refused_costs_no_other_one() {
+        let d = dir("refused");
+        open_in(&d, 4, || Some(GB / 2), |_| Some(100 * GB)).unwrap();
+        let sent = |n: u8| {
+            send(&d, &piece(n, 4000));
+            wait_for(|| of(&d).unwrap().n.load(Ordering::Relaxed) == n as usize);
+            std::thread::sleep(Duration::from_millis(60));
+        };
+        let kept = || list(&d).unwrap().iter().map(|(_, p)| std::fs::read(p).unwrap_or_default().get(1).copied().unwrap_or(0)).collect::<Vec<_>>();
+        (1..=6).for_each(sent);
+        assert_eq!(kept(), [3, 4, 5, 6]);
+        // the name of the next one can't be written (a folder has it): that piece is missing, and none of the ones after it
+        std::fs::remove_file(d.join("seg_0002.ts")).unwrap();
+        std::fs::create_dir(d.join("seg_0002.ts")).unwrap();
+        let before = newest(&d).unwrap();
+        sent(7);
+        assert!(newest(&d).unwrap() > before, "the recorder runs: no restart, the pieces before it stay");
+        assert_eq!(kept(), [4, 5, 6]);
+        std::fs::remove_dir(d.join("seg_0002.ts")).unwrap();
+        for (n, want) in [(8, vec![5, 6, 8]), (9, vec![6, 8, 9]), (10, vec![8, 9, 10]), (11, vec![8, 9, 10, 11]), (12, vec![9, 10, 11, 12])] {
+            sent(n);
+            assert_eq!(kept(), want);
+        }
         close(&d);
         let _ = std::fs::remove_dir_all(&d);
     }

@@ -4366,7 +4366,8 @@
   "Echo stays open and restarts by itself.": "Echo vẫn mở và tự khởi động lại.",
   "Echo restarts for the update when your recording has stopped.": "Echo sẽ khởi động lại để cập nhật khi bản ghi của bạn đã dừng.",
   "The update doesn't start on this PC. Echo stays on this version.": "Bản cập nhật không khởi động được trên PC này. Echo giữ nguyên phiên bản này.",
-  "The update couldn't be installed right now. Try again in a moment.": "Hiện chưa cài được bản cập nhật. Hãy thử lại sau giây lát."
+  "The update couldn't be installed right now. Try again in a moment.": "Hiện chưa cài được bản cập nhật. Hãy thử lại sau giây lát.",
+  "Recording in H.264": "Đang ghi bằng H.264"
  },
  "version": 67
 }

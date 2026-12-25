@@ -108,6 +108,52 @@ fn find_ffmpeg() -> Option<PathBuf> {
     found
 }
 
+thread_local!(static ASKED: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) });
+/// Is this the first time these pictures are asked for? A second ask while they're being made read the finished file once more.
+pub fn first_ask(clip: usize) -> bool {
+    ASKED.replace(Some(clip)) != Some(clip)
+}
+/// an answer came, good or bad
+pub fn answered() {
+    ASKED.set(None);
+}
+/// they're on the disk already
+pub fn ready(sheet: &Path, clip: &Path) -> bool {
+    fresh(sheet, clip)
+}
+
+/// behind a game and behind the window: nobody waits for these pictures
+fn quiet(c: &mut Command) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        c.creation_flags(0x0800_0000 | 0x0000_4000); // CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS
+    }
+    #[cfg(target_os = "linux")]
+    echo_core::linuxutil::background(c);
+}
+
+/// ffmpeg for something nobody waits for
+pub fn quiet_cmd(ff: &Path) -> Command {
+    let mut c = Command::new(ff);
+    quiet(&mut c);
+    c
+}
+
+/// A folder for big files that live as long as an edit does: on the drive on Linux, where the temp folder is often memory. What a crash left
+/// in it goes the first time it's asked for.
+pub fn big_temp(name: &'static str) -> PathBuf {
+    static CLEARED: std::sync::Mutex<Vec<&str>> = std::sync::Mutex::new(Vec::new());
+    let own = own_dir();
+    let d = if own.ends_with("echo/sheets") { own.with_file_name(name) } else { std::env::temp_dir().join(format!("echo-proto-{name}")) };
+    let mut c = CLEARED.lock().unwrap_or_else(|e| e.into_inner());
+    if !c.contains(&name) {
+        c.push(name);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+    d
+}
+
 fn hide(_c: &mut Command) {
     #[cfg(windows)]
     {
@@ -175,21 +221,30 @@ fn make(job: &Job, out: &Path) -> Result<(), String> {
     let ff = ffmpeg().ok_or("ffmpeg not found")?;
     let n = 60;
     let mut c = Command::new(ff);
-    hide(&mut c);
-    c.args(["-hide_banner", "-loglevel", "error", "-y", "-threads", "4"]);
+    quiet(&mut c);
+    // half the processor: on a PC with 4 threads each clip took all of it for 2.5 to 20 s (a sent log, 24 Dec 2026)
+    let half = std::thread::available_parallelism().map_or(2, |n| n.get() / 2).clamp(1, 4).to_string();
+    c.args(["-hide_banner", "-loglevel", "error", "-y", "-threads", &half]);
     if d > 90.0 {
         c.args(["-discard", "nokey", "-skip_frame", "nokey"]);
     }
-    let vf = format!("tpad=stop_mode=clone:stop_duration=5,fps={n}/{d:.3}:start_time=0,scale=640:360:force_original_aspect_ratio=decrease:flags=bilinear,pad=640:360:-1:-1,setsar=1,tile=10x6");
+    // The last picture stands in up to the end. Of a long clip only whole pictures are read, and an imported one can have its last up to half a
+    // minute before the end: the last places on the seek bar were black
+    let tail = if d > 90.0 { 30 } else { 5 };
+    let vf = format!("tpad=stop_mode=clone:stop_duration={tail},fps={n}/{d:.3}:start_time=0,scale=320:180:force_original_aspect_ratio=decrease:flags=bilinear,pad=320:180:-1:-1,setsar=1,tile=10x6");
     let o = c
         .args(["-an", "-sn", "-dn", "-i"])
         .arg(&job.clip)
-        .args(["-map", "0:v:0", "-vf", &vf, "-frames:v", "1", "-q:v", "4"])
+        .args(["-map", "0:v:0", "-vf", &vf, "-frames:v", "1", "-q:v", "3"])
         .arg(out)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
-        .output()
+        .spawn()
+        .and_then(|ch| {
+            let _job = echo_core::recorder::jobname::started(ch.id(), "seek pictures");
+            ch.wait_with_output()
+        })
         .map_err(|e| e.to_string())?;
     if !o.status.success() || !out.exists() {
         let _ = std::fs::remove_file(out);
@@ -260,7 +315,8 @@ fn load(job: &Job) -> Done {
     }
     let tw = TILE_W.min(tw0);
     let th = (th0 * tw / tw0).max(1);
-    let small = image::imageops::resize(&img.to_rgb8(), tw * 10, th * 6, image::imageops::FilterType::Triangle);
+    // (made at 640 px a picture until 24 Dec 2026)
+    let small = if tw == tw0 { image::imageops::crop_imm(&img.into_rgb8(), 0, 0, tw * 10, th * 6).to_image() } else { image::imageops::resize(&img.into_rgb8(), tw * 10, th * 6, image::imageops::FilterType::Triangle) };
     let px = SharedPixelBuffer::<Rgb8Pixel>::clone_from_slice(small.as_raw(), small.width(), small.height());
     let rgba = if cfg!(windows) {
         None
@@ -304,4 +360,27 @@ pub fn spawn(on_done: impl Fn(Done) + Send + 'static) -> Sender<Job> {
         }
     });
     tx
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// An imported video whose last whole picture comes long before its end.
+    #[test]
+    fn the_last_seek_pictures_are_never_black() {
+        let Some(ff) = ffmpeg() else { return };
+        let dir = std::env::temp_dir().join(format!("echo-sheet-tail-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (clip, out) = (dir.join("a.mp4"), dir.join("a.jpg"));
+        let ok = Command::new(ff).args(["-v", "error", "-y", "-f", "lavfi", "-i", "color=white:s=160x90:r=10:d=119", "-c:v", "mpeg4", "-g", "250", "-sc_threshold", "1000000000"])
+            .arg(&clip).status().unwrap().success();
+        if ok {
+            make(&Job { key: 0, clip, echo_sheet: out.clone(), dur: 119.0 }, &out).unwrap();
+            let img = image::open(&out).unwrap().to_luma8();
+            let last = img.get_pixel(img.width() - img.width() / 20, img.height() - img.height() / 12).0[0];
+            assert!(last > 200, "{last}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

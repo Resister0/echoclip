@@ -4366,7 +4366,8 @@
   "Echo stays open and restarts by itself.": "Echo лишається відкритим і перезапуститься сам.",
   "Echo restarts for the update when your recording has stopped.": "Echo перезапуститься для оновлення, коли запис зупиниться.",
   "The update doesn't start on this PC. Echo stays on this version.": "Оновлення не запускається на цьому ПК. Echo залишається на цій версії.",
-  "The update couldn't be installed right now. Try again in a moment.": "Зараз не вдалося встановити оновлення. Спробуй ще раз трохи пізніше."
+  "The update couldn't be installed right now. Try again in a moment.": "Зараз не вдалося встановити оновлення. Спробуй ще раз трохи пізніше.",
+  "Recording in H.264": "Запис у H.264"
  },
  "version": 70
 }

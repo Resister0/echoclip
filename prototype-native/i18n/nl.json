@@ -4366,7 +4366,8 @@
   "Echo stays open and restarts by itself.": "Echo blijft open en start vanzelf opnieuw.",
   "Echo restarts for the update when your recording has stopped.": "Echo start opnieuw op voor de update zodra je opname is gestopt.",
   "The update doesn't start on this PC. Echo stays on this version.": "De update start niet op deze pc. Echo blijft op deze versie.",
-  "The update couldn't be installed right now. Try again in a moment.": "De update kon nu niet worden geïnstalleerd. Probeer het zo nog eens."
+  "The update couldn't be installed right now. Try again in a moment.": "De update kon nu niet worden geïnstalleerd. Probeer het zo nog eens.",
+  "Recording in H.264": "Neemt op in H.264"
  },
  "version": 70
 }

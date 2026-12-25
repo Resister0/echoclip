@@ -73,6 +73,47 @@ pub fn video_fourcc(path: &Path) -> Option<[u8; 4]> {
     None
 }
 
+/// How many seconds of pictures lie before the one the clip starts with. A trimmed clip keeps the ones from the keyframe on and its edit
+/// list says where to begin (pl_actions.rs, 24 Dec 2026). 0 = none, or not an MP4 this reader understands.
+pub fn hidden_start(path: &Path) -> f64 {
+    let read = || -> Option<f64> {
+        let mut f = File::open(path).ok()?;
+        let len = f.metadata().ok()?.len();
+        let (ms, me) = find(&mut f, 0, len, b"moov")?;
+        for (_, ts, te) in boxes(&mut f, ms, me).into_iter().filter(|b| &b.0 == b"trak") {
+            let Some((ds, de)) = find(&mut f, ts, te, b"mdia") else { continue };
+            let Some((hs, _)) = find(&mut f, ds, de, b"hdlr") else { continue };
+            if bytes::<12>(&mut f, hs)?[8..12] != *b"vide" {
+                continue;
+            }
+            // mdhd: version (1), flags (3), two dates (4 each, 8 in version 1), then how many units make a second
+            let (hd, _) = find(&mut f, ds, de, b"mdhd")?;
+            let at = if bytes::<1>(&mut f, hd)?[0] == 1 { 20 } else { 12 };
+            let units = u32::from_be_bytes(bytes(&mut f, hd + at)?);
+            // elst: version / flags (4), count (4), then per entry its length, where it starts (-1 = an empty wait) and its speed (4)
+            let (es, ee) = find(&mut f, ts, te, b"edts")?;
+            let (ls, _) = find(&mut f, es, ee, b"elst")?;
+            let long = bytes::<1>(&mut f, ls)?[0] == 1;
+            let count = u32::from_be_bytes(bytes(&mut f, ls + 4)?).min(16) as u64;
+            for i in 0..count {
+                let start = if long { i64::from_be_bytes(bytes(&mut f, ls + 8 + i * 20 + 8)?) } else { i32::from_be_bytes(bytes(&mut f, ls + 8 + i * 12 + 4)?) as i64 };
+                if start >= 0 {
+                    return (units > 0).then(|| start as f64 / units as f64);
+                }
+            }
+            return None;
+        }
+        None
+    };
+    read().unwrap_or(0.0)
+}
+fn bytes<const N: usize>(f: &mut File, at: u64) -> Option<[u8; N]> {
+    let mut b = [0u8; N];
+    f.seek(SeekFrom::Start(at)).ok()?;
+    f.read_exact(&mut b).ok()?;
+    Some(b)
+}
+
 /// Some(true / false) when the header says; None = only ffprobe can tell
 pub fn av1_from_header(path: &Path) -> Option<bool> {
     video_fourcc(path).map(|c| &c == b"av01")
@@ -107,6 +148,7 @@ mod tests {
         let not = dir.join("not.mp4");
         std::fs::write(&not, b"not an mp4 at all").unwrap();
         assert_eq!(video_fourcc(&not), None);
+        assert_eq!(hidden_start(&not), 0.0);
         let _ = std::fs::remove_dir_all(&dir);
         if tried == 0 {
             eprintln!("no ffmpeg here - skipped");

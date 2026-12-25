@@ -84,7 +84,8 @@ pub fn side(s: &State, d: &Drawn) -> bool {
     let row = |id: &str, label: String, n: String| CoRow { id: id.into(), label: label.into(), icon: icon(id).into(), count: n.into(), pic: -1, ..Default::default() };
     sync(&d.rows, vec![row("week", tr("Clips"), String::new()), row("new", tr("New"), count(new, 60)), row("top", tr("Most watched"), String::new()), row("follow", pages::following_name(), count(feed_new, 60)), row("games", tr("Games"), String::new())]);
     // a game keeps its place in the list and only `pos` changes, so one that climbs glides there
-    let want = if wants("co_games") { feed::in_place(feed::side(&f.games, &s.mem, now()), &mut d.stay.borrow_mut()) } else { vec![] };
+    let stay = &mut d.stay.borrow_mut();
+    let want = if wants("co_games") { feed::in_place(feed::side(&f.games, &s.mem, now(), stay), stay) } else { vec![] };
     let mut out: Vec<CoRow> = vec![CoRow::default(); want.len()];
     let mut free: Vec<usize> = (0..want.len()).collect();
     let at = |name: &str| (0..d.games.row_count().min(want.len())).find(|&i| d.games.row_data(i).is_some_and(|r| r.label == name));

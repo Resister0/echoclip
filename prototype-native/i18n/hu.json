@@ -4324,7 +4324,8 @@
   "Echo stays open and restarts by itself.": "Az Echo nyitva marad, és magától újraindul.",
   "Echo restarts for the update when your recording has stopped.": "Az Echo a frissítéshez újraindul, amint a felvételed leállt.",
   "The update doesn't start on this PC. Echo stays on this version.": "A frissítés nem indul el ezen a PC-n. Az Echo ezen a verzión marad.",
-  "The update couldn't be installed right now. Try again in a moment.": "A frissítést most nem sikerült telepíteni. Próbáld újra egy kicsit később."
+  "The update couldn't be installed right now. Try again in a moment.": "A frissítést most nem sikerült telepíteni. Próbáld újra egy kicsit később.",
+  "Recording in H.264": "Felvétel H.264-ben"
  },
  "version": 53
 }

@@ -4366,7 +4366,8 @@
   "Echo stays open and restarts by itself.": "Echo paliek atvērts un restartējas pats.",
   "Echo restarts for the update when your recording has stopped.": "Echo restartēsies atjauninājumam, kad ieraksts būs apturēts.",
   "The update doesn't start on this PC. Echo stays on this version.": "Atjauninājums šajā datorā nestartējas. Echo paliek pie šīs versijas.",
-  "The update couldn't be installed right now. Try again in a moment.": "Atjauninājumu šobrīd neizdevās instalēt. Pēc brīža mēģini vēlreiz."
+  "The update couldn't be installed right now. Try again in a moment.": "Atjauninājumu šobrīd neizdevās instalēt. Pēc brīža mēģini vēlreiz.",
+  "Recording in H.264": "Ieraksta H.264 formātā"
  },
  "version": 71
 }

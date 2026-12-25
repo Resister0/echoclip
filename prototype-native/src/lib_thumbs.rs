@@ -107,7 +107,7 @@ pub fn make(ff: &Path, clip: &Path, thumbs: &Path) -> (bool, Option<f64>) {
     // a clip shorter than half a second: its first picture
     let at = at.unwrap_or(if dur.is_some_and(|d| d <= 0.6) { 0.0 } else { 0.5 });
     let tmp = thumbs.join(format!("{stem}.making.jpg"));
-    let ok = crate::edrender::hidden_cmd(ff)
+    let ok = crate::sheets::quiet_cmd(ff)
         .args(["-hide_banner", "-loglevel", "error", "-y", "-ss", &format!("{at:.3}"), "-i"])
         .arg(clip)
         .args(["-frames:v", "1", "-vf", "scale=480:-2", "-q:v", "4"])
@@ -128,7 +128,7 @@ pub fn make(ff: &Path, clip: &Path, thumbs: &Path) -> (bool, Option<f64>) {
 const FIXED: &[&str] = &[
     "jpg", "dur", "card720.jpg", "thumbt", "scrub.jpg", "strip.jpg", "strip2.jpg", "strip3.jpg",
     "a0.m4a", "a1.m4a", "a2.m4a", "a3.m4a", "a4.m4a", "a5.m4a", "a6.m4a", "a7.m4a",
-    "marks.json", "levels.json", "words.json", "project.json", "deaths.json", "keys.json",
+    "marks.json", "levels.json", "edsound.json", "words.json", "project.json", "deaths.json", "keys.json",
 ];
 /// made by you (chosen picture moment, bookmarks, editor project) or slow to make (captions): a delete keeps
 /// them so Undo (undo.rs, back from the Trash) brings the clip back as it was; its picture is made again (above)

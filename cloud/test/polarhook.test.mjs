@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { differences, comparePolar } from "../src/polarnight.js";
-import { monthLeft } from "../src/interval.js";
+import { monthOf, realOf } from "../src/paidreal.js";
 import { EVERY_BACKFILL, settle } from "../src/planstate.js";
 import { signIn, testSite } from "./testsite.mjs";
 
@@ -212,5 +212,28 @@ test("the nightly comparison says what differs and changes nothing", async () =>
 });
 
 test("what stays of a plan each month", () => {
-  assert.deepEqual([[495, 1], [400, 12], [232, 3], [1900, 1]].map(([c, m]) => (monthLeft(c, m) / 100).toFixed(2)), ["3.14", "2.90", "1.54", "13.46"]);
+  assert.deepEqual([[495, 1], [400, 12], [232, 3], [1900, 1]].map(([c, m]) => (monthOf(c, { months: m, cents: c, tax: -1, fee: -1 }).left / 100).toFixed(2)), ["3.14", "2.90", "1.54", "13.46"]);
+});
+
+test("VAT and Polar's fee come from the payment, not from a guess", async () => {
+  const left = (c, p) => { const m = monthOf(c, p); return [m.vat, m.fee, m.left].map((x) => Math.round(x)).concat(m.realVat, m.realFee); };
+  assert.deepEqual(left(495, { months: 1, cents: 495, tax: 0, fee: 82 }), [0, 82, 413, true, true], "a buyer without VAT");
+  assert.deepEqual(left(495, { months: 1, cents: 402, tax: 93, fee: -1 }), [93, 82, 320, true, false], "23 %, the fee not known yet");
+  assert.deepEqual(left(232, { months: 3, cents: 565, tax: 130, fee: 95 }), [43, 32, 157, true, true], "one fee for three months");
+  assert.deepEqual(left(1900, { months: 1, cents: 672, tax: 168, fee: 105 }), [380, 174, 1347, true, false], "the last payment was only the difference of a switch");
+  assert.deepEqual(left(495, null), [99, 82, 314, false, false], "no payment here");
+  const taxOf = (subtotal_amount, net_amount, tax_amount, discount_amount = 0) => realOf({ subtotal_amount, net_amount, tax_amount, discount_amount }).tax;
+  assert.deepEqual([taxOf(495, 402, 93), taxOf(495, 495, 40), taxOf(495, 495, 0), taxOf(1000, 640, 160, 200), taxOf(1000, 800, 60, 200)], [93, 0, 0, 160, 0], "inside the price, on top in the US, none, and both with a discount");
+  assert.deepEqual(realOf({ currency: "eur", tax_amount: 0, platform_fee_amount: 116, platform_fee_currency: "usd" }), { tax: 0, fee: 100 });
+  assert.deepEqual([realOf({}), realOf({ tax_amount: null, platform_fee_amount: 0 }), realOf({ tax_amount: 5, platform_fee_amount: 9, platform_fee_currency: "xyz" })], [{ tax: -1, fee: -1 }, { tax: -1, fee: -1 }, { tax: 5, fee: -1 }]);
+  const s = await site(), row = () => { const r = s.db.prepare("SELECT tax, fee, gone FROM supporters WHERE id = 'o1'").get(); return r && Object.values(r); };
+  try {
+    await s.hook("order.updated", order({ tax_amount: 99, platform_fee_amount: 82 })); assert.equal(row(), undefined, "an update makes no payment");
+    await s.hook("order.paid", order({ tax_amount: 99, platform_fee_amount: 0 })); assert.deepEqual(row(), [99, -1, 0]);
+    await s.hook("order.updated", order({ tax_amount: 99, platform_fee_amount: 82 })); assert.deepEqual(row(), [99, 82, 0], "the fee came later");
+    await s.hook("order.updated", order({ tax_amount: 0, platform_fee_amount: 900 })); assert.deepEqual(row(), [99, 82, 0], "what is known stays");
+    await s.hook("subscription.active", sub());
+    const m = (await (await s.get("/admin/stats", { headers: { "x-admin-key": s.env.ADMIN_KEY, "cf-connecting-ip": "203.0.113.97" } })).json()).money;
+    assert.deepEqual([m.gross_month, m.net_month, m.off], [4.95, 3.14, { vat: 0.99, fee: 0.82, vat_real: 1, vat_none: 0, fee_real: 1 }]);
+  } finally { s.done(); }
 });

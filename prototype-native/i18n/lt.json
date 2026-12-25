@@ -4366,7 +4366,8 @@
   "Echo stays open and restarts by itself.": "Echo lieka atidaryta ir pati pasileis iš naujo.",
   "Echo restarts for the update when your recording has stopped.": "Echo pasileis iš naujo atnaujinimui, kai įrašymas bus sustabdytas.",
   "The update doesn't start on this PC. Echo stays on this version.": "Atnaujinimas šiame kompiuteryje nepasileidžia. Echo lieka prie šios versijos.",
-  "The update couldn't be installed right now. Try again in a moment.": "Dabar atnaujinimo įdiegti nepavyko. Netrukus bandyk dar kartą."
+  "The update couldn't be installed right now. Try again in a moment.": "Dabar atnaujinimo įdiegti nepavyko. Netrukus bandyk dar kartą.",
+  "Recording in H.264": "Įrašoma H.264 formatu"
  },
  "version": 72
 }

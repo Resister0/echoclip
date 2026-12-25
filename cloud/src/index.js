@@ -12,9 +12,9 @@ import { profilePage } from "./profilepage.js";
 import { appPageRoutes } from "./apppage.js";
 import { appCommunityRoutes, appCommunitySigned, mayAsk } from "./appcommunity.js";
 import { EARNED_TABLES, pickTops } from "./earned.js";
-import { BADGE_COLUMNS, BADGE_TABLES, PINS_PREMIUM, PROFILE_COLUMNS, SUPPORTER_COLUMNS, BADGE_TIP_CSS, badgeHtml as badgeHtml1, badgeSet, badgesOf, planBadges, supporterOf, teamLevel, isTester } from "./badges.js";
+import { BADGE_COLUMNS, BADGE_TABLES, PINS_PREMIUM, PROFILE_COLUMNS, SUPPORTER_COLUMNS, BADGE_TIP_CSS, badgeHtml as badgeHtml1, badgeSet, badgesOf, planBadges, supporterOf, teamLevel, testerLinks, testerLooks } from "./badges.js";
 import { MOD_COLUMNS, MOD_TABLES, NO_MAIL, SHARE_COLUMNS, ROLE_NAMES, allowedTo, checkProfile, checkTitle, checkWords, liftOld, modMore, reported, rightsOf, staffStop, ownReport, suspendedText, suspension } from "./mod.js";
-import { LINK_COLUMNS, LINK_INDEX, LINK_TABLES, SHARE_NAME, cleanNumbers, countDay, linkNumbers, linkSave, myLinks, openLink, opened, usedUp, goneLinks, keyOfLink, endLinks, openAgain } from "./links.js";
+import { cleanNumbers, countDay, endLinks, goneLinks, keyOfLink, LINK_COLUMNS, LINK_INDEX, LINK_TABLES, linkRoutes, openAgain, opened, openLink, SHARE_NAME, usedUp } from "./links.js";
 import { aboutHtml, folderGame } from "./cliptext.js";
 import { shareByline } from "./byline.js";
 import { COMMENT_COLUMNS, USER_COLUMNS, SOCIAL_COLUMNS, SOCIAL_INDEX, SOCIAL_TABLES, cleanSocial, comment, commentLike, commentOf, commentRemove, dropSocial, enough, following, isPublic, like, setAge, setBlock, setPublic, talk } from "./social.js";
@@ -1482,8 +1482,8 @@ async function perfStats(env, path = "gpu") {
     qs.push(env.DB.prepare(`SELECT SUM(rc * rn) * 1.0 / NULLIF(SUM(rn), 0) / 10 AS rcpu FROM perf WHERE day >= ? ${GPU} GROUP BY day || h`).bind(from));
     // the admin Overview's "software encoder" alert (26 Nov 2026): only PC-days that could have had a graphics
     // encoder - cards that have none at all (NO_ENCODER_GPUS) are left out, nothing can be done for them
-    qs.push(env.DB.prepare(`SELECT COUNT(DISTINCT day || h) AS pcs FROM perf WHERE day >= ? AND enc LIKE '%x264%'
-      AND NOT (${NO_ENCODER_GPUS.map(() => "COALESCE(gpu, '') LIKE ?").join(" OR ")})`).bind(from, ...NO_ENCODER_GPUS.map((g) => `%${g}%`)));
+    qs.push(env.DB.prepare(`SELECT ver, COUNT(DISTINCT day || h) AS pcs FROM perf WHERE day >= ? AND enc LIKE '%x264%'
+      AND NOT (${NO_ENCODER_GPUS.map(() => "COALESCE(gpu, '') LIKE ?").join(" OR ")}) GROUP BY ver`).bind(from, ...NO_ENCODER_GPUS.map((g) => `%${g}%`)));
     // 28 Nov 2026: why the graphics encoder failed (Echo 2.0.28+), the same text on several PCs counted together
     qs.push(env.DB.prepare(`SELECT gpu, cpu, enc, err, COUNT(DISTINCT day || h) AS pcs, MAX(at) AS at, MAX(ver) AS ver, MAX(osname) AS osname
       FROM encfail WHERE day >= ? GROUP BY gpu, err ORDER BY at DESC LIMIT 40`).bind(from));
@@ -1497,7 +1497,7 @@ async function perfStats(env, path = "gpu") {
     const b = Object.keys(cols).length * 2; // the totals etc. come after the per-column tables
     const out = { total: res[b][0] || {}, from, min_ver: PERF_MIN_VER, states: ["tray", "idle", "active", "player", "mixed"], by_state: {}, recent: res[b + 2],
       path: res[b + 3], median_rcpu: median(res[b + 4].map((r) => r.rcpu)),
-      soft_fixable: Number((res[b + 5][0] || {}).pcs || 0), enc_fails: res[b + 6], tray_heavy: res[b + 7] };
+      soft_vers: Object.fromEntries(res[b + 5].map((r) => [r.ver || "", r.pcs])), enc_fails: res[b + 6], tray_heavy: res[b + 7] };
     for (const t of res[b + 1]) out.by_state[t.st || "mixed"] = { total: t };
     Object.keys(cols).forEach((name, i) => {
       out[name] = res[i * 2];
@@ -1571,9 +1571,11 @@ function publicProfile(origin, p, extra = {}) {
 const mailKey = (email) => sha256("supporter:" + canonEmail(String(email || "").toLowerCase()));
 const supporter = async (env, user) => supporterOf(env, user, user.email ? await mailKey(user.email) : "");
 /// Echo Premium's profile perks: any plan (a 100 % code too), the admin, the moderation team (mods and helpers, 3 Dec
-/// 2026) and testers (the Tester badge, 21 Dec 2026). A payment without a plan running gives nothing (the Early Premium and year badges stay, see badges.js).
-/// Cloud space and the link extras stay with the plan.
-const perks = async (env, user) => premium(env, user) || (await Promise.all([teamLevel(env, user.id), isTester(env, user.id)])).some(Boolean);
+/// 2026) and testers (the Tester badge, 21 Dec 2026, unless switched off). A payment without a plan running gives nothing (the Early Premium and year badges stay, see badges.js).
+/// Cloud space stays with the plan, the link extras too unless testers get them (linkPerks).
+const perks = async (env, user) => premium(env, user) || (await Promise.all([teamLevel(env, user.id), testerLooks(env, user.id)])).some(Boolean);
+/// the link extras: a plan, or a tester while the admin page says so
+const linkPerks = async (env, user) => premium(env, user) || testerLinks(env, user.id);
 /// views of all clips somebody shares, and how many there are
 const viewsOf = (env, userId, t) => env.DB.prepare("SELECT COUNT(*) AS n, SUM(views) AS views FROM shares WHERE user_id = ? AND kind != 'image' AND hidden = 0 AND (expires = 0 OR expires > ?)").bind(userId, t).first();
 async function profileMe(user, env, origin) {
@@ -3237,8 +3239,9 @@ const SIGNED_ROUTES = { ...DISCORD_SIGNED, ...switchPlanRoutes({ polar, session:
   "GET /me": async (req, env, url, user) => json({ ...me(user, await usage(env, user, url.searchParams.has("fresh"))), premium: premium(env, user), ...(user.plan === "device" ? {} : await inviteForApp(env, user, true)) }),
   ...appCommunitySigned({ json, fail, allow, modFrom, sha256 }), ...settingsRoutes({ body, json, fail, sha256, perks, suspension, meOf: async (env, u) => me(u, await usage(env, u)),
   cleanEmail, canonEmail, emailProblem, accountFor, isAdminEmail, allow, sixDigits, mail: settingsMail, netOf }),
+  ...linkRoutes({ perks: linkPerks, reserved: RESERVED, body, json, fail, allow }),
   ...profileRoutes({ me: profileMe, save: profileSave, avatar: profileAvatar, media: (req, user, env, url) => lookMedia(req, user, env, url, LOOK_LIB) }) };
-const AUTHED = new Set([...Object.keys(SIGNED_ROUTES), "POST /auth/hand", "POST /discord/link", "POST /discord/unlink", "GET /account", "GET /my/links", "GET /my/numbers", "POST /my/links", "POST /my/public", "POST /my/age", "GET /my/feed", "POST /block", "GET /profile/me", "POST /profile", "POST /profile/avatar", "POST /profile/look", "POST /profile/media", "POST /profile/pin", "POST /profile/delete", "POST /follow", "POST /creds", "POST /share", "POST /share/preview", "POST /shares/views", "POST /checkout", "POST /portal", "POST /auth/logout",
+const AUTHED = new Set([...Object.keys(SIGNED_ROUTES), "POST /auth/hand", "POST /discord/link", "POST /discord/unlink", "GET /account", "POST /my/public", "POST /my/age", "GET /my/feed", "POST /block", "GET /profile/me", "POST /profile", "POST /profile/avatar", "POST /profile/look", "POST /profile/media", "POST /profile/pin", "POST /profile/delete", "POST /follow", "POST /creds", "POST /share", "POST /share/preview", "POST /shares/views", "POST /checkout", "POST /portal", "POST /auth/logout",
   "POST /upload", "PUT /upload/part", "POST /upload/done", "POST /upload/abort", "POST /upload/check", "POST /upload/swap", "POST /objects/fmt", "POST /objects/mark", "POST /keep", "POST /touch", "POST /delete", "POST /move", "POST /share/remove", "POST /account/delete",
   "GET /games", "POST /games/icons", "POST /games/icon", "POST /thumbs/have", "POST /thumbs/get", "POST /thumbs/put"]);
 
@@ -3445,8 +3448,6 @@ const app = {
       if (route === "POST /share/preview") return await sharePreview(req, user, env);
       if (route === "POST /share/remove") return await unshare(req, user, env);
       if (route === "POST /shares/views") return await shareViews(req, user, env);
-      if (route === "GET /my/links") { const r = json(await myLinks(env, user, premium(env, user))); r.headers.set("cache-control", "no-store"); return r; }
-      if (route === "GET /my/numbers") { const r = await linkNumbers(env, user, premium(env, user), url.searchParams.get("id") || ""); return r.error ? fail(r.error, r.status) : json(r); }
       if (route === "POST /my/age") return json(await setAge(env, user));
       if (route === "GET /my/feed") { const r = json({ html: (await following(env, user.id)).map((s) => clipCard(s)).join("") }); r.headers.set("cache-control", "no-store"); return r; }
       const said = (r) => (r.error ? json({ error: r.error, ...(r.need ? { need: r.need } : {}) }, r.status || 400) : json(r));
@@ -3469,11 +3470,6 @@ const app = {
         if (cm[2] === "remove") return said(await commentRemove(env, user, Number(cm[1])));
         if (!(await allow(env, `like:${user.id}`, 200, 3600))) return fail("Slow down a little - try again in a while", 429);
         return said(await commentLike(env, user, Number(cm[1]), (await body(req)).on));
-      }
-      if (route === "POST /my/links") {
-        if (!(await allow(env, `links:${user.id}`, 120, 3600))) return fail("Slow down a little - try again in a while", 429);
-        const r = await linkSave(env, user, premium(env, user), await body(req), RESERVED);
-        return r.error ? fail(r.error, r.status || 400) : json(r);
       }
       if (route === "POST /upload") return await upload(req, user, env);
       if (route === "PUT /upload/part") return await uploadPart(req, user, env, url);

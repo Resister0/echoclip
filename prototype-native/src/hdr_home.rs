@@ -419,11 +419,51 @@ pub fn in_front(a: &AppWindow) -> bool {
     crate::WIN_FOCUSED.with(|f| f.get()) && w.is_visible() && !w.is_minimized()
 }
 
+/// The window looks whether a clip's first picture is there: 40 times a second. It asked for a new drawing of the whole window at the
+/// screen's full rate, up to 180 of them for each clip that opens, which kept a slow PC busy at that very moment (24 Dec 2026).
+pub fn look_again(a: &AppWindow) {
+    thread_local!(static WAITS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
+    if WAITS.replace(true) {
+        return;
+    }
+    let w = a.as_weak();
+    slint::Timer::single_shot(std::time::Duration::from_millis(25), move || {
+        WAITS.set(false);
+        if let Some(a) = w.upgrade() {
+            a.window().request_redraw();
+        }
+    });
+}
+
+/// how many pictures a second the screen Echo is on shows, 0 = nobody knows
+pub fn screen_hz(a: &AppWindow) -> f64 {
+    use slint::winit_030::WinitWindowAccessor;
+    a.window().with_winit_window(|w| w.current_monitor().and_then(|m| m.refresh_rate_millihertz())).flatten().map_or(0.0, |m| m as f64 / 1000.0)
+}
+
+/// Echo hasn't been in front for a minute: Home lets its paused clip go then (home_play.rs)
+pub fn long_behind(a: &AppWindow) -> bool {
+    thread_local!(static SINCE: std::cell::Cell<Option<std::time::Instant>> = const { std::cell::Cell::new(None) });
+    if in_front(a) {
+        SINCE.set(None);
+        return false;
+    }
+    let t = SINCE.get().unwrap_or_else(std::time::Instant::now);
+    SINCE.set(Some(t));
+    t.elapsed() > std::time::Duration::from_secs(60)
+}
+
 /// what the stall watch (uistall.rs) asks the window on every tick: None = the window is gone, else whether it's in
 /// front and which page it shows
 pub fn stall_probe(a: &AppWindow) -> impl Fn() -> Option<(bool, String)> + 'static {
     let w = a.as_weak();
-    move || w.upgrade().map(|a| (crate::WIN_FOCUSED.with(|f| f.get()) && a.window().is_visible(), a.get_view().to_string()))
+    move || {
+        w.upgrade().map(|a| {
+            // Community lies over Home
+            let co = a.get_view() == "home" && a.global::<crate::Co>().get_page() != "";
+            (crate::WIN_FOCUSED.with(|f| f.get()) && a.window().is_visible(), if co { "community".into() } else { a.get_view().to_string() })
+        })
+    }
 }
 
 /// The moment Home shows of a clip: its still and the paused video wait on the same picture, the first one (0:00, since

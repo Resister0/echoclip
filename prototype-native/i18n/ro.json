@@ -3932,6 +3932,7 @@
   "Echo stays open and restarts by itself.": "Echo rămâne deschis și repornește singur.",
   "Echo restarts for the update when your recording has stopped.": "Echo repornește pentru actualizare după ce se oprește înregistrarea.",
   "The update doesn't start on this PC. Echo stays on this version.": "Actualizarea nu pornește pe acest PC. Echo rămâne la această versiune.",
-  "The update couldn't be installed right now. Try again in a moment.": "Actualizarea nu a putut fi instalată acum. Încearcă din nou peste puțin timp."
+  "The update couldn't be installed right now. Try again in a moment.": "Actualizarea nu a putut fi instalată acum. Încearcă din nou peste puțin timp.",
+  "Recording in H.264": "Se înregistrează în H.264"
  }
 }

@@ -477,6 +477,9 @@ export component AppWindow inherits Window {
     // the editor shows the same mpv video in its stage
     // 11 Nov 2026: playing inside Home's picture - the video takes its top, strip + bar (66 + 57) its bottom
     property <bool> inl: Play.inline && !Play.full && !Ed.open;
+    // The editor or a fullscreen clip lies over the page: it was still drawn under it, for each picture. Only with the video in its own window
+    // (Windows): on Linux a hidden page stopped the video from being drawn
+    property <bool> covered: Over.video-win && (Ed.open || (Play.full && root.player-open));
     // Home's player lies over the page, so it hides at once when Home is scrolled or left (the 0.4 s look closed it too late)
     property <bool> home-left: root.inl && (root.view != "home" || Co.page != "");
     out property <bool> inl-hidden: root.home-left || (root.inl && HomeState.scrolled);
@@ -1648,7 +1651,7 @@ export component AppWindow inherits Window {
                     Rectangle {
                     vertical-stretch: 1;
                     HomePage {
-                        visible: root.view == "home" && Co.page == "";
+                        visible: root.view == "home" && Co.page == "" && !root.covered;
                         width: parent.width;
                         height: parent.height;
                     }
@@ -1663,7 +1666,7 @@ export component AppWindow inherits Window {
                     VerticalLayout {
                     // only in the library: Settings is drawn OVER this column, and a Slint background doesn't stop clicks -
                     // with the grid still there, the cards under Settings' empty spots could be clicked
-                    visible: root.view == "library";
+                    visible: root.view == "library" && !root.covered;
                     // .toolbar: padding 4 28 6
                     // 54 / top 12 (was 46 / 4): a little more room under the top bar (10 Nov 2026)
                     Rectangle {

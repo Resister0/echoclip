@@ -290,9 +290,9 @@ fn own_tool(name: &str, pid: u32) -> bool {
 }
 static TOOL_NAMES: Mutex<std::collections::BTreeMap<u32, String>> = Mutex::new(std::collections::BTreeMap::new());
 
-/// A background job that keeps the processor busy for a long time gets a line in the log (every 10 minutes), so a log
-/// says which program it was. `busy` = minutes in a row per process.
-fn note_long_job(prev: &Reading, now: &Reading, busy: &mut std::collections::HashMap<u32, u32>, pct: impl Fn(f64) -> f64) {
+/// A background job that takes a tenth of the processor gets a line in the log, and one that keeps it busy for a long time another (every
+/// 10 minutes), so a log says which program it was and what for (jobname.rs). `busy` = per process: minutes in a row, said already.
+fn note_long_job(prev: &Reading, now: &Reading, busy: &mut std::collections::HashMap<u32, (u32, bool)>, pct: impl Fn(f64) -> f64) {
     busy.retain(|pid, _| now.pids.contains(pid));
     for &(pid, start, _, cpu) in now.procs.iter().filter(|p| p.2 == Kind::Job) {
         let Some(p) = prev.procs.iter().find(|p| p.0 == pid && p.1 == start) else { continue };
@@ -301,10 +301,15 @@ fn note_long_job(prev: &Reading, now: &Reading, busy: &mut std::collections::Has
             busy.remove(&pid);
             continue;
         }
-        let n = busy.entry(pid).or_insert(0);
+        let (n, said) = busy.entry(pid).or_insert((0, false));
         *n += 1;
+        let name = TOOL_NAMES.lock().unwrap_or_else(|e| e.into_inner()).get(&pid).cloned().unwrap_or_default();
+        let what = echo_core::recorder::jobname::of(pid);
+        let name = if what.is_empty() { name } else { format!("{what}, {name}") };
+        if x >= 10.0 && !std::mem::replace(said, true) {
+            crate::lib_net::log_line(&format!("perf: a background job ({name}) takes {x:.0} % of the processor"));
+        }
         if *n % 10 == 5 {
-            let name = TOOL_NAMES.lock().unwrap_or_else(|e| e.into_inner()).get(&pid).cloned().unwrap_or_default();
             echo_core::recorder::log_line(&format!("perf: a background job ({name}, pid {pid}) has used the processor for {n} minutes, {x:.0} % now"));
         }
     }

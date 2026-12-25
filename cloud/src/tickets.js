@@ -15,10 +15,15 @@ export function ticketRoutes({ adminDenied, body, json, fail, log }) {
     try { return await call(env.TICKETS); } catch (e) { console.log(`tickets: the bot didn't answer: ${e && e.message}`); return null; }
   };
   return {
-    // newest first; ?before= the last number of the page before
+    // newest first; ?before= the last number of the page before. ?room=1 = instead how much the transcripts' files take: the bot counts
+    // them one by one, so the page asks for it apart from the list and rarely
     "GET /admin/tickets": async (req, env, url) => {
       const no = await adminDenied(req, env);
       if (no) return no;
+      if (url.searchParams.get("room")) {
+        const r = await ask(env, (t) => t.storage());
+        return r && r.pictures && r.videos && r.rest ? json({ pictures: r.pictures, videos: r.videos, rest: r.rest, more: !!r.more }) : fail(AWAY, 502);
+      }
       const got = await ask(env, (t) => t.list({ before: idOf(url.searchParams.get("before")), limit: PAGE + 1 }));
       if (!Array.isArray(got)) return fail(AWAY, 502);
       return json({ list: got.slice(0, PAGE), more: got.length > PAGE });

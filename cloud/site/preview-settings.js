@@ -257,7 +257,7 @@ return {
   app: ["App Settings", "How Echo behaves on your PC. File: %APPDATA%\\EchoClip\\settings.json", [
     ["Starting and closing"],
     ["sw", "Start with Windows", "Echo starts when you sign in and is ready to clip", 1],
-    ["sw", "Start minimized", "Echo stays in the tray when it starts with your PC. Opening it yourself always shows the window.", 0, ["", "Start with Windows"]],
+    ["sw", "Start minimized", "Echo stays in the tray when it starts with your PC. Opening it yourself always shows the window.", 1, ["", "Start with Windows"]],
     ["sw", "Close to tray", "The X button hides Echo and recording goes on. To quit, use the tray icon.", 1],
     ["sw", "Open maximized", "Echo fills the screen each time it opens. When off, it opens as a window you can resize.", 1],
     ["sw", "Run as administrator", "Makes your Echo keys work in games that run as administrator. Windows asks when Echo restarts as administrator, but not when Echo starts with Windows.", 0],

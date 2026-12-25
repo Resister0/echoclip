@@ -75,7 +75,9 @@ pub fn set_flags(list: Vec<String>) {
     }
     let _ = std::fs::write(flags_file(), serde_json::to_string(&list).unwrap_or_default());
     *f = Some(list);
+    drop(f); // the recorder's switches read the list again
     FLAGS_GEN.fetch_add(1, Ordering::Relaxed);
+    crate::recswitches::set();
 }
 
 /// bumped by every new flag list: the auto-clip loop reads its sources again. 17 Dec 2026 (bug hunt 2, A1): a source

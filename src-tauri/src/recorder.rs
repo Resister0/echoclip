@@ -20,6 +20,8 @@ mod statelock; // cloud.json / links.json: one change at a time
 #[path = "recorder/wholefile.rs"]
 mod wholefile; // lists saved through a whole new file, downloads that broke off not kept
 use wholefile::{download, download_checked, write_patient};
+#[path = "recorder/cloudsilent.rs"] mod cloudsilent; // one of several clouds doesn't answer: its clips stay in the list
+#[path = "recorder/listfile.rs"] mod listfile; // cloud.json / links.json: one that can't be read isn't an empty one
 #[path = "recorder/upcancel.rs"]
 mod upcancel; // Cancel stops the upload of the clip it was pressed for
 pub use upcancel::{cancel_upload, cancel_upload_of, clear_cancel, take_cancel, up_cancelled, LINK_REL};
@@ -38,6 +40,8 @@ pub use captions::*;
 // smaller copies: fit for Discord, AV1 shrink, H.264 copies
 #[path = "recorder/shrink.rs"]
 mod shrink;
+#[path = "recorder/copywhy.rs"] mod copywhy; use copywhy::ffmpeg_watch; // makes a copy, and says in the log why one couldn't be made
+#[path = "recorder/jobname.rs"] pub mod jobname; // what a running program is for
 #[path = "recorder/fitshape.rs"]
 pub mod fitshape; // what a size-limited copy gives up first: resolution or frame rate
 pub use shrink::*;
@@ -73,6 +77,9 @@ mod encproof;
 #[path = "recorder/pipeproof.rs"]
 mod pipeproof;
 #[path = "recorder/ways.rs"] mod ways; // which ways of recording a start leaves out, and how long it waits for one
+#[path = "recorder/monback.rs"] pub mod monback; // the picked monitor comes back later
+#[path = "recorder/gpuagain.rs"] pub mod gpuagain; // after a driver update: back from a slower way to the graphics card
+#[path = "recorder/plaincodec.rs"] pub mod plaincodec; // AV1 / HEVC on a card that can't: H.264 before the processor
 #[path = "recorder/startsteps.rs"] pub mod startsteps; // which step a start is in, for one that hangs
 pub use encproof::ENC_SKIP_OFF;
 // own S3 servers: folders that look like files, and a test file before a new account is kept
@@ -85,10 +92,13 @@ mod filenkey; // Filen's API key through its own tool
 // saving a clip: joining the buffer's parts and sound tracks
 #[path = "recorder/save.rs"]
 mod save;
+#[path = "recorder/sounds.rs"] pub mod sounds; pub use sounds::{play_sound, sound_wav, Sound}; // Echo's own sounds: how they are made and played
+#[path = "recorder/ownsound.rs"] pub mod ownsound; // and taken out of clips
 #[path = "recorder/membuf.rs"]
 pub mod membuf; // the buffer in memory
 #[path = "recorder/drivestop.rs"]
 pub mod drivestop; // ffmpeg stands still: the drive, the PC or ffmpeg itself?
+#[path = "recorder/drivewait.rs"] pub mod drivewait; // and when it's the drive, the recorder waits for it
 #[path = "recorder/brokenpiece.rs"]
 mod brokenpiece; // pieces a save leaves out: ffmpeg can't open them, or they hold sound only
 #[path = "recorder/logline.rs"] mod logline; pub use logline::{clock, log_dir, log_flush, log_later, log_line, log_path}; use logline::{LOGGED_MARKS, REC_FAIL_MARKS}; // the log, and lines that wait in memory
@@ -107,11 +117,16 @@ pub(crate) use capture::no_tqs;
 // the sound: microphones, desktop sound, per-app tracks, call detection, the mixer and the audio thread
 #[path = "recorder/audio.rs"]
 mod audio;
+#[path = "recorder/pcm16.rs"]
+mod pcm16; // the mixed sound as ffmpeg gets it
 #[path = "recorder/soundqueue.rs"]
 mod soundqueue; // one turn of a sound source: a late turn keeps all its sound
 pub use audio::*;
 #[cfg(target_os = "linux")] #[path = "recorder/parec.rs"] pub mod parec; // Linux: sound through parec, opened again when it ends
 #[path = "recorder/outdev.rs"] mod outdev; pub use outdev::list_outputs; // the output devices desktop sound and voice chat come from (GitHub #6)
+#[cfg(any(target_os = "linux", test))] #[path = "recorder/linuxdev.rs"] mod linuxdev; // Linux: which device each sound is recorded from
+#[cfg(any(windows, test))] #[path = "recorder/appretry.rs"] mod appretry; // Windows: a program whose sound can't be recorded
+#[path = "recorder/micmodel.rs"] mod micmodel; // the mic filter's model, fetched beside the start
 #[path = "recorder/startwhy.rs"] mod startwhy; // why it didn't start, when it's ffmpeg, a folder or a full drive
 #[path = "recorder/ffstart.rs"] pub mod ffstart; // which ffmpeg runs, and what a blocked one is called
 #[path = "recorder/nothread.rs"] mod nothread; // the PC has no thread to give: an error, not a crash
@@ -146,6 +161,17 @@ pub mod recstart; // pressing Record: how long a start is watched, a second pres
 mod savecases_tests; // hard clips through the real recorder command and the real save
 #[path = "recorder/askagain.rs"]
 mod askagain; // a broken capture asks for a new start, the second one within a minute waits
+#[path = "recorder/reopen.rs"]
+pub mod reopen; // a changed sound device: only that source is opened again, the buffer stays
+#[path = "recorder/micone.rs"] pub mod micone; // a microphone with one channel is cleaned once
+#[path = "recorder/gamelook.rs"] mod gamelook; // Linux: the running game, one look for both loops
+#[path = "recorder/gamenow.rs"] pub mod gamenow; // is a game running: long jobs go behind it
+#[path = "recorder/callkeep.rs"]
+pub mod callkeep; // is a voice app still in a call, also muted
+#[path = "recorder/wholewin.rs"]
+pub mod wholewin; // the whole monitor is recorded instead of the game's window
+#[path = "recorder/handsfree.rs"]
+pub mod handsfree; // the microphone of a Bluetooth headset: call quality while it's open
 #[path = "recorder/caplang.rs"]
 mod caplang; // the language captions are written in
 #[path = "recorder/whisperpath.rs"]
@@ -161,7 +187,7 @@ use tracknames::track_tags;
 // an MP4's video codec read from its headers (no ffprobe), e.g. "is this clip AV1 already?"
 #[path = "recorder/mp4box.rs"]
 mod mp4box;
-pub use mp4box::av1_from_header;
+pub use mp4box::{av1_from_header, hidden_start};
 // a mark on a clip or a long recording: plain bookmarks and auto-clip moments with their kind and label
 #[path = "recorder/marks.rs"]
 mod marks;
@@ -333,124 +359,6 @@ pub fn ff_path(p: &Path) -> String {
     p.to_string_lossy().replace('\\', "/").replace(':', "\\:").replace('\'', r"'\\\''")
 }
 
-/// Feedback sounds, synthesised as a small WAV (no asset files needed).
-#[derive(Clone, Copy)]
-pub enum Sound {
-    Saved,
-    Failed,
-    Mark,
-    Shot,
-    Stopped,
-    /// a clip Echo saved by itself
-    Auto,
-}
-
-pub fn sound_wav(kind: Sound, volume: f32) -> Vec<u8> {
-    const RATE: u32 = 44100;
-    // (frequency Hz, seconds, square-ish?)
-    let notes: &[(f32, f32, bool)] = match kind {
-        // these three are two half tones lower since 23 Dec 2026: the old pitch was tiring to hear all evening
-        Sound::Saved => &[(784.0, 0.07, false), (1174.7, 0.13, false)],
-        Sound::Failed => &[(311.0, 0.12, true), (220.0, 0.22, true)],
-        Sound::Mark => &[(1174.7, 0.11, false)],
-        Sound::Shot => &[(932.3, 0.05, false), (1396.9, 0.09, false)],
-        // low and short: heard many times in a game, and not the sound of your own key
-        Sound::Auto => &[(523.3, 0.05, false), (392.0, 0.05, false), (784.0, 0.14, false)],
-        Sound::Stopped => &[(659.3, 0.12, false), (523.3, 0.12, false), (392.0, 0.28, false)],
-    };
-    // quiet before and after: a sound device that was asleep swallows the first moment, and closing it the last
-    let gap = |secs: f32| vec![0i16; (secs * RATE as f32) as usize];
-    let mut pcm: Vec<i16> = gap(0.12);
-    for &(f, secs, buzzy) in notes {
-        let n = (secs * RATE as f32) as usize;
-        for i in 0..n {
-            let t = i as f32 / RATE as f32;
-            let env = (t / 0.005).min(1.0) * (1.0 - i as f32 / n as f32).powf(1.6);
-            let w = (t * f * std::f32::consts::TAU).sin();
-            let w = if buzzy { (w * 3.0).tanh() * 0.6 } else { w };
-            pcm.push((w * env * volume.clamp(0.0, 1.0) * 0.5 * i16::MAX as f32) as i16);
-        }
-    }
-    pcm.extend(gap(0.2));
-    let data_len = (pcm.len() * 2) as u32;
-    let mut v = Vec::with_capacity(44 + data_len as usize);
-    v.extend_from_slice(b"RIFF");
-    v.extend_from_slice(&(36 + data_len).to_le_bytes());
-    v.extend_from_slice(b"WAVEfmt ");
-    v.extend_from_slice(&16u32.to_le_bytes());
-    v.extend_from_slice(&1u16.to_le_bytes()); // PCM
-    v.extend_from_slice(&1u16.to_le_bytes()); // mono
-    v.extend_from_slice(&RATE.to_le_bytes());
-    v.extend_from_slice(&(RATE * 2).to_le_bytes());
-    v.extend_from_slice(&2u16.to_le_bytes());
-    v.extend_from_slice(&16u16.to_le_bytes());
-    v.extend_from_slice(b"data");
-    v.extend_from_slice(&data_len.to_le_bytes());
-    for s in pcm {
-        v.extend_from_slice(&s.to_le_bytes());
-    }
-    v
-}
-
-/// Play a feedback sound on a background thread (if enabled in settings).
-pub fn play_sound(kind: Sound, cfg: &Settings, force: bool) {
-    let volume = if matches!(kind, Sound::Auto) { cfg.auto_volume } else { cfg.sound_volume };
-    let (on, key) = match kind {
-        Sound::Saved => (cfg.sound_on_save, "saved"),
-        Sound::Failed => (cfg.sound_on_fail, "failed"),
-        Sound::Mark => (cfg.sound_on_mark, "mark"),
-        Sound::Shot => (cfg.sound_on_shot, "shot"),
-        Sound::Stopped => (cfg.sound_on_stop, "stopped"),
-        Sound::Auto => (cfg.auto_sound != "off", "auto"),
-    };
-    if !(force || on) || volume <= 0.0 {
-        return;
-    }
-    // auto-clips can sound like a clip of your own
-    let (kind, key) = if key == "auto" && cfg.auto_sound == "saved" { (Sound::Saved, "saved") } else { (kind, key) };
-    let custom = cfg.sound_files.get(key).filter(|f| !f.is_empty() && Path::new(f).is_file()).cloned();
-    let wav = sound_wav(kind, volume);
-    std::thread::spawn(move || {
-        #[cfg(windows)]
-        match custom {
-            Some(f) => crate::winutil::play_file(&f),
-            None => crate::winutil::play_wav(&wav),
-        }
-        #[cfg(not(windows))]
-        {
-            let f = match custom {
-                Some(f) => PathBuf::from(f),
-                None => {
-                    let f = std::env::temp_dir().join(format!("echo_sound_{}_{}.wav", std::process::id(), wav.len()));
-                    if fs::write(&f, &wav).is_err() { return; }
-                    f
-                }
-            };
-            let ok = sys_cmd("pw-play").arg(&f).stderr(Stdio::null()).status().map_or(false, |s| s.success());
-            if !ok { let _ = sys_cmd("paplay").arg(&f).stderr(Stdio::null()).status(); }
-        }
-    });
-}
-
-/// Longest stretch (seconds) between two keyframes in the clip's video, from packet flags (no decoding: fast).
-/// 0 when it can't be read.
-fn max_key_gap(clip: &str) -> f64 {
-    let Ok(o) = hidden("ffprobe").args(["-v", "error", "-select_streams", "v:0", "-show_entries", "packet=pts_time,flags", "-of", "csv=p=0"])
-        .arg(clip).stdin(Stdio::null()).stderr(Stdio::null()).output() else { return 0.0 };
-    let (mut last, mut gap, mut end) = (None::<f64>, 0f64, 0f64);
-    for l in String::from_utf8_lossy(&o.stdout).lines() {
-        let mut it = l.split(',');
-        let Some(t) = it.next().and_then(|x| x.trim().parse::<f64>().ok()) else { continue };
-        end = end.max(t);
-        if it.next().map_or(false, |f| f.starts_with('K')) {
-            if let Some(p) = last { gap = gap.max(t - p); }
-            last = Some(t);
-        }
-    }
-    if let Some(p) = last { gap = gap.max(end - p); }
-    gap
-}
-
 pub fn app_dir_pub() -> PathBuf { app_dir() }
 fn app_dir() -> PathBuf {
     crate::settings::data_dir()
@@ -576,38 +484,6 @@ use crate::encgpu::cant_work as skip_enc;
 
 // ---- 11 Nov 2026: Copy for Discord lands just under the limit. A 20 MB copy of a 30 MB clip came
 // out at 5 MB (one pass, no check below the limit). Now: aim at 95 %, measure, redo when it's over or far under.
-
-/// Run ffmpeg `c` (with "-progress pipe:1 -nostats" in its options) until it ends: `progress` gets 0..1 of `dur`
-/// seconds from its out_time_us lines, `cancel` stops it. true = it finished OK. (10 Nov 2026)
-fn ffmpeg_watch(c: &mut Command, dur: f64, progress: &dyn Fn(f64), cancel: &dyn Fn() -> bool) -> bool {
-    let Ok(mut ch) = c.stdout(Stdio::piped()).spawn() else { return false };
-    let us = Arc::new(std::sync::atomic::AtomicU64::new(0));
-    let reader = ch.stdout.take().map(|out| {
-        let us = us.clone();
-        std::thread::spawn(move || {
-            use std::io::BufRead;
-            for line in std::io::BufReader::new(out).lines().map_while(Result::ok) {
-                if let Some(v) = line.strip_prefix("out_time_us=").and_then(|v| v.trim().parse::<u64>().ok()) {
-                    us.store(v, Ordering::Relaxed);
-                }
-            }
-        })
-    });
-    let dur = dur.max(1.0);
-    let ok = loop {
-        match ch.try_wait() {
-            Ok(Some(s)) => break s.success(),
-            Ok(None) if cancel() => { let _ = ch.kill(); let _ = ch.wait(); break false; }
-            Ok(None) => {
-                progress((us.load(Ordering::Relaxed) as f64 / 1e6 / dur).clamp(0.0, 1.0));
-                std::thread::sleep(Duration::from_millis(200));
-            }
-            Err(_) => break false,
-        }
-    };
-    if let Some(r) = reader { let _ = r.join(); }
-    ok
-}
 
 /// 128 random bits as hex (OS-seeded; for secret localhost addresses).
 pub fn random_token() -> String {
@@ -762,32 +638,14 @@ fn err<E: std::fmt::Display>(e: E) -> String {
     e.to_string()
 }
 
-/// The seek-bar strip being made right now (clip path + its ffmpeg), so a move/rename/delete of that clip
-/// can stop it instead of failing with "being used by another process" (os error 32).
-static STRIP_RUN: Mutex<Option<(PathBuf, std::process::Child)>> = Mutex::new(None);
-
-fn stop_strip_for(p: &Path) {
-    if let Ok(mut g) = STRIP_RUN.lock() {
-        if let Some((cp, ch)) = g.as_mut() {
-            if cp.as_path() == p {
-                let _ = ch.kill();
-                log_line(&format!("filmstrip: stopped for {} (clip is being moved)", p.display()));
-            }
-        }
-    }
-}
-
-/// fs::rename that waits a moment when Windows says the file is in use (a preview, a strip being made,
-/// antivirus): stops our own strip build for it, then retries for up to ~4 s.
+/// fs::rename that waits a moment when Windows says the file is in use (a preview, seek pictures being made,
+/// antivirus): it tries again for up to ~4 s.
 pub fn rename_patient(from: &Path, to: &Path) -> Result<(), String> {
     let mut tries = 0;
     loop {
         match fs::rename(from, to) {
             Ok(()) => return Ok(()),
             Err(e) if tries < 16 && matches!(e.raw_os_error(), Some(32) | Some(33) | Some(5)) => {
-                if tries == 0 {
-                    stop_strip_for(from);
-                }
                 tries += 1;
                 std::thread::sleep(Duration::from_millis(250));
             }
@@ -1261,6 +1119,8 @@ impl Recorder {
                 for (t, p) in segs {
                     // no room: this piece and the ones after it are tried again while the buffer still has them
                     if !feed.room(&p) && !done { break; }
+                    // the same for one another program holds open right now (a virus scanner)
+                    if !done && brokenpiece::is_held(&p) { break; }
                     // an AV1 piece's video length goes with it, so the Record joins as exactly as clips do
                     let len = p.file_name().and_then(|f| save::listed_lengths(&buf).get(f.to_str()?).copied());
                     let end = t.duration_since(SystemTime::UNIX_EPOCH).map(|x| x.as_secs_f64()).unwrap_or(0.0);

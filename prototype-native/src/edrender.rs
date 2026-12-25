@@ -1318,6 +1318,13 @@ fn ff_path(p: &Path) -> String {
     echo_core::recorder::ff_path(p) // one escaping for filter paths (an apostrophe broke every export)
 }
 
+/// `hidden_cmd` for a job that takes long: behind a game that runs (gamenow.rs)
+pub fn long_cmd(exe: &Path) -> Command {
+    let mut c = hidden_cmd(exe);
+    echo_core::recorder::gamenow::behind(&mut c);
+    c
+}
+
 pub fn hidden_cmd(exe: &Path) -> Command {
     #[allow(unused_mut)]
     let mut c = Command::new(exe);
@@ -1339,41 +1346,9 @@ pub fn ffprobe(ff: &Path) -> PathBuf {
     }
 }
 
-/// mean volume (dB) of every audio track (Echo's track_levels; -91 = silent / unreadable)
-pub fn track_levels(ff: &Path, clip: &Path, tracks: u32) -> Vec<f64> {
-    (0..tracks).map(|k| {
-        let o = hidden_cmd(ff).args(["-hide_banner", "-nostats", "-i"]).arg(clip)
-            .args(["-map", &format!("0:a:{k}"), "-af", "volumedetect", "-vn", "-sn", "-f", "null", "-"])
-            .stdin(Stdio::null()).stdout(Stdio::null()).output();
-        o.ok().and_then(|o| String::from_utf8_lossy(&o.stderr).lines().find_map(|l| l.split("mean_volume:").nth(1).and_then(|v| v.trim().trim_end_matches("dB").trim().parse::<f64>().ok()))).unwrap_or(-91.0)
-    }).collect()
-}
-
-/// Loudness (power) of one audio track, one number per half second.
-fn half_seconds(ff: &Path, clip: &Path, track: u32) -> Vec<f64> {
-    let o = hidden_cmd(ff).args(["-hide_banner", "-nostats", "-loglevel", "error", "-i"]).arg(clip)
-        .args(["-map", &format!("0:a:{track}"), "-vn", "-sn", "-af",
-            "aresample=48000,asetnsamples=24000,astats=metadata=1:reset=1:measure_perchannel=none:measure_overall=RMS_level,ametadata=mode=print:key=lavfi.astats.Overall.RMS_level:file=-",
-            "-f", "null", "-"])
-        .stdin(Stdio::null()).stderr(Stdio::null()).output();
-    let Ok(o) = o else { return vec![] };
-    String::from_utf8_lossy(&o.stdout).lines().filter_map(|l| l.split_once("RMS_level="))
-        .map(|(_, v)| v.trim().parse::<f64>().ok().filter(|x| x.is_finite()).map_or(0.0, |x| 10f64.powf(x / 10.0))).collect()
-}
-
-/// Does the desktop track (1) hold sound that is on none of the app tracks (3-6), e.g. a notification or an app Echo
-/// doesn't know? At least a second in all where it is clearly louder than those together.
-pub fn other_sound(ff: &Path, clip: &Path, levels: &[f64]) -> bool {
-    if levels.len() < 7 || levels[1] <= -70.0 {
-        return false;
-    }
-    let apps: Vec<Vec<f64>> = (3..7).filter(|&t| levels[t as usize] > -70.0).map(|t| half_seconds(ff, clip, t)).collect();
-    louder_parts(&half_seconds(ff, clip, 1), &apps) >= 2
-}
-
 /// How many half seconds of `all` are above -50 dB and 6 dB louder than the apps together. The neighbours count too:
 /// the tracks can start a few hundredths of a second apart.
-fn louder_parts(all: &[f64], apps: &[Vec<f64>]) -> usize {
+pub(crate) fn louder_parts(all: &[f64], apps: &[Vec<f64>]) -> usize {
     let near = |i: usize| apps.iter().map(|t| (i.saturating_sub(1)..=i + 1).filter_map(|k| t.get(k).copied()).fold(0.0, f64::max)).sum::<f64>();
     all.iter().enumerate().filter(|(i, p)| **p > 1e-5 && **p > 4.0 * near(*i)).count()
 }
@@ -1521,7 +1496,7 @@ fn reverse_piece(ff: &Path, j: &RevJob, log: &dyn Fn(String)) -> Result<(), Stri
     while t > j.start + 0.01 {
         let a = (t - 2.0).max(j.start);
         let part = dir.join(format!("{stem}_{}.mp4", parts.len()));
-        let mut c = hidden_cmd(ff);
+        let mut c = long_cmd(ff);
         c.args(["-hide_banner", "-loglevel", "error", "-y", "-ss", &format!("{a:.3}"), "-t", &format!("{:.3}", t - a), "-i"]).arg(&j.src)
             .args(["-map", "0:v:0", "-vf", "reverse", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "14"]);
         if j.audio {
@@ -1645,7 +1620,7 @@ pub fn run_export(plan: &ExportPlan, progress: &dyn Fn(f64), log: &dyn Fn(String
             }
             return false;
         }
-        let mut c = hidden_cmd(&plan.ff);
+        let mut c = long_cmd(&plan.ff);
         c.args(["-hide_banner", "-loglevel", "error", "-y"]);
         if plan.seek > 0.0 {
             c.args(["-ss", &format!("{:.3}", plan.seek)]);

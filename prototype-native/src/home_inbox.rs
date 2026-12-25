@@ -667,11 +667,12 @@ pub mod clip {
     use crate::community::play::{Do, Now, Player};
     use crate::community::state::{with, CLIP};
     use crate::community::turns::{self, After};
-    use crate::community::{clip_draw, draw};
+    use crate::community::{clip_draw, draw, onscreen};
+    use crate::hover_vid::shown;
     use crate::i18n::tr;
     use crate::{AppWindow, Cc, CcSaid, CcSide, Play};
     use serde_json::{json, Value};
-    use slint::{ComponentHandle, Image, Model, VecModel};
+    use slint::{ComponentHandle, Model, VecModel};
     use std::cell::{Cell, RefCell};
     use std::rc::Rc;
     use std::time::Instant;
@@ -730,7 +731,12 @@ pub mod clip {
             if let Some(a) = w.upgrade() {
                 let real = a.window().scale_factor();
                 go(Do::Wide((px * real) as u32, (round * real) as u32));
+                go(Do::Screen(crate::hdr_home::screen_hz(&a)));
             }
+        });
+        g.on_sight(|on| {
+            SIGHT.set(on);
+            go(Do::Sight(on));
         });
     }
 
@@ -747,7 +753,7 @@ pub mod clip {
         });
         let g = a.global::<Cc>();
         g.set_has_frame(false);
-        g.set_frame(Image::default());
+        shown::clear(a, onscreen::Place::Page);
         for f in [Cc::set_paused, Cc::set_ended, Cc::set_failed, Cc::set_held, Cc::set_has_next, Cc::set_sending] {
             f(&g, false);
         }
@@ -775,12 +781,18 @@ pub mod clip {
         load(a);
     }
 
+    thread_local!(static SIGHT: std::cell::Cell<bool> = const { std::cell::Cell::new(true) });
+
     fn begin(a: &AppWindow, gen: u64, from: f64) {
         let w = a.as_weak();
         let p = Player::start(move || {
             let _ = w.upgrade_in_event_loop(move |a| frame(&a, gen));
         });
+        crate::uistall::mark("a Community clip opened");
+        onscreen::begins();
         let (id, speed) = with(|s| (s.watch.id.clone(), s.watch.speed()));
+        p.go(Do::Sight(SIGHT.get()));
+        p.go(Do::Screen(crate::hdr_home::screen_hz(a)));
         p.go(Do::Volume(volume(a)));
         p.go(Do::Speed(speed));
         p.go(Do::From(from));
@@ -793,9 +805,8 @@ pub mod clip {
         let Some(p) = ON.with(|p| p.borrow_mut().take()) else { return };
         SLEPT.set(Some(p.take().1.at));
         if let Some(a) = crate::UI.with(|u| u.borrow().as_ref().and_then(|w| w.upgrade())) {
-            let g = a.global::<Cc>();
-            g.set_has_frame(false);
-            g.set_frame(Image::default());
+            a.global::<Cc>().set_has_frame(false);
+            shown::clear(&a, onscreen::Place::Page);
         }
     }
 
@@ -809,7 +820,7 @@ pub mod clip {
             screen(a, false);
         }
         g.set_has_frame(false);
-        g.set_frame(Image::default());
+        shown::clear(a, onscreen::Place::Page);
         with(|s| {
             s.watch.open("");
             // a new round: a clip may come up again the next time somebody watches
@@ -844,9 +855,10 @@ pub mod clip {
         let Some((pic, now)) = ON.with(|p| p.borrow().as_ref().map(|p| p.take())) else { return };
         let g = a.global::<Cc>();
         if let Some(b) = pic {
-            g.set_frame(Image::from_rgba8(b));
+            shown::put(a, onscreen::Place::Page, b);
             g.set_has_frame(true);
         }
+        if let Some(m) = ON.with(|p| p.borrow().as_ref().map(|p| p.made())) { onscreen::made(&m, !now.paused && !now.wait && !now.end && SIGHT.get()) }
         let Now { at, dur, ahead, paused, wait, end, failed } = now;
         if dur > 0.0 {
             g.set_dur(dur as f32);

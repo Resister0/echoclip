@@ -131,7 +131,7 @@ impl DescGet for Vec<(String, String)> { fn desc_of(&self, n: &str) -> Option<&S
 
 /// Linux: microphones of the sound server (`pactl list sources`, monitors of speakers left out): (name, description)
 #[cfg(target_os = "linux")]
-fn linux_sources() -> Vec<(String, String)> {
+pub(super) fn linux_sources() -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = Vec::new();
     if let Ok(o) = sys_cmd("pactl").env("LC_ALL", "C").args(["list", "sources"]).stdin(Stdio::null()).stderr(Stdio::null()).output() {
         let t = String::from_utf8_lossy(&o.stdout);
@@ -152,7 +152,8 @@ fn linux_sources() -> Vec<(String, String)> {
         }
         flush(&mut name, &mut desc, &mut monitor);
     } else {
-        log_line(&format!("audio: listing microphones needs pactl ({})", crate::linuxutil::install_cmd("pulseaudio-utils")));
+        static SAID: std::sync::Once = std::sync::Once::new(); // asked again every 20 s while a picked mic is missing
+        SAID.call_once(|| log_line(&format!("audio: listing microphones needs pactl ({})", crate::linuxutil::install_cmd("pulseaudio-utils"))));
     }
     *SRC_DESC.lock().unwrap() = out.clone();
     out
@@ -167,37 +168,6 @@ pub(super) fn linux_mic_source(mic_name: &str) -> Option<String> {
     let card = mic_label(mic_name).to_lowercase();
     if !mic_name.starts_with("sysdefault:") || card.is_empty() { return None; }
     srcs.iter().find(|(_, d)| d.to_lowercase().contains(&card)).map(|(n, _)| n.clone())
-}
-
-/// Linux mic through the sound server (parec), like desktop sound: the device stays shared with Discord etc.
-/// `mic_name` = a source name from list_mics, "" = system default. Old settings ("sysdefault:CARD=…", raw ALSA)
-/// are matched to the source with the same card name, else the default.
-#[cfg(target_os = "linux")]
-fn linux_mic(mic_name: String, buf: Buf, stop: Arc<AtomicBool>, rate: u32, ch: u16) {
-    let dev = linux_mic_source(&mic_name);
-    if dev.is_none() && !mic_name.is_empty() { log_line(&format!("audio: mic '{mic_name}' not found, using the system default")); }
-    let device = dev.clone().unwrap_or_else(|| "@DEFAULT_SOURCE@".into());
-    CAP_DEV.lock().unwrap()[1] = device.clone();
-    log_line(&format!("audio: mic via parec {} (shared with other apps)",
-        dev.as_deref().map(|d| format!("'{}'", mic_label(d))).unwrap_or_else(|| "system default".into())));
-    let open = || {
-        let mut c = sys_cmd("parec");
-        c.args([&format!("--device={device}"), "--format=float32le", &format!("--rate={rate}"), &format!("--channels={ch}"), "--raw", "--latency-msec=20",
-            "--client-name=Echo", "--stream-name=Echo microphone"]);
-        c
-    };
-    super::parec::run("mic", &open, &buf, &stop, rate, ch);
-}
-
-#[cfg(target_os = "linux")]
-fn linux_desktop_audio(dev: String, buf: Buf, stop: Arc<AtomicBool>, rate: u32, ch: u16) {
-    log_line(&format!("audio: sound via parec {dev}"));
-    let open = || {
-        let mut c = sys_cmd("parec");
-        c.args([&format!("--device={dev}"), "--format=float32le", &format!("--rate={rate}"), &format!("--channels={ch}"), "--raw", "--latency-msec=20"]);
-        c
-    };
-    super::parec::run("desktop", &open, &buf, &stop, rate, ch);
 }
 
 /// Device each capture is using right now: [desktop, mic, voice chat device] ("" = none / not started). health() compares them
@@ -216,27 +186,25 @@ fn spawn_capture(slot: usize, mic_name: String, buf: Buf, stop: Arc<AtomicBool>,
     CAP_DEV.lock().unwrap()[slot] = String::new();
     #[cfg(target_os = "linux")]
     {
-        if mic { std::thread::spawn(move || linux_mic(mic_name, buf, stop, rate, ch)); }
-        else {
-            // a missing voice chat device stays silent: the default would put the desktop sound on the voice track too
-            let Some(dev) = super::outdev::linux_monitor(&mic_name).or_else(|| (slot == 0).then(|| "@DEFAULT_MONITOR@".to_string())) else { return };
-            std::thread::spawn(move || linux_desktop_audio(dev, buf, stop, rate, ch));
-        }
+        std::thread::spawn(move || if mic { super::linuxdev::mic(mic_name, buf, stop, rate, ch) } else { super::linuxdev::output(slot == 2, mic_name, buf, stop, rate, ch) });
         return;
     }
     std::thread::spawn(move || {
         let what = ["desktop", "mic", "voice chat device"][slot];
         // 8 Dec 2026: what the mic delivered - samples, whether any wasn't exactly 0, and how many make 10 s
         let (got, heard, need) = (Arc::new(std::sync::atomic::AtomicU64::new(0)), Arc::new(AtomicBool::new(false)), Arc::new(std::sync::atomic::AtomicU64::new(u64::MAX)));
-        let mut tries = 0u32; // a device that's busy at the start (a program has it to itself) stayed silent until the next restart
+        let mut tries = super::reopen::Tries::default(); // a device that's busy at the start (a program has it to itself) stayed silent until the next restart
+        let broken = Arc::new(AtomicBool::new(false)); // Windows ended the stream
+        super::reopen::taken(slot);
         loop {
-            let (g, h) = (got.clone(), heard.clone());
+            let (g, h, say, over) = (got.clone(), heard.clone(), tries.say(), broken.clone());
+            over.store(false, Ordering::Relaxed);
             let res = (|| -> Result<cpal::Stream, String> {
                 let host = cpal::default_host();
                 let chosen = if !mic_name.is_empty() {
                     let hit = |d: &cpal::Device| d.name().map_or(false, |n| n == mic_name);
                     let d = if mic { host.input_devices().ok().and_then(|mut it| it.find(hit)) } else { host.output_devices().ok().and_then(|mut it| it.find(hit)) };
-                    if d.is_none() && tries == 0 {
+                    if d.is_none() && say {
                         log_line(&format!("audio: {what} '{mic_name}' not found - {}", if slot == 2 { "the voice chat track stays silent until it's back".to_string() } else { format!("using the {} default", if cfg!(windows) { "Windows" } else { "system" }) }));
                     }
                     d
@@ -249,24 +217,25 @@ fn spawn_capture(slot: usize, mic_name: String, buf: Buf, stop: Arc<AtomicBool>,
                     None if mic => host.default_input_device(),
                     None => host.default_output_device(),
                 }
-                .ok_or("no device")?;
+                .ok_or_else(|| { CAP_DEV.lock().unwrap()[slot].clear(); "no device" })?; // back later, also under the same name: asked for at once
                 CAP_DEV.lock().unwrap()[slot] = dev.name().unwrap_or_default();
                 let cfg = if mic { dev.default_input_config() } else { dev.default_output_config() }.map_err(err)?;
-                if tries == 0 {
+                if say {
                     log_line(&format!("audio: {what} '{}' {:?} {}Hz {}ch",
                         dev.name().unwrap_or_default(), cfg.sample_format(), cfg.sample_rate().0, cfg.channels()));
                 }
                 let (in_rate, cin, cout) = (cfg.sample_rate().0, cfg.channels() as usize, ch as usize);
                 need.store(in_rate as u64 * cin as u64 * 10, Ordering::Relaxed);
-                if in_rate != rate {
+                if in_rate != rate && say {
                     log_line(&format!("audio: {what} resampling {in_rate} -> {rate} Hz"));
                 }
                 let errf = move |e: cpal::StreamError| {
-                    log_later(&format!("audio: {what} stream error: {e}"));
-                    // headset unplugged / wireless dongle off: this source stays silent until a restart picks the
-                    // (new) default device
+                    if say { log_later(&format!("audio: {what} stream error: {e}")); }
+                    // headset unplugged / wireless dongle off: this source is opened again on the (new) default device (reopen.rs)
                     // Windows: cpal's capture is over after every error, not only this one
-                    if cfg!(windows) || matches!(e, cpal::StreamError::DeviceNotAvailable) {
+                    if !super::reopen::OFF.load(Ordering::Relaxed) {
+                        over.store(true, Ordering::Relaxed);
+                    } else if cfg!(windows) || matches!(e, cpal::StreamError::DeviceNotAvailable) {
                         ask_restart(&format!("audio: {what} device disappeared"));
                     }
                 };
@@ -303,11 +272,14 @@ fn spawn_capture(slot: usize, mic_name: String, buf: Buf, stop: Arc<AtomicBool>,
                 }
                 .map_err(err)?;
                 s.play().map_err(err)?;
+                if mic { super::handsfree::opened(&dev.name().unwrap_or_default(), in_rate, cin); }
                 Ok(s)
             })();
             match res {
                 Ok(_stream) => {
-                    log_line(&format!("audio: {what} capture running"));
+                    if say { log_line(&format!("audio: {what} capture running")); }
+                    super::reopen::opened(slot);
+                    let (since, mut asked) = (Instant::now(), false);
                     let mut watch = super::micwatch::Watch::new(mic);
                     let name = CAP_DEV.lock().unwrap()[1].clone();
                     let mut own = Some(_stream);
@@ -316,20 +288,29 @@ fn spawn_capture(slot: usize, mic_name: String, buf: Buf, stop: Arc<AtomicBool>,
                         if watch.tick((got.load(Ordering::Relaxed), heard.load(Ordering::Relaxed), need.load(Ordering::Relaxed)), &name, &buf, rate, ch) {
                             own = None; // the voice-call stream feeds the queue now
                         }
+                        asked = super::reopen::taken(slot);
+                        if asked || watch.ended() || (own.is_some() && broken.load(Ordering::Relaxed)) { break; }
                     }
                     watch.end();
                     drop(own);
-                    return;
+                    if mic { super::handsfree::closed(); }
+                    if stop.load(Ordering::Relaxed) { return; }
+                    // another device, the stream broke, or the voice-call stream is gone (micwatch.rs): Echo's own again, watched from the start like the first one
+                    got.store(0, Ordering::Relaxed);
+                    heard.store(false, Ordering::Relaxed);
+                    need.store(u64::MAX, Ordering::Relaxed);
+                    tries.ended(since.elapsed(), asked);
                 }
-                Err(e) if tries == 0 => log_line(&format!("audio: {what} unavailable: {e} - Echo keeps trying")),
-                Err(_) => {}
+                Err(e) => {
+                    if say { log_line(&format!("audio: {what} unavailable: {e} - Echo keeps trying")); }
+                    tries.refused();
+                }
             }
-            // every 10 s, after a minute every 30
-            tries += 1;
-            let until = Instant::now() + Duration::from_secs(if tries < 6 { 10 } else { 30 });
+            let until = Instant::now() + tries.wait();
             while Instant::now() < until {
+                if super::reopen::taken(slot) { tries.another(); break; }
                 if stop.load(Ordering::Relaxed) { return; }
-                std::thread::sleep(Duration::from_millis(200));
+                std::thread::sleep(Duration::from_millis(100));
             }
         }
     });
@@ -446,12 +427,12 @@ fn app_supervisor(groups: [Group; 4], stop: Arc<AtomicBool>, rate: u32, ch: u16)
     std::thread::spawn(move || {
         let mut game: Option<u32> = None;
         let mut tick = 0u32;
-        let mut failed: std::collections::HashSet<u32> = Default::default();
-        // when each call app (VOICE_OTHER) last used the microphone, and where each voice app plays
-        let mut called: std::collections::HashMap<u32, Instant> = Default::default();
+        let mut retry = super::appretry::Retry::default();
+        let mut called: std::collections::HashMap<u32, Instant> = Default::default(); // call apps whose process tree used a microphone
+        // where each voice app plays
         let mut voice_at: std::collections::HashMap<u32, bool> = Default::default();
         while !stop.load(Ordering::Relaxed) {
-            let procs = crate::winutil::processes();
+            let procs = crate::winutil::processes_within(0);
             let alive = |pid: u32| procs.iter().any(|p| p.0 == pid);
             // game: the game in front; kept while it runs and no other game takes over
             if let Some((pid, stem, title)) = crate::winutil::foreground_pid() {
@@ -475,20 +456,21 @@ fn app_supervisor(groups: [Group; 4], stop: Arc<AtomicBool>, rate: u32, ch: u16)
                     .collect()
             };
             let mut want: [Vec<u32>; 4] = [game.into_iter().collect(), roots(1), roots(2), roots(3)];
-            // call apps only while they are in a call
+            // call apps only while they are in a call (callkeep.rs)
             let mut call_only = want[1].clone();
             call_only.retain(|r| procs.iter().any(|p| p.0 == *r && call_only_app(&p.2, "").is_some()));
-            if !call_only.is_empty() {
-                // every second round: Steam is always open on most gaming PCs
-                let mics = if tick % 2 == 0 { crate::winutil::capture_session_pids().unwrap_or_default() } else { vec![] };
+            let shown = |r: u32| procs.iter().find(|p| p.0 == r).map(|p| app_shown(&p.2)).unwrap_or_default();
+            // every second round: Steam is always open on most gaming PCs. The others are on the track anyway, twice a minute does
+            if tick % if call_only.is_empty() { 15 } else { 2 } == 0 && !want[1].is_empty() {
+                let mics = crate::winutil::capture_session_pids().unwrap_or_default();
+                for app in call_apps(&procs, &mics) { super::callkeep::mic(&app); }
                 for &r in &call_only {
-                    if !mics.is_empty() && process_tree(&procs, r).iter().any(|p| mics.contains(p)) {
-                        called.insert(r, Instant::now());
-                    }
+                    if !mics.is_empty() && process_tree(&procs, r).iter().any(|p| mics.contains(p)) { called.insert(r, Instant::now()); }
                 }
-                want[1].retain(|r| !call_only.contains(r) || called.get(r).is_some_and(|t| t.elapsed() < CALL_TAIL));
             }
-            called.retain(|r, _| call_only.contains(r));
+            // a program such an app started (a browser) holds the app on the track for a minute, but it's no call: nothing is recorded for it
+            called.retain(|r, t| call_only.contains(r) && t.elapsed() < CALL_TAIL);
+            want[1].retain(|r| !call_only.contains(r) || called.contains_key(r) || super::callkeep::goes_on(&shown(*r)));
             // an app that is also the game in front (unlikely) stays on the Game track only
             let g0 = want[0].clone();
             for w in &mut want[1..] {
@@ -496,12 +478,13 @@ fn app_supervisor(groups: [Group; 4], stop: Arc<AtomicBool>, rate: u32, ch: u16)
             }
             let by_device = !super::outdev::voice().is_empty(); // voice chat from a device: track 4 isn't by app
             if by_device { want[1].clear(); }
+            if want[1].is_empty() && !by_device { super::callkeep::playing(&[]); } // the call that just ended is forgotten
             // which output device each app plays to: one look at the audio sessions every ~6 s (every 2 s until
             // each running app was heard once). Only while it plays - a quiet app keeps its last answer.
             tick = tick.wrapping_add(1);
             let unknown = (0..4).any(|k| !want[k].is_empty() && super::appmarks::unknown(k));
-            if (unknown || tick % 3 == 0) && want.iter().any(|w| !w.is_empty()) {
-                if let Some(seen) = crate::winutil::audio_sessions(&super::outdev::desktop()) {
+            if (unknown || tick % 3 == 0 || super::callkeep::muted()) && want.iter().any(|w| !w.is_empty()) {
+                if let Some(seen) = crate::winutil::audio_sessions(&super::outdev::recorded()) {
                     let now = now_ms();
                     super::gamevoice::watch(&want[0].first().map(|g| process_tree(&procs, *g)).unwrap_or_default(), &seen); // GitHub #7
                     for (k, roots) in want.iter().enumerate() {
@@ -510,6 +493,7 @@ fn app_supervisor(groups: [Group; 4], stop: Arc<AtomicBool>, rate: u32, ch: u16)
                         }
                         if k == 1 {
                             let apps: Vec<(u32, Vec<u32>)> = roots.iter().map(|r| (*r, process_tree(&procs, *r))).collect();
+                            super::callkeep::playing(&apps.iter().filter(|(_, tree)| seen.iter().any(|(p, _)| tree.contains(p))).map(|(r, _)| (shown(*r), *r)).collect::<Vec<_>>());
                             let Some(off) = voice_off_device(&apps, &seen, &mut voice_at) else { continue };
                             super::appmarks::set_app_device(k, off, now);
                             continue;
@@ -532,25 +516,29 @@ fn app_supervisor(groups: [Group; 4], stop: Arc<AtomicBool>, rate: u32, ch: u16)
                     }
                 }
             }
+            let now = Instant::now();
+            retry.keep(alive);
             for (k, g) in groups.iter().enumerate() {
                 if k == 1 && by_device { continue; }
                 let mut list = g.lock().unwrap();
                 list.retain(|s| {
-                    let keep = want[k].contains(&s.pid) && !s.stop.load(Ordering::Relaxed);
-                    if !keep {
+                    let (wanted, over) = (want[k].contains(&s.pid), s.stop.load(Ordering::Relaxed));
+                    if wanted && over { retry.ended(s.pid, now); } // by itself (an error)
+                    if !wanted {
                         s.stop.store(true, Ordering::Relaxed);
                     }
-                    keep
+                    wanted && !over
                 });
                 for &pid in &want[k] {
-                    if list.iter().any(|s| s.pid == pid) || failed.contains(&pid) {
+                    if list.iter().any(|s| s.pid == pid) || !retry.may(pid, now) {
                         continue;
                     }
+                    let tell = retry.starts(pid, now);
                     let name = procs.iter().find(|p| p.0 == pid).map(|p| p.2.clone()).unwrap_or_default();
                     let src = AppSrc { pid, buf: Arc::new(Mutex::new(VecDeque::new())), stop: Arc::new(AtomicBool::new(false)), name: app_shown(&name), heard: Default::default() };
                     let (b, st, all) = (src.buf.clone(), src.stop.clone(), stop.clone());
                     let what = APP_TRACKS[k];
-                    log_later(&format!("audio: {what} track <- {name} (pid {pid})"));
+                    if tell { log_later(&format!("audio: {what} track <- {name} (pid {pid})")); }
                     std::thread::spawn(move || {
                         let st2 = st.clone();
                         let r = crate::winutil::app_loopback(pid, rate, ch, st.clone(), |x| {
@@ -559,18 +547,12 @@ fn app_supervisor(groups: [Group; 4], stop: Arc<AtomicBool>, rate: u32, ch: u16)
                             q.extend(x.iter().copied());
                             cap_queue(&mut q, rate, ch as usize);
                         });
-                        if let Err(e) = r {
+                        if let (Err(e), true) = (r, tell) {
                             log_later(&format!("audio: {what} capture of pid {pid} failed: {e}"));
                         }
                         st.store(true, Ordering::Relaxed); // supervisor drops it
                     });
                     list.push(src);
-                }
-                // a capture that ended by itself (error) is not retried for the same pid
-                for s in list.iter() {
-                    if s.stop.load(Ordering::Relaxed) {
-                        failed.insert(s.pid);
-                    }
                 }
             }
             for _ in 0..20 {
@@ -595,35 +577,42 @@ fn app_supervisor(groups: [Group; 4], stop: Arc<AtomicBool>, rate: u32, ch: u16)
     std::thread::spawn(move || {
         let mut said_missing = false;
         let mut logged: std::collections::HashSet<u32> = Default::default();
-        let mut called: std::collections::HashMap<String, Instant> = Default::default(); // call apps: last used the mic
+        let mut asked: std::collections::HashSet<u32> = Default::default(); // sounds the game was looked for already
+        let mut round = 0u32;
         while !stop.load(Ordering::Relaxed) {
             let streams = linux_sink_inputs();
             if streams.is_none() && !said_missing {
                 said_missing = true;
                 log_line(&format!("audio: per-app tracks need pactl + parec ({})", crate::linuxutil::install_cmd("pulseaudio-utils")));
             }
-            let streams = streams.unwrap_or_default();
+            // no answer changes nothing: counted as "no app plays", every app's capture stopped and began again 2 s later
+            let Some(streams) = streams else {
+                std::thread::sleep(Duration::from_secs(2));
+                continue;
+            };
             // the game and everything it started (Wine / Proton games play sound from their own process)
-            let game = linux_game();
+            let mut game = if streams.is_empty() { None } else { super::gamelook::game(false) };
+            if game.is_none() && streams.iter().any(|s| !logged.contains(&s.index) && !asked.contains(&s.index)) { game = super::gamelook::game(true); }
+            asked = streams.iter().map(|s| s.index).collect();
             // pid 0 = the Flatpak found the game by its window: no process to follow (0 listed the sandbox's own)
-            let game_pids: Vec<u32> = match &game { Some((_, pid, _)) if *pid != 0 => linux_process_tree(*pid), _ => Vec::new() };
+            let game_pid = game.as_ref().map(|g| g.1).filter(|p| *p != 0);
             let by_name = game.as_ref().is_some_and(|g| g.1 == 0);
             let known = if by_name { known_game_stems() } else { Vec::new() };
             // a Java game in a Flatpak launcher reports its sandbox pid (or none), so the pid can't match: go by "java"
             let java_game = game.as_ref().is_some_and(|(n, _, exe)| linux_is_java_game(n, exe));
             let mut want: [Vec<u32>; 4] = Default::default();
             let by_device = !super::outdev::voice().is_empty();
-            // call apps (VOICE_OTHER) only while they are in a call
-            if streams.iter().any(|s| call_only_app(&s.binary, &s.name).is_some()) {
-                for s in linux_mic_users() {
-                    if let Some(a) = call_only_app(&s.binary, &s.name) { called.insert(a, Instant::now()); }
-                }
-            }
+            // call apps (VOICE_OTHER) only while they are in a call (callkeep.rs). The other voice apps are on the track anyway: for them
+            // twice a minute does
+            let voice: Vec<&LinuxStream> = streams.iter().filter(|s| linux_app_group(&s.binary, &s.name) == Some(1)).collect();
+            if voice.iter().any(|s| call_only_app(&s.binary, &s.name).is_some()) || (round % 15 == 0 && !voice.is_empty()) { discord_call(); }
+            round = round.wrapping_add(1);
+            if !by_device { super::callkeep::playing(&voice.iter().filter(|s| !s.corked).map(|s| (s.shown(), s.index)).collect::<Vec<_>>()); }
             for s in &streams {
                 let named = by_name && game.as_ref().is_some_and(|g| stream_is_game(&s.binary, &s.name, &g.0, &g.2, &known));
-                let k = if s.pid.is_some_and(|p| game_pids.contains(&p)) || (java_game && s.is_java()) || named { 0 } else if let Some(k) = linux_app_group(&s.binary, &s.name) { k } else { continue };
+                let k = if s.pid.zip(game_pid).is_some_and(|(p, g)| super::gamelook::from(p, g)) || (java_game && s.is_java()) || named { 0 } else if let Some(k) = linux_app_group(&s.binary, &s.name) { k } else { continue };
                 if k == 1 && by_device { continue; } // voice chat from a device (outdev.rs)
-                if k == 1 && call_only_app(&s.binary, &s.name).is_some_and(|a| !called.get(&a).is_some_and(|t| t.elapsed() < CALL_TAIL)) { continue; }
+                if k == 1 && call_only_app(&s.binary, &s.name).is_some() && !super::callkeep::goes_on(&s.shown()) { continue; }
                 want[k].push(s.index);
                 if logged.insert(s.index) {
                     log_later(&format!("audio: {} track <- {} (stream {}{})", APP_TRACKS[k], if s.binary.is_empty() { &s.name } else { &s.binary }, s.index,
@@ -640,7 +629,7 @@ fn app_supervisor(groups: [Group; 4], stop: Arc<AtomicBool>, rate: u32, ch: u16)
                 });
                 for &idx in &want[k] {
                     if list.iter().any(|s| s.pid == idx) { continue; }
-                    let name = streams.iter().find(|s| s.index == idx).map(|s| app_shown(if app_group(&s.binary).is_some() || s.name.is_empty() { &s.binary } else { &s.name })).unwrap_or_default();
+                    let name = streams.iter().find(|s| s.index == idx).map(LinuxStream::shown).unwrap_or_default();
                     let src = AppSrc { pid: idx, buf: Arc::new(Mutex::new(VecDeque::new())), stop: Arc::new(AtomicBool::new(false)), name, heard: Default::default() };
                     let (b, st, all) = (src.buf.clone(), src.stop.clone(), stop.clone());
                     std::thread::spawn(move || linux_stream_capture(idx, b, st, all, rate, ch));
@@ -662,10 +651,14 @@ fn app_supervisor(groups: [Group; 4], stop: Arc<AtomicBool>, rate: u32, ch: u16)
 fn app_supervisor(_: [Group; 4], _: Arc<AtomicBool>, _: u32, _: u16) {}
 
 #[cfg(target_os = "linux")]
-pub(super) struct LinuxStream { pub(super) index: u32, pub(super) pid: Option<u32>, pub(super) binary: String, pub(super) name: String, node: String }
+pub(super) struct LinuxStream { pub(super) index: u32, pub(super) pid: Option<u32>, pub(super) binary: String, pub(super) name: String, node: String, corked: bool }
 
 #[cfg(target_os = "linux")]
 impl LinuxStream {
+    /// the program's name as people know it
+    fn shown(&self) -> String {
+        app_shown(if app_group(&self.binary).is_some() || self.name.is_empty() { &self.binary } else { &self.name })
+    }
     fn is_java(&self) -> bool {
         [&self.binary, &self.node].iter().any(|x| x.eq_ignore_ascii_case("java") || x.eq_ignore_ascii_case("javaw"))
     }
@@ -702,7 +695,10 @@ fn linux_mic_users() -> Vec<LinuxStream> {
 pub fn discord_call() -> bool {
     #[cfg(target_os = "linux")]
     {
-        linux_mic_users().iter().any(|s| is_call_app(&s.binary) || is_call_name(&s.name) || call_only_app(&s.binary, &s.name).is_some())
+        let mut mics = linux_mic_users();
+        mics.retain(|s| is_call_app(&s.binary) || is_call_name(&s.name) || call_only_app(&s.binary, &s.name).is_some());
+        for s in &mics { super::callkeep::mic(&s.shown()); }
+        !mics.is_empty()
     }
     #[cfg(windows)]
     {
@@ -710,7 +706,9 @@ pub fn discord_call() -> bool {
         if pids.is_empty() {
             return false;
         }
-        call_in(&crate::winutil::processes(), &pids)
+        let apps = call_apps(&crate::winutil::processes_within(2500), &pids);
+        for a in &apps { super::callkeep::mic(a); }
+        !apps.is_empty()
     }
     #[cfg(not(any(windows, target_os = "linux")))]
     false
@@ -751,29 +749,29 @@ fn process_tree(procs: &[(u32, u32, String)], root: u32) -> Vec<u32> {
     tree
 }
 
-/// Is one of the voice apps using the microphone? `mics` = the processes that do. An app's microphone can sit in a
+/// The voice apps using the microphone, by their shown name. `mics` = the processes that do. An app's microphone can sit in a
 /// helper it started (WhatsApp and Teams use a web view), so the programs above it count too - except for browsers
 /// and games started from a chat app, which have a name of their own.
 #[allow(dead_code)]
-fn call_in(procs: &[(u32, u32, String)], mics: &[u32]) -> bool {
-    mics.iter().any(|&m| {
-        let Some(me) = procs.iter().find(|p| p.0 == m) else { return false };
+fn call_apps(procs: &[(u32, u32, String)], mics: &[u32]) -> Vec<String> {
+    mics.iter().filter_map(|&m| {
+        let me = procs.iter().find(|p| p.0 == m)?;
         if is_call_app(&me.2) || call_only_app(&me.2, "").is_some() {
-            return true;
+            return Some(app_shown(&me.2));
         }
         if me.2 != "msedgewebview2.exe" {
-            return false;
+            return None;
         }
         let mut at = me.1;
         for _ in 0..6 {
-            let Some(up) = procs.iter().find(|p| p.0 == at) else { return false };
+            let up = procs.iter().find(|p| p.0 == at)?;
             if is_call_app(&up.2) || call_only_app(&up.2, "").is_some() {
-                return true;
+                return Some(app_shown(&up.2));
             }
             at = up.1;
         }
-        false
-    })
+        None
+    }).collect()
 }
 
 /// Does the voice chat track play to another device than the recorded one? `seen` = (process, on the recorded device)
@@ -811,7 +809,7 @@ fn parse_sink_inputs(text: &str) -> Vec<LinuxStream> {
     for l in text.lines() {
         // also reads `pactl list source-outputs` (programs using a mic: Discord in a call)
         if let Some(n) = l.trim().strip_prefix("Sink Input #").or_else(|| l.trim().strip_prefix("Source Output #")) {
-            if let Ok(index) = n.trim().parse() { out.push(LinuxStream { index, pid: None, binary: String::new(), name: String::new(), node: String::new() }); }
+            if let Ok(index) = n.trim().parse() { out.push(LinuxStream { index, pid: None, binary: String::new(), name: String::new(), node: String::new(), corked: false }); }
             continue;
         }
         let Some(s) = out.last_mut() else { continue };
@@ -819,6 +817,7 @@ fn parse_sink_inputs(text: &str) -> Vec<LinuxStream> {
         else if let Some(v) = prop(l, "application.process.binary") { s.binary = v; }
         else if let Some(v) = prop(l, "application.name") { s.name = v; }
         else if let Some(v) = prop(l, "node.name") { s.node = v; }
+        else if l.trim() == "Corked: yes" { s.corked = true; }
     }
     // Echo's own sounds (save / bookmark beeps) and capture helpers are never an app track
     out.retain(|s| !matches!(s.binary.as_str(), "echo" | "echo-clips" | "parec" | "pw-play" | "paplay"));
@@ -913,9 +912,11 @@ static MIX_INC: [AtomicBool; 4] = [AtomicBool::new(true), AtomicBool::new(true),
 
 static MIC_MONO: AtomicBool = AtomicBool::new(false);
 
+pub(super) fn mix_apps() -> bool { MIX_APPS.load(Ordering::Relaxed) }
+
 /// clip track numbers (a:3 game .. a:6 music) of the apps playing to another device than the recorded one
 pub(super) fn off_device_tracks() -> Vec<u32> {
-    if MIX_APPS.load(Ordering::Relaxed) {
+    if mix_apps() {
         return vec![]; // "only these apps" mixes from the app tracks already
     }
     super::appmarks::off_tracks()
@@ -953,20 +954,6 @@ pub fn ptt_bit(bits: &std::sync::atomic::AtomicU8, i: usize, down: bool) -> bool
     let bit = 1u8 << i;
     let now = if down { bits.fetch_or(bit, Ordering::Relaxed) | bit } else { bits.fetch_and(!bit, Ordering::Relaxed) & !bit };
     now != 0
-}
-
-/// RNNoise model for the mic noise filter (downloaded once); None = use ffmpeg's afftdn instead.
-pub(super) fn denoise_model() -> Option<PathBuf> {
-    let p = app_dir().join("rnnoise-sh.rnnn");
-    if fs::metadata(&p).map_or(false, |m| m.len() > 1000) {
-        return Some(p);
-    }
-    let _ = fs::create_dir_all(app_dir());
-    match download_checked("https://raw.githubusercontent.com/GregorR/rnnoise-models/master/somnolent-hogwash-2018-09-01/sh.rnnn", &p,
-        "sha256:70bb6685eb0c2a1d18e2918dca3fbfbd39317010b1802eb1b6ea73a92f3fdec0") {
-        Ok(()) => Some(p),
-        Err(e) => { log_line(&format!("audio: noise model download failed ({e}), using afftdn")); None }
-    }
 }
 
 /// Hands the sound to ffmpeg on its own thread. Before, the loop that collects the sound also wrote it, so when ffmpeg
@@ -1042,7 +1029,7 @@ impl Writer {
         // ffmpeg stuck for longer than MAX_WAIT: the oldest sound goes, so memory stays small (the restart check
         // in the recorder notices a real hang)
         let (q, n, _) = &mut *g;
-        let gone = super::sounddrop::drop_oldest(q, n, self.cap); // + asks for a restart (sounddrop.rs)
+        let gone = super::sounddrop::drop_oldest(q, n, super::drivewait::room(self.cap, Self::MAX_WAIT)); // + asks for a restart (sounddrop.rs)
         drop(g);
         cv.notify_one();
         // once a minute with the total: a stuck ffmpeg wrote this line every few ms, and it pushed everything else
@@ -1101,6 +1088,7 @@ pub(super) fn audio_thread(out: ChildStdin, stop: Arc<AtomicBool>, rate: u32, ch
     let mut last_skip_log = Instant::now();
     let mut last_drift_log = Instant::now() - Duration::from_secs(600);
     let mut written: u64 = 0; // frames
+    let mut fold = super::micone::Fold::default();
     let mut gain = 1.0f32; // mic gate, ramped to avoid clicks
     let mut primed: std::collections::HashMap<usize, bool> = std::collections::HashMap::new();
     let prime = rate as usize * ch as usize * 40 / 1000; // 40 ms
@@ -1193,6 +1181,7 @@ pub(super) fn audio_thread(out: ChildStdin, stop: Arc<AtomicBool>, rate: u32, ch
                 f[1] = v;
             }
         }
+        if ch == 2 { fold.run(&mut m, rate); }
         // the "When you shout" auto-clip reads how loud this was (after mute / push-to-talk). voicecmd::feed is only
         // the fallback where Echo Clip It's own raw mic capture isn't running (it ignores this while its capture is live)
         if mic { crate::loudness::feed_mic(&m); crate::voicecmd::feed(&m, rate, ch); }
@@ -1207,6 +1196,7 @@ pub(super) fn audio_thread(out: ChildStdin, stop: Arc<AtomicBool>, rate: u32, ch
                     if gi > 0 && src.heard.load(Ordering::Relaxed) != now_s && src.buf.lock().unwrap().iter().take(n).any(|x| x.abs() > 0.004) {
                         src.heard.store(now_s, Ordering::Relaxed);
                         note_heard(now_s, gi, &src.name);
+                        if gi == 1 { super::callkeep::heard(&src.name); }
                     }
                     take(&src.buf, av, &mut a, &mut primed);
                 }
@@ -1214,41 +1204,34 @@ pub(super) fn audio_thread(out: ChildStdin, stop: Arc<AtomicBool>, rate: u32, ch
             }
         }
         let tracks = 3 + g.len();
-        let mut chunk = Vec::with_capacity(n * tracks * 2);
-        // NaN/Inf from a capture source must never reach ffmpeg: its AAC encoder stops for good on them
-        // ("Input contains (near) NaN/+-Inf", the whole recording dies). clamp() lets NaN through.
         // 16-bit on the pipe (9 Nov 2026, was f32): half the bytes for both sides; samples were already clamped
         // to -1..1 here, so nothing above 16 bits reaches the 160k AAC tracks anyway.
-        let put = |chunk: &mut Vec<u8>, x: f32| {
-            let x = if x.is_finite() { x.clamp(-1.0, 1.0) } else { 0.0 };
-            chunk.extend_from_slice(&((x * 32767.0).round() as i16).to_le_bytes());
-        };
+        let mut chunk = super::pcm16::Pcm::new(n / ch, tracks, ch);
         let mix_apps = MIX_APPS.load(Ordering::Relaxed);
         let no_mic = MIX_NO_MIC.load(Ordering::Relaxed);
         let inc = [MIX_INC[0].load(Ordering::Relaxed), MIX_INC[1].load(Ordering::Relaxed), MIX_INC[2].load(Ordering::Relaxed), MIX_INC[3].load(Ordering::Relaxed)];
         let game_d = super::gamevoice::from_desktop(); // the game plays on the voice device too: take it from desktop (gamevoice.rs)
         let gv = f32::from_bits(APP_VOL[0].load(Ordering::Relaxed));
-        for f in 0..(n / ch) {
-            let r = f * ch..f * ch + ch;
-            // mix: everything, or only the apps ticked in Settings > Audio (+ mic)
-            if mix_apps && g.len() == 4 {
-                for i in r.clone() {
-                    let mut x = if no_mic { 0.0 } else { m[i] };
-                    for (gi, a) in g.iter().enumerate() {
-                        if inc[gi] { x += if gi == 0 { super::gamevoice::game_sample(d[i], a[i], game_d, gv) } else { a[i] }; }
-                    }
-                    put(&mut chunk, x);
+        // mix: everything, or only the apps ticked in Settings > Audio (+ mic)
+        if mix_apps && g.len() == 4 {
+            chunk.track(0, (0..n).map(|i| {
+                let mut x = if no_mic { 0.0 } else { m[i] };
+                for (gi, a) in g.iter().enumerate() {
+                    if inc[gi] { x += if gi == 0 { super::gamevoice::game_sample(d[i], a[i], game_d, gv) } else { a[i] }; }
                 }
-            } else {
-                for i in r.clone() { put(&mut chunk, if no_mic { d[i] } else { d[i] + m[i] }); }
-            }
-            for i in r.clone() { put(&mut chunk, d[i]); }
-            for i in r.clone() { put(&mut chunk, super::micfloor::sample(m[i], no_mic, written + f as u64)); }
-            for a in &g {
-                for i in r.clone() { put(&mut chunk, a[i]); }
-            }
+                x
+            }));
+        } else if no_mic {
+            chunk.track(0, d.iter().copied());
+        } else {
+            chunk.track(0, d.iter().zip(&m).map(|(d, m)| d + m));
         }
-        if !writer.push(chunk) {
+        chunk.track(1, d.iter().copied());
+        chunk.track(2, m.iter().enumerate().map(|(i, x)| super::micfloor::sample(*x, no_mic, written + (i / ch) as u64)));
+        for (gi, a) in g.iter().enumerate().filter(|(_, a)| a.iter().any(|x| *x != 0.0)) {
+            chunk.track(3 + gi, a.iter().copied());
+        }
+        if !writer.push(chunk.out) {
             break; // ffmpeg exited
         }
         written = target;
@@ -1346,7 +1329,8 @@ mod discord_call_tests {
     fn calls_are_found_in_helpers_too() {
         let p: Vec<(u32, u32, String)> = [(10, 1, "ms-teams.exe"), (11, 10, "msedgewebview2.exe"), (12, 11, "msedgewebview2.exe"), (20, 1, "discord.exe"), (21, 20, "discord.exe"),
             (22, 20, "somegame.exe"), (30, 1, "chrome.exe"), (40, 1, "msedgewebview2.exe"), (50, 1, "cs2.exe")].into_iter().map(|(a, b, n)| (a, b, n.to_string())).collect();
-        assert!(call_in(&p, &[12]), "Teams' microphone is in its web view");
+        let call_in = |p: &[(u32, u32, String)], mics: &[u32]| !call_apps(p, mics).is_empty();
+        assert_eq!(call_apps(&p, &[12]), ["Teams"], "Teams' microphone is in its web view");
         assert!(call_in(&p, &[21]) && !call_in(&p, &[22]), "a game started from Discord is not a call");
         assert!(!call_in(&p, &[30]) && !call_in(&p, &[40]) && !call_in(&p, &[50]) && !call_in(&p, &[999]) && !call_in(&p, &[]));
         assert_eq!(process_tree(&p, 10), vec![10, 11, 12]);
@@ -1435,5 +1419,31 @@ mod ptt_tests {
         assert!(ptt_bit(&bits, 0, false), "game key up, radio still held");
         assert!(!ptt_bit(&bits, 1, false), "both up");
         assert!(!ptt_bit(&bits, 2, false), "a key-up never seen down changes nothing");
+    }
+}
+
+/// A sound device that goes and comes while the recorder runs, by hand (needs Windows or Wine with a sound server):
+/// `live_reopen --ignored --nocapture`. Prints each second what arrives from the desktop sound and which device it is.
+#[cfg(all(test, windows))]
+mod live_reopen {
+    use super::*;
+    #[test]
+    #[ignore]
+    fn live_reopen() {
+        let (buf, stop): (Buf, _) = (Default::default(), Arc::new(AtomicBool::new(false)));
+        spawn_capture(0, String::new(), buf.clone(), stop.clone(), 48000, 2);
+        let t0 = Instant::now();
+        for t in 1..=std::env::var("ECHO_LIVE_SECS").ok().and_then(|s| s.parse().ok()).unwrap_or(30) {
+            std::thread::sleep(Duration::from_secs(1));
+            let got: Vec<f32> = buf.lock().unwrap().drain(..).collect();
+            let (now, def) = (CAP_DEV.lock().unwrap()[0].clone(), cpal::default_host().default_output_device().and_then(|d| d.name().ok()).unwrap_or_default());
+            // the watch loop's look (capture.rs device_changed), every 3 s here
+            // (Wine keeps the default device it saw first, so second 6 asks in any case)
+            let asked = (t == 6 || (t % 3 == 0 && !def.is_empty() && def != now)) && super::super::reopen::ask(0, format!("default speakers are now '{def}' (was '{now}')")).is_none();
+            println!("{t:2} ({:.1}) samples {} peak {:.2} device '{now}' default '{def}'{}", t0.elapsed().as_secs_f32(), got.len(), got.iter().fold(0.0f32, |a, x| a.max(x.abs())), if asked { " ASKED" } else { "" });
+        }
+        assert!(!RESTART_REC.load(Ordering::Relaxed), "the recorder was started again");
+        stop.store(true, Ordering::Relaxed);
+        std::thread::sleep(Duration::from_millis(600));
     }
 }

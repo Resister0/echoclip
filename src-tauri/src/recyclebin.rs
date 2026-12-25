@@ -2,7 +2,8 @@
 //! deletes for good a file on a drive without a Recycle Bin (USB stick, network share), one bigger than the Bin's
 //! size, or any file when the Bin is set to "Don't move files to the Recycle Bin" - and still says it worked. Echo then
 //! showed "Clip deleted - Undo" and Undo failed (16 Dec 2026, bug hunt L1). Both deletes ask here first and leave the
-//! clip when the Bin wouldn't keep it.
+//! clip when the Bin wouldn't keep it. A company or a "debloat" tool can switch the Bin off for every drive at once, in a policy that the
+//! drives' own settings know nothing about (24 Dec 2026).
 
 /// GetDriveTypeW's answers that have no Recycle Bin
 const DRIVE_REMOVABLE: u32 = 2;
@@ -25,12 +26,18 @@ pub fn refuses(kind: u32, nuke: Option<u32>, max_mb: Option<u32>, size: u64) -> 
     None
 }
 
+/// The drive's own "delete for good", or the policy for all of them (`policies` = NoRecycleFiles for this account and for the PC)
+#[cfg_attr(not(windows), allow(dead_code))]
+fn for_good(drive: Option<u32>, policies: [Option<u32>; 2]) -> Option<u32> {
+    if policies.contains(&Some(1)) { Some(1) } else { drive }
+}
+
 /// `refuses` for a file on this PC
 #[cfg(windows)]
 pub fn bin_refuses(path: &std::path::Path) -> Option<&'static str> {
     use windows::core::PCWSTR;
     use windows::Win32::Storage::FileSystem::{GetDriveTypeW, GetVolumeNameForVolumeMountPointW, GetVolumePathNameW};
-    use windows::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD};
+    use windows::Win32::System::Registry::{RegGetValueW, HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, RRF_RT_REG_DWORD};
     let size = std::fs::metadata(path).ok()?.len();
     let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
     let file = wide(&path.to_string_lossy());
@@ -45,20 +52,30 @@ pub fn bin_refuses(path: &std::path::Path) -> Option<&'static str> {
         let s = String::from_utf16_lossy(&vol[..vol.iter().position(|&c| c == 0).unwrap_or(vol.len())]);
         s.find('{').map(|a| s[a..].trim_end_matches('\\').to_string()).unwrap_or_default()
     });
-    let read = |name: &str| -> Option<u32> {
-        let sub = wide(&format!("Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\BitBucket\\Volume\\{}", guid.as_deref().filter(|g| !g.is_empty())?));
-        let name = wide(name);
+    let dword = |root: HKEY, sub: &str, name: &str| -> Option<u32> {
+        let (sub, name) = (wide(sub), wide(name));
         let (mut v, mut n) = (0u32, 4u32);
         // SAFETY: v is a 4-byte buffer and n says so; the key and value names are NUL-terminated.
-        let r = unsafe { RegGetValueW(HKEY_CURRENT_USER, PCWSTR(sub.as_ptr()), PCWSTR(name.as_ptr()), RRF_RT_REG_DWORD, None, Some(&mut v as *mut u32 as *mut _), Some(&mut n)) };
+        let r = unsafe { RegGetValueW(root, PCWSTR(sub.as_ptr()), PCWSTR(name.as_ptr()), RRF_RT_REG_DWORD, None, Some(&mut v as *mut u32 as *mut _), Some(&mut n)) };
         r.is_ok().then_some(v)
     };
-    refuses(kind, read("NukeOnDelete"), read("MaxCapacity"), size)
+    let read = |name: &str| dword(HKEY_CURRENT_USER, &format!("Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\BitBucket\\Volume\\{}", guid.as_deref().filter(|g| !g.is_empty())?), name);
+    let policy = |root: HKEY| dword(root, r"Software\Microsoft\Windows\CurrentVersion\Policies\Explorer", "NoRecycleFiles");
+    refuses(kind, for_good(read("NukeOnDelete"), [policy(HKEY_CURRENT_USER), policy(HKEY_LOCAL_MACHINE)]), read("MaxCapacity"), size)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::refuses;
+    use super::{for_good, refuses};
+
+    #[test]
+    fn a_policy_for_all_drives_counts_like_the_drives_own_setting() {
+        assert_eq!(for_good(Some(0), [Some(1), None]), Some(1));
+        assert_eq!(for_good(None, [None, Some(1)]), Some(1));
+        assert_eq!(for_good(Some(1), [None, None]), Some(1));
+        assert_eq!(for_good(Some(0), [Some(0), None]), Some(0), "a policy that is there and off");
+        assert_eq!(for_good(None, [None, None]), None, "no setting at all: as before");
+    }
 
     #[test]
     fn recycle_refuses_when_no_bin() {
