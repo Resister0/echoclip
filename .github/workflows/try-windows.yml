@@ -1,0 +1,96 @@
+# A look at Echo's newest fixes on GitHub's Windows, before they are in a release. It builds nothing to download and publishes nothing.
+name: Try on Windows
+on:
+  push:
+    branches: [try-windows]
+permissions:
+  contents: read
+jobs:
+  popup-windows:
+    # 25 Dec 2026: does Echo's popup stay out of recordings, also the second and third time it's shown? Only a real desktop can say it, so it's
+    # asked here on both Windows a runner has (popupmark_windows_tests.rs). 2022 is a build below 22621, the ones that forget the popup's mark.
+    # Red doesn't stop a release yet: that comes after the first good runs.
+    if: (github.repository == 'Resister0/echoclip' || github.repository == 'sonela-app/echoclip')
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: 1.100.1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: |
+            prototype-native/echo-core
+      - name: The popup isn't in the picture, whichever time it is shown
+        shell: bash
+        env:
+          CARGO_PROFILE_TEST_DEBUG: "0"
+        run: |
+          cd prototype-native/echo-core
+          cargo test --lib the_popup_stays_out -- --ignored --nocapture --test-threads 1
+      - name: The rest of it, and the way to Discord
+        if: always()
+        shell: bash
+        env:
+          CARGO_PROFILE_TEST_DEBUG: "0"
+        run: |
+          cd prototype-native/echo-core
+          cargo test --lib popupmark -- --nocapture --test-threads 1
+          cargo test --lib discordpipe -- --nocapture
+
+  saves-windows:
+    # 23 Dec 2026: Echo's own recorder command and save on a real Windows, with the ffmpeg of the installer and made-up pictures
+    # and sound. A runner has no graphics card, so nothing here records a screen; until then these tests only ever ran on Linux.
+    # A failure doesn't stop a release yet: that comes after the first good run (then: needs + if of the release job).
+    if: (github.repository == 'Resister0/echoclip' || github.repository == 'sonela-app/echoclip')
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: 1.100.1   # the one check.yml uses (R10): the newest one could stop a release on any day
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: |
+            prototype-native/echo-core
+      - name: ffmpeg - the installer's, and the full one that can make AV1
+        shell: bash
+        run: |
+          mkdir -p dl/own dl/full
+          B=https://github.com/GyanD/codexffmpeg/releases/download/9.0.2
+          curl -fsSL --retry 3 -o dl/own.zip $B/ffmpeg-9.0.2-essentials_build.zip
+          curl -fsSL --retry 3 -o dl/full.7z $B/ffmpeg-9.0.2-full_build.7z
+          echo "60f467265b1e312373dbcd92200c2618a74850f98d3d078e94296bb3fa2047ba  dl/own.zip" | sha256sum -c -
+          echo "f0e46253c70dfe902bac915dfb4224f0cf1b7c6eeab9da2ccc9a5581f9a71b13  dl/full.7z" | sha256sum -c -
+          7z e -y -bso0 -bsp0 -odl/own dl/own.zip ffmpeg.exe ffprobe.exe -r
+          7z e -y -bso0 -bsp0 -odl/full dl/full.7z ffmpeg.exe -r
+          cygpath -w "$PWD/dl/own" >> "$GITHUB_PATH"
+          echo "ECHO_TEST_MAKER=$(cygpath -w "$PWD/dl/full/ffmpeg.exe")" >> "$GITHUB_ENV"
+      - name: Hard clips and broken pieces come out whole
+        shell: bash
+        env:
+          ECHO_TESTS_NEED_FFMPEG: "1"
+          CARGO_PROFILE_TEST_DEBUG: "0"
+        run: |
+          ffmpeg -version | head -1
+          cd prototype-native/echo-core
+          cargo test savecases -- --nocapture
+          cargo test brokenpiece -- --nocapture
+          cargo test ownsound -- --nocapture
+      - name: The recorder's other tests
+        # never run on Windows before: what fails here is a list to work through
+        if: always()
+        shell: bash
+        env:
+          CARGO_PROFILE_TEST_DEBUG: "0"
+        run: |
+          cd prototype-native/echo-core
+          cargo test --no-fail-fast > ../../all.txt 2>&1 || true
+          grep -E "^test result|^test .* FAILED|^error" ../../all.txt | tee -a "$GITHUB_STEP_SUMMARY" || true
+          tail -60 ../../all.txt
