@@ -452,20 +452,8 @@ fn gpu_input(i: usize, stop: &Arc<AtomicBool>, _failed: &Arc<AtomicBool>, cfg: &
         let _ = child.wait();
         let _ = fs::remove_file(&n2);
     });
-    let args = vec![
-        "-thread_queue_size".into(), "1024".into(),
-        "-use_wallclock_as_timestamps".into(), "1".into(),
-        "-probesize".into(), "2000000".into(), "-analyzeduration".into(), "1000000".into(),
-        "-f".into(), container.into(),
-        "-i".into(), name.to_string_lossy().into_owned(),
-        "-map".into(), "1:v".into(),
-        "-c:v".into(), "copy".into(),
-        // Wall-clock stamps (arrival time from the pipe) jitter - big keyframes arrive late, which left a one-frame
-        // hole after some keyframes = a hitch every 2 s. gpu-screen-recorder runs at a constant frame
-        // rate (-fm cfr), so keep the wall-clock time of the FIRST frame (A/V sync) and number the rest evenly.
-        "-bsf:v".into(), format!("setts=ts=STARTPTS+N/({}*TB)", cfg.fps.max(1)),
-    ];
-    Some((args, name.to_string_lossy().into_owned()))
+    let name = name.to_string_lossy().into_owned();
+    Some((super::gsrtimes::input(container, &name, cfg.fps), name))
 }
 
 #[cfg(not(any(windows, target_os = "linux")))]
@@ -738,8 +726,9 @@ impl Recorder {
             let nr = super::micone::filter(nr, &cfg.mic_device, ch); // + NaN and Inf become 0. Before the clocks below: it asks for the microphone
             let t0 = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_err(err)?.as_secs_f64();
             let audio_start = Instant::now();
-            // video over a pipe carries the time of day, ffmpeg's own grab starts at 0
-            let offset = pipe_name.is_some().then_some(t0);
+            // video over a pipe carries the time of day, ffmpeg's own grab starts at 0, and so does Linux (gsrtimes.rs)
+            let own_times = super::gsrtimes::own(&video);
+            let offset = (pipe_name.is_some() && !own_times).then_some(t0);
             MIX_NO_MIC.store(nr.is_some(), Ordering::Relaxed);
             if let Ok(mut a) = AUDIO_SETUP.lock() {
                 let filt = match &nr { Some(f) if f.contains("arnndn") => "RNNoise mic filter", Some(_) => "FFT mic filter", None => "no mic filter" };
@@ -759,10 +748,11 @@ impl Recorder {
                 super::outdev::set(&cfg.desktop_device, &cfg.voice_device); // GitHub #6: the devices sound comes from
                 // Windows stamps every picture with the time of day: the sound has to count on the same clock
                 let wall = cfg!(windows) && offset.is_some();
+                let gsr = pipe_name.clone().filter(|_| own_times);
                 if !super::membuf::in_memory(&self.buf_dir) {
                     super::drivestop::watch(stop.clone(), self.buf_dir.clone());
                 }
-                if super::nothread::refused(move || audio_thread(stdin, s, rate, ch, audio_start, wall, d, m, mn, v, apps)) {
+                if super::nothread::refused(move || audio_thread(stdin, s, rate, ch, audio_start, wall, gsr, d, m, mn, v, apps)) {
                     super::nothread::give_up(&stop, &mut child, pipe_name.clone())?;
                 }
             }

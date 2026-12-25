@@ -1055,9 +1055,10 @@ impl Drop for Writer {
     }
 }
 
-pub(super) fn audio_thread(out: ChildStdin, stop: Arc<AtomicBool>, rate: u32, ch: u16, start: Instant, wall_paced: bool,
+pub(super) fn audio_thread(out: ChildStdin, stop: Arc<AtomicBool>, rate: u32, ch: u16, start: Instant, wall_paced: bool, gsr: Option<String>,
                 desktop: bool, mic: bool, mic_name: String, vols: Arc<[AtomicU32; 2]>, apps: bool) {
     PERF_TIDS[1].store(os_thread_id(), Ordering::Relaxed);
+    let first = gsr.map(|p| super::gsrtimes::First::open(std::path::Path::new(&p)));
     let bd: Buf = Arc::new(Mutex::new(VecDeque::new()));
     let bm: Buf = Arc::new(Mutex::new(VecDeque::new()));
     if desktop {
@@ -1096,7 +1097,16 @@ pub(super) fn audio_thread(out: ChildStdin, stop: Arc<AtomicBool>, rate: u32, ch
     // from that first packet. Before (up to 2.0.38-beta.3), the time the encoder took to start stayed in every clip as
     // sound after the picture until the next restart: ~0.3 s on most PCs, a whole second on a GTX 1660 Super.
     let mut start = start;
-    if wall_paced {
+    let mut hold = None; // Linux: the picture's pipe, until ffmpeg reads it for sure
+    #[cfg(target_os = "linux")]
+    let grab = first.is_some() && crate::linuxutil::x11_grab(); // its pictures carry the time of day, like Windows'
+    #[cfg(not(target_os = "linux"))]
+    let grab = false;
+    if let Some(first) = first {
+        let Some((at, f)) = first.wait(&stop, &crate::gsrwatch::asking) else { return };
+        log_line(&format!("audio: first picture {} ms after the recorder started - the sound counts from there", at.saturating_duration_since(start).as_millis()));
+        (start, hold) = (at, f);
+    } else if wall_paced {
         let waited = Instant::now();
         start = loop {
             if stop.load(Ordering::Relaxed) { return; }
@@ -1107,13 +1117,16 @@ pub(super) fn audio_thread(out: ChildStdin, stop: Arc<AtomicBool>, rate: u32, ch
             }
             std::thread::sleep(Duration::from_millis(5));
         };
+        log_line(&format!("audio: first picture {} ms after the recorder started - the sound counts from there",
+            start.saturating_duration_since(waited).as_millis()));
+    }
+    if wall_paced || hold.is_some() {
         // what the sources caught before that is older than the first picture
         bd.lock().unwrap().clear();
         bm.lock().unwrap().clear();
         for g in &groups { for s in g.lock().unwrap().iter() { s.buf.lock().unwrap().clear(); } }
-        log_line(&format!("audio: first picture {} ms after the recorder started - the sound counts from there",
-            start.saturating_duration_since(waited).as_millis()));
     }
+    let (by_day, far) = (wall_paced || grab, super::gsrtimes::step(grab));
     // video is stamped with the wall clock, audio is paced by `start` (monotonic): they must stay together
     let wall0 = SystemTime::now();
     let mono0 = Instant::now();
@@ -1122,9 +1135,9 @@ pub(super) fn audio_thread(out: ChildStdin, stop: Arc<AtomicBool>, rate: u32, ch
         crate::hiccups::tick(log_later); // the 10-minute summaries of rare problems (cheap, checks once a second)
         let wall = SystemTime::now().duration_since(wall0).map(|d| d.as_secs_f64()).unwrap_or(-1e9);
         let drift = wall - mono0.elapsed().as_secs_f64();
-        let target = sound_target(start.elapsed().as_secs_f64(), if wall_paced { drift } else { 0.0 }, rate);
+        let target = sound_target(start.elapsed().as_secs_f64(), if by_day { drift } else { 0.0 }, rate);
         let behind = target.saturating_sub(written);
-        if wall_paced && drift.abs() > 0.1 && last_drift_log.elapsed() > Duration::from_secs(600) {
+        if by_day && drift.abs() > 0.1 && last_drift_log.elapsed() > Duration::from_secs(600) {
             log_later(&format!("audio: the time of day is {drift:+.2} s off the PC's timer since the start - the sound follows the time of day, like the picture"));
             last_drift_log = Instant::now();
         }
@@ -1132,7 +1145,7 @@ pub(super) fn audio_thread(out: ChildStdin, stop: Arc<AtomicBool>, rate: u32, ch
         // (sleep). ffmpeg only being busy for a few seconds (heavy game on a mid-range PC: 2-9 s stalls
         // on a GTX 1660 Super) is NOT one: restarting threw the replay buffer away every minute. Then
         // the catch-up below writes the missed time (silence) so audio stays in sync with the video.
-        if drift.abs() > 3.0 || behind > rate as u64 * 30 {
+        if drift.abs() > far || behind > rate as u64 * 30 {
             log_later(&format!("audio: clock jump (PC sleep / clock change?): wall clock {drift:+.1} s, audio {:.1} s behind - restarting the recorder",
                 behind as f64 / rate as f64));
             RESTART_REC.store(true, Ordering::Relaxed);
@@ -1235,6 +1248,7 @@ pub(super) fn audio_thread(out: ChildStdin, stop: Arc<AtomicBool>, rate: u32, ch
             break; // ffmpeg exited
         }
         written = target;
+        if hold.is_some() && written > rate as u64 * 5 { hold = None; }
     }
     crate::hiccups::flush(log_later); // what was counted and not said yet goes in the log before the recorder stops
 }

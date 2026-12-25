@@ -628,13 +628,17 @@ pub fn run(app: &AppWindow) {
     }
     let end = slint::run_event_loop_until_quit();
     crate::popup::leave();
-    if let Err(e) = end {
-        crate::errsend::window_failed(&e.to_string());
+    let failed = end.map_err(|e| e.to_string()).err();
+    if let Some(e) = &failed {
+        crate::errsend::window_failed(e);
         std::mem::forget(app.clone_strong()); // putting the window away would ask the graphics driver again, and write a crash over these words
     }
     crate::lib_profile::page::quit(app);
     if let Some(r) = rec() {
         r.shutdown();
+    }
+    if let Some(e) = failed {
+        crate::errsend::window_help(&e, !tray_start || WAS_SHOWN.with(|s| s.get()));
     }
 }
 

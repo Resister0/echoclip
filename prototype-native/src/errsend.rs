@@ -240,6 +240,27 @@ pub fn window_failed(e: &str) {
     }
 }
 
+/// The graphics driver gave Echo no OpenGL, so there is no window to say anything in. Only the driver's own answer counts, no other end
+#[cfg_attr(not(windows), allow(dead_code))]
+fn no_opengl(e: &str) -> bool {
+    e.contains("Error creating OpenGL display")
+}
+
+/// Says so in a box of Windows' own when somebody opened Echo. A start with the PC stays quiet, the next click on Echo says it
+pub fn window_help(e: &str, opened: bool) {
+    #[cfg(windows)]
+    if opened && no_opengl(e) {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONWARNING, MB_OK, MB_SETFOREGROUND};
+        let wide = |s: String| s.encode_utf16().chain(Some(0)).collect::<Vec<u16>>();
+        let title = wide(crate::i18n::tr("Echo can't open its window"));
+        let text = wide(crate::i18n::tr("Echo draws its window with OpenGL, and this PC's graphics driver doesn't offer it. Install the newest driver from the maker of your graphics card (Intel, AMD or NVIDIA), restart the PC and open Echo again."));
+        // SAFETY: both texts end in a zero and live until the box is closed; no window owns it.
+        unsafe { MessageBoxW(std::ptr::null_mut(), text.as_ptr(), title.as_ptr(), MB_OK | MB_ICONWARNING | MB_SETFOREGROUND) };
+    }
+    #[cfg(not(windows))]
+    let _ = (e, opened);
+}
+
 /// the file's name and line, not the folder it was built in
 fn place(file: &str, line: u32) -> String {
     format!("{} line {line}", file.rsplit(['/', '\\']).next().unwrap_or(file))
@@ -271,6 +292,14 @@ mod tests {
         let c = clean("crash at x.rs line 3: byte index 2 is not a char boundary; it is inside 'é' (bytes 1..3) of `Séance with Anna`").unwrap();
         assert!(!c.contains("Anna") && c.contains("not a char boundary"), "{c}");
         assert_eq!(unquote("it couldn't open \"a b\" and 'c', wasn't it"), "it couldn't open <name> and <name>, wasn't it");
+    }
+
+    #[test]
+    fn only_a_driver_without_opengl_gets_the_box() {
+        assert!(no_opengl("Error creating OpenGL display (Ok(DisplayHandle(Windows(WindowsDisplayHandle)))) with glutin: not found"));
+        for e in ["os error at winit: the window station is shutting down", "FemtoVG: Error making context current", "event loop recreated", ""] {
+            assert!(!no_opengl(e), "{e}");
+        }
     }
 
     /// the save's own sentences (joinwhy.rs), and ffmpeg's line about a file it couldn't create

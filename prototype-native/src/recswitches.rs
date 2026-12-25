@@ -39,6 +39,7 @@ fn list() -> Vec<(&'static str, &'static AtomicBool)> {
     ];
     #[cfg(target_os = "linux")]
     l.extend([
+        ("gsr_times", &r::gsrtimes::OFF), // Linux: the pictures' own times, the sound starts with the first one
         ("x11_grab", &echo_core::linuxutil::X11GRAB_OFF), // the Flatpak's X11 grab
         ("x11_games", &r::X11_GAMES_OFF),                 // the Flatpak finds the game by the X11 window in front
     ]);

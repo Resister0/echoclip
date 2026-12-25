@@ -456,6 +456,8 @@ fn install_for(os_release: &str, immutable: bool, pkg: &str) -> String {
     let (f, d, a, z) = match pkg {
         "pulseaudio-utils" => ("pulseaudio-utils", "pulseaudio-utils", "libpulse", "pulseaudio-utils"),
         "ffmpeg" => ("ffmpeg-free", "ffmpeg", "ffmpeg", "ffmpeg"),
+        // the library Echo's player needs, not the program: Fedora, Debian and openSUSE have it in a package of its own
+        "mpv" => ("mpv-libs", "libmpv2", "mpv", "libmpv2"),
         p => (p, p, p, p),
     };
     if immutable {
@@ -469,7 +471,7 @@ fn install_for(os_release: &str, immutable: bool, pkg: &str) -> String {
         format!("sudo pacman -S {a}")
     } else if has("suse") || has("opensuse") {
         format!("sudo zypper install {z}")
-    } else if has("void") {
+    } else if has("void") && pkg != "mpv" {
         format!("sudo xbps-install -S {d}")
     } else {
         "with your package manager".to_string()
@@ -808,6 +810,11 @@ mod install_tests {
         assert_eq!(super::install_for("ID=cachyos\nID_LIKE=arch\n", false, "pulseaudio-utils"), "sudo pacman -S libpulse");
         assert_eq!(super::install_for("ID=\"opensuse-tumbleweed\"\nID_LIKE=\"opensuse suse\"\n", false, "wl-clipboard"), "sudo zypper install wl-clipboard");
         assert_eq!(super::install_for("ID=gentoo\n", false, "wl-clipboard"), "with your package manager");
+        // the player's library has another name on most systems
+        for (os, cmd) in [("ID=cachyos\nID_LIKE=arch\n", "sudo pacman -S mpv"), ("ID=nobara\nID_LIKE=\"rhel centos fedora\"\n", "sudo dnf install mpv-libs"),
+            ("ID=devuan\nID_LIKE=debian\n", "sudo apt install libmpv2"), ("ID=\"void\"\n", "with your package manager")] {
+            assert_eq!(super::install_for(os, false, "mpv"), cmd);
+        }
         assert_eq!(super::install_for("ID=bazzite\nID_LIKE=fedora\n", true, "wl-clipboard"), "or use Echo's Flatpak");
     }
 }

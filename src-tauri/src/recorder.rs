@@ -159,6 +159,7 @@ pub mod recstart; // pressing Record: how long a start is watched, a second pres
 #[cfg(test)]
 #[path = "recorder/savecases_tests.rs"]
 mod savecases_tests; // hard clips through the real recorder command and the real save
+#[path = "recorder/gsrtimes.rs"] pub mod gsrtimes; // Linux: the pictures' own times, and the sound starts with the first one
 #[path = "recorder/askagain.rs"]
 mod askagain; // a broken capture asks for a new start, the second one within a minute waits
 #[path = "recorder/reopen.rs"]

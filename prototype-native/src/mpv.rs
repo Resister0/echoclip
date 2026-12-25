@@ -289,7 +289,7 @@ fn open_lib() -> Result<libloading::Library, (String, Vec<String>)> {
     }
     // shown as "Can't play: ..." in the player; Linux: say which package brings it
     #[cfg(target_os = "linux")]
-    let hint = linux_hint(echo_core::linuxutil::immutable_os());
+    let hint = linux_hint(echo_core::linuxutil::immutable_os(), &echo_core::linuxutil::install_cmd("mpv"));
     #[cfg(not(target_os = "linux"))]
     let hint = " - updating the graphics driver usually fixes this";
     let what = if tried.iter().any(|t| t.ends_with("crashes with this graphics driver")) {
@@ -302,13 +302,17 @@ fn open_lib() -> Result<libloading::Library, (String, Vec<String>)> {
 
 /// Linux: what to do when libmpv didn't load. 21 Dec 2026: Bazzite / Silverblue / SteamOS don't install packages the
 /// usual way - a Bazzite player was told to install mpv-libs; the Flatpak has the player inside (like the recorder's
-/// message, screenshare.rs).
+/// message, screenshare.rs). `cmd` = this system's own command for it (linuxutil.rs `install_cmd`)
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-fn linux_hint(immutable: bool) -> &'static str {
+fn linux_hint(immutable: bool, cmd: &str) -> String {
     if immutable {
-        " - this system doesn't install programs the usual way: use Echo's Flatpak instead, it has the player built in (echoclip.link/download)"
+        " - this system doesn't install programs the usual way: use Echo's Flatpak instead, it has the player built in (echoclip.link/download)".into()
+    } else if cmd.starts_with("sudo apt") {
+        format!(" - {cmd} brings it (on Ubuntu 22.04, Debian 11 and older it's called libmpv1), then restart Echo")
+    } else if cmd.starts_with("sudo") {
+        format!(" - {cmd} brings it, then restart Echo")
     } else {
-        " - install mpv (Fedora/Nobara: mpv-libs, Ubuntu/Debian: libmpv2 or libmpv1, Arch: mpv)"
+        " - install mpv with its library (libmpv) from your package manager, then restart Echo".into()
     }
 }
 
@@ -1156,15 +1160,23 @@ mod tests {
 mod hint_tests {
     #[test]
     fn immutable_systems_are_sent_to_the_flatpak() {
-        assert!(super::linux_hint(true).contains("Flatpak"));
-        assert!(!super::linux_hint(true).contains("mpv-libs"), "no package they can't install");
-        assert!(super::linux_hint(false).contains("mpv-libs"));
+        let h = super::linux_hint(true, "or use Echo's Flatpak");
+        assert!(h.contains("Flatpak") && !h.contains("sudo"), "no package they can't install");
+    }
+
+    #[test]
+    fn the_player_names_this_systems_own_command() {
+        for (cmd, old) in [("sudo pacman -S mpv", false), ("sudo dnf install mpv-libs", false), ("sudo apt install libmpv2", true)] {
+            let h = super::linux_hint(false, cmd);
+            assert!(h.contains(cmd) && h.contains("libmpv1") == old, "{h}");
+        }
+        assert!(super::linux_hint(false, "with your package manager").contains("from your package manager"));
     }
 
     #[test]
     fn the_report_names_the_library_that_is_missing() {
         let gone = |n: &str| format!("{n}: {n}: cannot open shared object file: No such file or directory");
-        let text = |t: &[String]| format!("libmpv not found{} ({})", super::linux_hint(false), t.join("; "));
+        let text = |t: &[String]| format!("libmpv not found{} ({})", super::linux_hint(false, "sudo apt install libmpv2"), t.join("; "));
         // the AppImage on a small Debian: its own file is there and needs one the system lacks
         let tried = [gone("libmpv.so.2"), "/tmp/.mount_EchoAb12/usr/lib/libmpv.so.1: libva-wayland.so.2: cannot open shared object file: No such file or directory".to_string(), gone("libmpv.so")];
         assert_eq!(super::load_report(&text(&tried), &tried), ["libmpv not found",
