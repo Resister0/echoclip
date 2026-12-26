@@ -225,7 +225,7 @@ mod tests {
         use std::os::unix::fs::PermissionsExt;
         let at = place(5);
         discord(&at, Kind::Good);
-        std::fs::set_permissions(&at, std::fs::Permissions::from_mode(0)).unwrap();
+        std::fs::set_permissions(&at, std::fs::Permissions::from_mode(0o0)).unwrap();
         // SAFETY: getuid takes nothing and can't fail.
         if unsafe { libc_getuid() } != 0 { assert_eq!(call(&[at]).unwrap_err().len(), 1); }
     }

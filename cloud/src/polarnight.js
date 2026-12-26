@@ -41,9 +41,9 @@ export async function comparePolar(env, polar, t = Math.floor(Date.now() / 1000)
       there.push(...j.items);
     }
   } catch (e) {
-    const no = /40[13]$/.test(String(e && e.message));
+    const no = /403$/.test(String(e && e.message));
     console.log("polar: plans not compared", e && e.message);
-    return await once(env, "polar", `${no ? "scope" : "list"} ${week}`, t) ? { more: no ? "the token may not read subscriptions, so nobody checks whether somebody paid and got no plan. Polar > Settings > Developers: a token that also has subscriptions:read, then npx wrangler secret put POLAR_TOKEN" : "Polar's list couldn't be read, the plans weren't compared" } : null;
+    return await once(env, "polar", `${no ? "scope" : "list"} ${week}`, t) ? { more: no ? "the token may not read subscriptions, so nobody checks whether somebody paid and got no plan. Polar > Settings > Access Tokens > Update: tick subscriptions:read" : "Polar's list couldn't be read, the plans weren't compared" } : null;
   }
   const here = (await env.DB.prepare("SELECT COALESCE(paid_sub, polar_sub) AS paid_sub, paid_gb, paid_until, paid_ends, polar_at FROM users WHERE paid_sub IS NOT NULL OR polar_sub NOT LIKE 'gift:%'").all()).results || [], fresh = [];
   for (const d of differences(there, here, t)) if (await once(env, "polar", `differs ${d.id} ${week}`, t)) fresh.push(`${d.id} ${d.what}`);

@@ -204,6 +204,7 @@ return {
     ["Uploading"],
     ["sel", "Upload automatically", "You can upload other clips with the cloud button on a clip or in the player", [["Nothing", "Favourites", "Every new clip when the game closes", "Every new clip right away"], 1]],
     ["sw", "Free up space after uploading", "Removes clips from this PC after they've been uploaded automatically. They stay in your library and play from the cloud. Echo Cloud keeps a smaller copy.", 0],
+    ["sel", "Cloud limit", "Over this, the oldest clips from this PC are deleted from the cloud. Favourites, clips with a share link and clips from your other PCs stay.", [["Off", "5 GB", "10 GB", "25 GB", "50 GB", "100 GB", "250 GB", "500 GB", "1000 GB"], 0]],
     ["Share links"],
     ["sel", "Share links expire", "How long a new share link works. Anyone with the link can open the clip.", [["Never", "After 1 day", "After 7 days", "After 14 days", "After 30 days"], 0]],
     ["sw", "Watermark on share links", "Shows the Echo logo over the video on the share page and on the preview picture in Discord. Pick its style and size under Clips & Storage.", 1],

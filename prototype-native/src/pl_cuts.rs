@@ -91,6 +91,7 @@ pub fn cuts_secs(pl: &Play, d: f64) -> Vec<(f64, f64)> {
 /// E / Edit from the player: what to take into the editor (None = nothing to carry). Also ends the A-B loop of the
 /// trim, so the editor's own playback isn't held inside it.
 pub fn take_for_editor(a: &AppWindow, p: &Rc<RefCell<Player>>) -> Option<Carry> {
+    sound::reset(a); // the editor has its own rows for the sounds, and plays them the same way
     let pl = a.global::<Play>();
     let pb = p.borrow();
     let m = pb.mpv.as_ref()?;
@@ -186,4 +187,168 @@ pub fn wire(app: &AppWindow, player: Rc<RefCell<Player>>) {
         }
     });
     crate::idle::keep(t); // pauses while Echo is hidden in the tray
+}
+
+/// The list behind Trim > Audio (ui/tracks.slint): which sounds the open clip has, what was changed on them, and mpv playing it. What a
+/// change does to the sound and to the saved file is in pl_tracks.rs.
+pub mod sound {
+    use crate::pl_tracks::Mix;
+    use crate::{AppWindow, Play, Player, Snd, SndRow};
+    use slint::{ComponentHandle, Model, ModelRc, VecModel};
+    use std::path::{Path, PathBuf};
+    use std::{cell::RefCell, rc::Rc};
+
+    #[derive(Default)]
+    struct Open {
+        /// the clip the list was made for
+        clip: PathBuf,
+        mix: Mix,
+        /// the clip that is being read, and which reading it is: an older one's answer is dropped
+        reading: (PathBuf, u64),
+        /// the clip has sound of programs without a track of their own
+        others: bool,
+        /// mpv plays a changed mix now
+        set: bool,
+        player: Option<Rc<RefCell<Player>>>,
+    }
+    thread_local! {
+        static OPEN: RefCell<Open> = RefCell::new(Open::default());
+    }
+
+    /// what Save copy and Replace take along for `clip`
+    pub fn wanted(clip: &Path) -> Option<Mix> {
+        OPEN.with(|o| Some(o.borrow()).filter(|o| o.clip == clip && o.mix.changed()).map(|o| o.mix.clone()))
+    }
+
+    /// right before mpv loads a file: another clip has other tracks
+    pub fn before_load(m: &crate::mpv::Mpv, clip: &Path) {
+        let graph = wanted(clip).map(|x| x.preview()).unwrap_or_default();
+        OPEN.with(|o| {
+            let mut o = o.borrow_mut();
+            if o.set || !graph.is_empty() {
+                m.set("lavfi-complex", &graph);
+                o.set = !graph.is_empty();
+            }
+        });
+    }
+
+    /// a new clip, Cancel: everything as recorded
+    pub fn reset(a: &AppWindow) {
+        OPEN.with(|o| {
+            let mut o = o.borrow_mut();
+            (o.clip, o.mix, o.others) = Default::default();
+            o.reading = (PathBuf::new(), o.reading.1 + 1);
+        });
+        play();
+        show(a);
+    }
+
+    fn play() {
+        OPEN.with(|o| {
+            let mut o = o.borrow_mut();
+            let graph = o.mix.preview();
+            if !o.set && graph.is_empty() {
+                return;
+            }
+            let Some(p) = o.player.clone() else { return };
+            // main.rs holds the player while it opens a clip: before_load clears the old sounds then
+            let Ok(p) = p.try_borrow() else { return };
+            if let Some(m) = p.mpv.as_ref() {
+                m.set("lavfi-complex", &graph);
+                o.set = !graph.is_empty();
+            }
+        });
+    }
+
+    fn show(a: &AppWindow) {
+        let g = a.global::<Snd>();
+        OPEN.with(|o| {
+            let o = o.borrow();
+            let rows: Vec<SndRow> = o.mix.rows.iter().map(|r| SndRow { name: r.name.clone().into(), vol: r.vol as f32, mute: r.mute }).collect();
+            // the same rows are changed in place: a new list would make the slider anew under the mouse
+            let old = g.get_rows();
+            if old.row_count() == rows.len() && !rows.is_empty() {
+                rows.into_iter().enumerate().for_each(|(i, r)| old.set_row_data(i, r));
+            } else {
+                g.set_rows(ModelRc::new(VecModel::from(rows)));
+            }
+            g.set_changed(o.mix.changed());
+            g.set_whole(o.mix.made.unsure);
+            g.set_less(o.others && o.mix.leaves_others_out());
+        });
+    }
+
+    pub fn wire(app: &AppWindow, player: Rc<RefCell<Player>>) {
+        OPEN.with(|o| o.borrow_mut().player = Some(player.clone()));
+        let g = app.global::<Snd>();
+        let w = app.as_weak();
+        g.on_open(move || {
+            if let Some(a) = w.upgrade() {
+                open(&a, &player);
+            }
+        });
+        let w = app.as_weak();
+        g.on_set(move |i, vol, mute| {
+            let Some(a) = w.upgrade() else { return };
+            OPEN.with(|o| {
+                if let Some(r) = o.borrow_mut().mix.rows.get_mut(i.max(0) as usize) {
+                    (r.vol, r.mute) = ((vol as f64).clamp(0.0, 2.0), mute);
+                }
+            });
+            play();
+            show(&a);
+        });
+        let w = app.as_weak();
+        g.on_undo(move || {
+            let Some(a) = w.upgrade() else { return };
+            OPEN.with(|o| o.borrow_mut().mix.rows.iter_mut().for_each(|r| (r.vol, r.mute) = (1.0, r.out)));
+            play();
+            show(&a);
+        });
+    }
+
+    /// the list opens: which sounds the clip has is read once, on a thread of its own
+    fn open(a: &AppWindow, player: &Rc<RefCell<Player>>) {
+        let g = a.global::<Snd>();
+        let Some(c) = player.borrow().clip.and_then(|i| crate::LIB.with(|l| l.borrow().as_ref().map(|l| l.clip(i)))) else { return };
+        if OPEN.with(|o| o.borrow().clip == c.path || o.borrow().reading.0 == c.path) {
+            return;
+        }
+        g.set_rows(Default::default());
+        if c.cloud.is_some() {
+            return g.set_note("Download the clip first".into());
+        }
+        let Some(ff) = crate::sheets::ffmpeg() else { return g.set_note("This needs ffmpeg (Echo's copy wasn't found)".into()) };
+        g.set_note("Loading…".into());
+        let kept = c.thumbs.join(format!("{}.edsound.json", c.path.file_stem().unwrap_or_default().to_string_lossy()));
+        let (w, clip) = (a.as_weak(), c.path.clone());
+        let mine = OPEN.with(|o| {
+            let mut o = o.borrow_mut();
+            o.reading = (clip.clone(), o.reading.1 + 1);
+            o.reading.1
+        });
+        std::thread::spawn(move || {
+            let tracks = crate::edrender::probe(&ff, &clip).3;
+            let s = crate::ed_sound::of(&ff, &clip, tracks, &kept);
+            let mix = Mix::of(tracks, &s.levels, &s.apps, crate::mixfind::made(&ff, &clip, tracks));
+            let _ = slint::invoke_from_event_loop(move || {
+                let Some(a) = w.upgrade() else { return };
+                // another clip meanwhile, or Cancel and the list opened anew
+                if !OPEN.with(|o| o.borrow().reading == (clip.clone(), mine)) {
+                    return;
+                }
+                OPEN.with(|o| o.borrow_mut().reading.0 = PathBuf::new());
+                let now = a.global::<Play>().get_trimming().then(|| OPEN.with(|o| o.borrow().player.clone())).flatten().and_then(|p| p.borrow().clip);
+                if now.and_then(|i| crate::LIB.with(|l| l.borrow().as_ref().map(|l| l.clip(i).path.clone()))).as_ref() != Some(&clip) {
+                    return;
+                }
+                a.global::<Snd>().set_note(if mix.rows.is_empty() { "No sound in this clip" } else { "" }.into());
+                OPEN.with(|o| {
+                    let mut o = o.borrow_mut();
+                    (o.clip, o.mix, o.others) = (clip, mix, s.other);
+                });
+                show(&a);
+            });
+        });
+    }
 }

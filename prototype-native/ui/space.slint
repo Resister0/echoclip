@@ -572,7 +572,7 @@ export component SpaceLayer inherits Rectangle {
                             clicked => { root.drop("sort", self.absolute-position.x, self.absolute-position.y); }
                         }
                         IconBtn {
-                            y: (parent.height - self.height) / 2;
+                            cross-axis-self-alignment: center;
                             icon: Ic.x;
                             tip: Tr.t("Close");
                             clicked => { root.close(); }

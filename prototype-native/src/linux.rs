@@ -61,14 +61,18 @@ fn in_own_service(cgroup: &str) -> bool {
     cgroup.lines().filter_map(|l| l.rsplit(':').next()).any(|p| p.rsplit('/').next().is_some_and(|last| last.ends_with(".service")))
 }
 
+/// a new Echo has to be started outside of this one's systemd service, or it ends with it
+pub fn needs_own_scope() -> bool {
+    in_own_service(&std::fs::read_to_string("/proc/self/cgroup").unwrap_or_default()) && Path::new("/usr/bin/systemd-run").exists()
+}
+
 /// 16 Dec 2026: starts the new Echo of an update or restart so it outlives this one. Started from the autostart entry
 /// Echo runs as a systemd service on many desktops; on systemd 249 (Ubuntu 22.04) that service ends when its main
 /// process quits and takes everything in it along, the new Echo too. Then the new Echo gets its own scope; if
 /// systemd-run fails at once (no user bus), a plain start. True = the new Echo runs.
 pub fn spawn_new_echo(exe: &Path, args: &[String]) -> bool {
     no_inherit_fds(); // 12 Nov 2026: the new Echo doesn't keep this run's AppImage runtime alive
-    let cg = std::fs::read_to_string("/proc/self/cgroup").unwrap_or_default();
-    if in_own_service(&cg) && Path::new("/usr/bin/systemd-run").exists() {
+    if needs_own_scope() {
         if let Ok(mut c) = std::process::Command::new("/usr/bin/systemd-run")
             .args(["--user", "--scope", "--collect", "--quiet", "--"])
             .arg(exe)

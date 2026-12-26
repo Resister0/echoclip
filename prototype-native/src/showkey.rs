@@ -336,6 +336,6 @@ mod tests {
     fn id_is_free() {
         // the other ids beyond seconds (rec_core BOOKMARK / SESSION / MIC_MUTE) and real clip lengths
         assert!(![u32::MAX, u32::MAX - 1, u32::MAX - 2].contains(&SHOW));
-        assert!(SHOW > 100_000);
+        const { assert!(SHOW > 100_000) };
     }
 }

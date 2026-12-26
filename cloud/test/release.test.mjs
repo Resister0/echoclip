@@ -45,3 +45,18 @@ test("a link made with the first watermark shows the link logo", async () => {
   assert.match(await page("plain001"), /class="wm" src="\/wm\/link\.png"/);
   assert.match(await page("plain002"), /class="wm" src="\/wm\/echo\.png"/);
 });
+
+test("the update card leaves out a paused version: what was taken back isn't promised", async () => {
+  nothingElse();
+  out(s, "2.0.72");   // the number of the first test: the server keeps the newest one for a while
+  await s.get("/changes");   // makes the table and its columns
+  for (const [v, paused] of [["2.0.71", 1], ["2.0.70", 0], ["2.0.69", 0]])
+    s.db.prepare("INSERT OR REPLACE INTO releases (version, notes, at, paused) VALUES (?, ?, ?, ?)").run(v, `text of ${v}`, 1700000000 + Number(v.slice(4)), paused);
+  const seen = async (q) => (await (await s.get(`/changes${q}`)).json()).releases.map((r) => r.version);
+  assert.deepEqual(await seen("?since=2.0.69"), ["2.0.72", "2.0.70"]);
+  // the list of everything still has it
+  assert.ok((await seen("")).includes("2.0.71"));
+  // the newest one stays, paused or not: who has it reads what's in it
+  s.db.prepare("UPDATE releases SET paused = 1 WHERE version = '2.0.72'").run();
+  assert.deepEqual(await seen("?since=2.0.70"), ["2.0.72"]);
+});

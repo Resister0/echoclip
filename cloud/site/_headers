@@ -31,6 +31,14 @@
 /apple-touch-icon.png
   Cache-Control: public, max-age=86400
 
+# the language menu's flags, asked for at the first opening (echo.css has the version)
+/flags.svg
+  Cache-Control: public, max-age=2592000
+
+# game icons for the Discord status (cloud/tools/game_icons.py): a changed icon gets a new name
+/game-icons/*.png
+  Cache-Control: public, max-age=2592000
+
 # fonts: kept 30 days, so moving between pages never shows the fallback font while the browser asks again (it did with
 # max-age=0). A changed font gets a new file name.
 /fonts/*

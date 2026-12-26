@@ -1,0 +1,102 @@
+// Trim > Audio in the player: a row for each sound of the clip with its volume and a mute button (pl_tracks.rs).
+import { T, MenuIn, Btn } from "theme.slint";
+import { ESlider, MuteBtn } from "edpanel.slint";
+import { Tr } from "i18n.slint";
+
+export struct SndRow { name: string, vol: float, mute: bool }
+
+export global Snd {
+    in-out property <[SndRow]> rows;
+    in-out property <string> note;      // instead of the rows: still listening, no sound, only in the cloud
+    in-out property <bool> changed;
+    in-out property <bool> less;        // the new mix leaves out programs without a track of their own
+    in-out property <bool> whole;       // one row for all of it: the tracks don't explain the mix
+    callback open();
+    callback set(int, float, bool);     // row, volume 0..2, muted
+    callback undo();
+}
+
+component Undo inherits Rectangle {
+    width: t.preferred-width;
+    height: 20px;
+    ta := TouchArea { mouse-cursor: pointer; clicked => { Snd.undo(); } }
+    t := Text { text: Tr.t("Reset"); font-size: T.fs-s; font-weight: 600 + T.fw; color: ta.has-hover ? T.text : T.accent2; vertical-alignment: center; }
+}
+
+component SoundRow inherits VerticalLayout {
+    in property <SndRow> r;
+    in property <int> i;
+    property <float> now: r.vol;
+    changed r => { self.now = self.r.vol; }
+    spacing: 2px;
+    HorizontalLayout {
+        spacing: 8px;
+        height: 20px;
+        Text { text: Tr.t(root.r.name); font-size: T.fs-s; font-weight: 600 + T.fw; color: root.r.mute ? T.muted : T.text; overflow: elide; vertical-alignment: center; horizontal-stretch: 1; }
+        Text { text: root.r.mute ? Tr.t("Muted") : round(root.now * 100) + " %"; font-size: T.fs-s; font-family: root.r.mute ? "" : "JetBrains Mono"; color: root.r.mute ? T.muted : T.accent2; vertical-alignment: center; }
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        height: 22px;
+        ESlider {
+            hi: 2;
+            value: root.r.vol;
+            opacity: root.r.mute ? 0.45 : 1;
+            horizontal-stretch: 1;
+            moved(v) => { root.now = v; }
+            commit(v) => { Snd.set(root.i, v, false); }
+            reset => { Snd.set(root.i, 1, false); }
+        }
+        MuteBtn { on: root.r.mute; clicked => { Snd.set(root.i, root.r.vol, !root.r.mute); } }
+    }
+}
+
+export component SoundMenu inherits MenuIn {
+    width: 300px;
+    height: l.preferred-height;
+    background: T.panel;
+    border-radius: T.r-l;
+    border-width: 1phx;
+    border-color: T.line;
+    drop-shadow-blur: 40px;
+    drop-shadow-offset-y: 14px;
+    drop-shadow-color: #000000aa;
+    TouchArea { }
+    l := VerticalLayout {
+        padding: 14px;
+        spacing: 12px;
+        HorizontalLayout {
+            height: 20px;
+            Text { text: Tr.t("Audio mixer"); font-size: T.fs-m; font-weight: 600 + T.fw; color: T.text; overflow: elide; vertical-alignment: center; horizontal-stretch: 1; }
+            if Snd.changed: Undo { }
+        }
+        for r[i] in Snd.rows: SoundRow { r: r; i: i; }
+        if Snd.rows.length == 0: Text { text: Tr.t(Snd.note); font-size: T.fs-s; color: T.muted; wrap: word-wrap; }
+        if Snd.whole: Text { text: Tr.t("The sounds in this video can't be changed one by one"); font-size: T.fs-s; color: T.muted; wrap: word-wrap; }
+        if Snd.less: Text { text: Tr.t("Other sounds, like notifications, are left out"); font-size: T.fs-s; color: T.muted; wrap: word-wrap; }
+    }
+}
+
+// the button in the Trim bar
+export component SoundBtn inherits Rectangle {
+    in property <bool> word;    // there is room for the word, else the speaker
+    width: b.width;
+    b := Btn {
+        y: 3px;
+        small: true;
+        active: Snd.changed;
+        text: root.word ? Tr.t("Audio") : "";
+        icon: root.word ? "" : "M3.5 9.5h3l4.5-4v13l-4.5-4h-3z M15 9.2a4 4 0 0 1 0 5.6 M17.8 6.5a7.8 7.8 0 0 1 0 11";
+        tip: Tr.t("Volume of each app");
+        clicked => { Snd.open(); pop.show(); }
+    }
+    // a real popup: a plain rectangle would sit behind the video window on Windows
+    pop := PopupWindow {
+        x: (root.width - self.width) / 2;
+        y: - self.height - 10px;
+        width: m.width;
+        height: m.height;
+        close-policy: close-on-click-outside;
+        m := SoundMenu { }
+    }
+}

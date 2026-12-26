@@ -33,6 +33,9 @@ struct Ks {
 }
 
 fn open() -> Result<Ks, String> {
+    // 26 Dec 2026: a test's own cloud password landed in the desktop's real keyring, over the one that opens the saved logins.
+    // A scratch home doesn't help (the bus is found without its address too), so a test never gets a keyring.
+    if cfg!(test) { return Err("no keyring in tests".into()); }
     let conn = Connection::new_session().map_err(|e| e.to_string())?;
     let p = conn.with_proxy(DEST, "/org/freedesktop/secrets", T);
     let (_, session): (Variant<Box<dyn RefArg>>, Path<'static>) =
@@ -164,5 +167,15 @@ pub fn delete(name: &str) {
             let r: Result<(Path<'static>,), _> = k.conn.with_proxy(DEST, item, T).method_call("org.freedesktop.Secret.Item", "Delete", ());
             if let Ok((p,)) = r { let _ = k.prompt(&p); }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_test_never_reaches_the_real_keyring() {
+        assert!(!super::available());
+        assert!(super::store("echo_test_only", "x").is_err());
+        assert_eq!(super::load("echo_test_only"), Err(super::Miss::Unavailable));
     }
 }

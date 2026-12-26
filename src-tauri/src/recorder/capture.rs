@@ -453,7 +453,7 @@ fn gpu_input(i: usize, stop: &Arc<AtomicBool>, _failed: &Arc<AtomicBool>, cfg: &
         let _ = fs::remove_file(&n2);
     });
     let name = name.to_string_lossy().into_owned();
-    Some((super::gsrtimes::input(container, &name, cfg.fps), name))
+    Some((super::gsrtimes::input(container, &name, cfg.fps, grab_kbps), name))
 }
 
 #[cfg(not(any(windows, target_os = "linux")))]

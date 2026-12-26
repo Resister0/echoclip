@@ -430,6 +430,8 @@ impl Recorder {
         let mut st = self.cloud_state();
         st.keep_remote.remove(&rel);
         st.no_upload.remove(&rel);
+        let before = st.files.iter().any(|f| f.rel == rel);
+        st.own.sent(&rel, now_unix(), before);
         st.dups.remove(&rel);
         if kept_share_only { st.share_only.insert(rel.clone()); } else { st.share_only.remove(&rel); }
         // remember any copy (not only Echo Cloud's smaller one) - "Free up space" compared the AV1

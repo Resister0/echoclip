@@ -116,7 +116,8 @@ export async function keyOfLink(env, user, id) {
 }
 export async function myLinks(env, user, premium) {
   const rows = ((await env.DB.prepare("SELECT * FROM shares WHERE user_id = ? AND kind != 'image' AND (expires = 0 OR expires > ?) ORDER BY created DESC LIMIT 1000").bind(user.id, now()).all()).results) || [];
-  return { premium, links: rows.map(view), ...(premium ? await numbers(env, user.id) : {}) };
+  // more = the list is cut: Echo's Cloud limit then deletes nothing, it can't see every link
+  return { premium, links: rows.map(view), more: rows.length >= 1000, ...(premium ? await numbers(env, user.id) : {}) };
 }
 export async function linkNumbers(env, user, premium, id) {
   if (!premium) return { error: "The numbers of a clip are part of Echo Premium", status: 402 };

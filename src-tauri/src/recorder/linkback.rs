@@ -24,6 +24,19 @@ fn rel_of_link(path: &str, by_path: &std::collections::HashMap<String, String>) 
 }
 
 impl Recorder {
+    /// the clips that have a link in the account now; none without an Echo Cloud account
+    pub(super) fn account_links(&self) -> Result<Vec<String>, String> {
+        let cfg = self.settings();
+        if cfg.ec_token.is_empty() {
+            return Ok(vec![]);
+        }
+        let v = ec_call(&ec_api(&cfg), "GET", "/my/links", &cfg.ec_token, None)?;
+        // the server sends the newest 1,000: a full list says nothing about the older ones
+        let links = v["links"].as_array().filter(|l| l.len() < 1000 && v["more"] != true).ok_or("no list of links")?;
+        let by_path = self.cloud_state().files.into_iter().filter(|f| !f.path.is_empty()).map(|f| (f.path, f.rel)).collect();
+        Ok(links.iter().filter_map(|l| rel_of_link(l["path"].as_str()?, &by_path)).collect())
+    }
+
     /// Echo Cloud links -> links.json; how many came back. Ok(0) = nothing to do (or done for this sign-in already).
     pub fn ec_links_restore(&self) -> Result<usize, String> {
         let cfg = self.settings();

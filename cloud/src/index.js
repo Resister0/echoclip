@@ -29,9 +29,11 @@ import { writeProfile } from "./profilewrite.js";
 /// pages the Worker makes with the site's own header and footer: its stylesheets, its scripts and the theme line before them
 const SITE_CSP = "default-src 'none'; script-src 'self' 'sha256-ixmgL8FRSqbaZ57vH9PG6ncXs4GVVUtMnUxtOdfhEv4='; connect-src 'self'; media-src 'self' blob:; img-src 'self' data: blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; manifest-src 'self'; base-uri 'none'; form-action 'none'";
 import { peopleList, peopleRoutes } from "./people.js";
+import { weekBest } from "./frontclips.js";
 import { DISCORD_COLUMNS, DISCORD_TABLES, OUT_COLUMNS, botLink, botRoles, discordOf, discordStart, discordUnlink, roleDone, roleGoes, rolesDue } from "./discord.js";
 import { HAND_TABLES, handMake, handPage, handUse, safeNext } from "./hand.js";
 import { ERR_TABLES, errorRoutes } from "./errreports.js";
+import { BYE_TABLES, goodbyeRoutes, oldGoodbyes } from "./goodbye.js";
 import { WEBUSE_TABLES, noteSigned, profileRoutes, webUse } from "./webuse.js";
 import { DISCORD_AUTH_COLUMNS, DISCORD_AUTH_TABLES, discordRoutes } from "./discordauth.js";
 import { INVITE_COLUMNS, INVITE_ROW_COLUMNS, INVITE_TABLES, inviteForApp, dueInvite, inviteGoes, inviteRoutes, invitesDaily, openInvite, countInvite } from "./invites.js";
@@ -43,6 +45,7 @@ import { OVER_GRACE_DAYS, enforceQuota } from "./overplan.js";
 import { switchPlanRoutes } from "./planswitch.js";
 import { polarWebhook } from "./polarhook.js";
 import { comparePolar } from "./polarnight.js";
+import { disputesNight } from "./polarnums.js";
 import { MONTHS, intervalOf } from "./interval.js";
 import { SETTINGS_COLUMNS, settingsRoutes } from "./settings.js";
 import { gateHtml, goneHtml, messageHtml, reportForm, reportResult, shell } from "./pages.js";
@@ -62,8 +65,9 @@ import { backupDb } from "./backup.js";
 import { mailWatch, nightRun, noRoom } from "./nightly.js";
 import { dropClips, expiredLinks, strayCopies, tonight } from "./nightclean.js";
 import { adminStatsRoutes } from "./adminstats.js";
+import { apart } from "./statcache.js";
 import { asked, keepBuilds, withBuilds } from "./skipped.js";
-import { syncReleasesIn } from "./relsync.js";
+import { relNotes, syncReleasesIn } from "./relsync.js";
 import { polarSigOk } from "./polarsig.js";
 import { SWAP_STALE_COLUMN, endStale, hiddenPlays, oldContentGoes } from "./stalecopy.js";
 import { fixedFlag, updateUrl } from "./updurl.js"; // 16 Dec 2026: updates download the fixed copy
@@ -98,7 +102,7 @@ import { WorkerEntrypoint } from "cloudflare:workers";
 //   ACCOUNT_ID             Cloudflare account id
 //   PARENT_ACCESS_KEY_ID   access key id of an R2 API token (Object Read & Write on echo-cloud)
 //   RESEND_KEY             Resend API key for the sign-in emails (without it the code is only logged: wrangler tail)
-//   POLAR_TOKEN            Polar organization access token (products:read, checkouts:write, customer_sessions:write)
+//   POLAR_TOKEN            Polar organization access token (products:read, checkouts:write, customer_sessions:write, subscriptions:read, metrics:read, payments:read, disputes:read)
 //   POLAR_WEBHOOK_SECRET   secret of the Polar webhook pointing at https://echoclip.link/polar/webhook
 //   RELEASE_KEY            (optional) long random string; the public build sends it with POST /release/push
 //   ADMIN_EMAIL            (optional) the one email that can sign in to echoclip.link/admin with an email code
@@ -1117,9 +1121,9 @@ const NIGHT = {
   first: [
     ["alerts that waited", lateAlerts], ["tables", migrate], ["backup", (env) => backupDb(env)], ["expired links", (env) => expiredLinks(env, isShareCopy)], ["swapped files", cleanupSwaps], ["stray share copies", (env) => strayCopies(env)],
     ["Lasso pictures without a link", cleanupLassoOrphans], ["unfinished uploads", cleanupMulti], ["suspensions", liftOld], ["comments", cleanSocial], ["numbers", cleanNumbers],
-    ["logs", cleanupLogs], ["visits", cleanupStats], ["old rows", (env) => dailyTidy(env)], ["games with two names", oneNameEach], ["invites", (env) => invitesDaily(env, freeBytes(env))], ["tips", (env) => tipsDaily(env)],
+    ["logs", cleanupLogs], ["why Echo was removed", (env) => oldGoodbyes(env)], ["visits", cleanupStats], ["old rows", (env) => dailyTidy(env)], ["games with two names", oneNameEach], ["invites", (env) => invitesDaily(env, freeBytes(env))], ["tips", (env) => tipsDaily(env)],
     ["best clips", (env) => pickTops(env)], ["plan end mails", (env) => planEndDaily(env, freeBytes(env) / GB, (to, subject, text) => plainMail(env, to, subject, text))],
-    ["given plans", endGifts], ["paid plans", (env) => latePlans(env)], ["plan payments", (env) => unseenPayments(env)], ["plans at Polar", (env) => comparePolar(env, polar)], ["accounts over their plan", (env) => enforceQuota(env, { migrate, usage, mail: plainMail, firstUpload })], ["release list", syncReleases, { quiet: true }], ["search engines", indexNow, { quiet: true }],
+    ["given plans", endGifts], ["paid plans", (env) => latePlans(env)], ["plan payments", (env) => unseenPayments(env)], ["plans at Polar", (env) => comparePolar(env, polar)], ["disputed payments", (env) => disputesNight(env, polar)], ["accounts over their plan", (env) => enforceQuota(env, { migrate, usage, mail: plainMail, firstUpload })], ["release list", syncReleases, { quiet: true }], ["search engines", indexNow, { quiet: true }],
   ],
   later: [
     ["alerts that waited", lateAlerts], ["sonela.app", () => hubDaily()], ["deleted clips", (env) => binDaily(env, BIN_LIB)], ["version alerts", (env) => runAlerts(env)], ["new accounts", (env) => runNewAccWatch(env)], ["server errors", (env) => runErrors(env)],
@@ -1468,7 +1472,7 @@ async function perfStats(env, path = "gpu") {
     // cost far more CPU - kept apart from the zero-copy numbers; the "Capture path" table shows both side by side.
     const GPU = (path === "cpu" ? "AND enc LIKE '%(CPU copy)%'" : "AND (enc IS NULL OR enc NOT LIKE '%(CPU copy)%')");
     const pathCol = "CASE WHEN enc LIKE '%(CPU copy)%' THEN 'CPU copy fallback' WHEN enc IS NULL OR enc = '' THEN 'Not recording / unknown' ELSE 'Zero-copy GPU' END";
-    // one round trip: per table the all-states rows + the per-state rows, then the totals
+    // per table the all-states rows + the per-state rows, then the totals
     const qs = [];
     for (const col of Object.values(cols)) {
       qs.push(env.DB.prepare(`SELECT ${col} AS k, ${agg} FROM perf WHERE day >= ? ${GPU} GROUP BY ${col} ORDER BY pcs DESC, mins DESC LIMIT 20`).bind(from));
@@ -1491,7 +1495,7 @@ async function perfStats(env, path = "gpu") {
     // of the report, so a heavy setup shows why without the player sending a log (admin "Heavy in the tray")
     qs.push(env.DB.prepare(`SELECT at, os, ver, cpu, gpu, ram, cores, osname, res, fps, enc, m, mp, c, cp, rm, rc, n, rn, g, gp, cc, state, ce, rce, encn, xr, xj, xu, xc, xa, pdec, aud
       FROM perf WHERE day >= ? AND state = 'tray' AND c >= 10 AND n >= 60 ORDER BY c DESC LIMIT 40`).bind(from));
-    const res = (await env.DB.batch(qs)).map((r) => (r && r.results) || []);
+    const res = await apart(qs);
     const median = (xs) => { const v = xs.filter((x) => x != null).sort((a, b) => a - b); if (!v.length) return null;
       const m = v.length >> 1; return Math.round((v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2) * 100) / 100; };
     const b = Object.keys(cols).length * 2; // the totals etc. come after the per-column tables
@@ -1886,7 +1890,7 @@ async function setUpTables(env) {
     ...LINK_TABLES.map((q) => env.DB.prepare(q)),
     ...SOCIAL_TABLES.map((q) => env.DB.prepare(q)),
     ...DISCORD_TABLES.map((q) => env.DB.prepare(q)),
-    ...HAND_TABLES.map((q) => env.DB.prepare(q)), ...[...WEBUSE_TABLES, ...ERR_TABLES].map((q) => env.DB.prepare(q)),
+    ...HAND_TABLES.map((q) => env.DB.prepare(q)), ...[...WEBUSE_TABLES, ...ERR_TABLES, ...BYE_TABLES].map((q) => env.DB.prepare(q)),
     ...DISCORD_AUTH_TABLES.map((q) => env.DB.prepare(q)), ...ZONE_TABLES.map((q) => env.DB.prepare(q)),
     // light profiles: a name, picture, bio and colour, up to 6 pinned share links, and who you follow
     env.DB.prepare("CREATE TABLE IF NOT EXISTS profiles (user_id TEXT PRIMARY KEY, handle TEXT NOT NULL UNIQUE, name TEXT, bio TEXT, color TEXT, avatar INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL, updated INTEGER NOT NULL)"),
@@ -2617,7 +2621,7 @@ async function releasePush(req, env) {
   const verOk = channel === "stable" ? /^\d+\.\d+\.\d+$/.test(v) : new RegExp(`^\\d+\\.\\d+\\.\\d+(-${channel}\\.\\d+)?$`).test(v);
   if (!verOk || !Array.isArray(b.files)) return fail("bad release", 400);
   const repo = publicRepo(env), sigs = b.sigs || {}, tag = CHANNEL_TAG[channel];
-  const notes = String(b.notes || "").split("\n")[0].trim().slice(0, 600);
+  const notes = relNotes(String(b.notes || "").split("\n")[0]);
   const assets = b.files.map(String).filter((n) => /^[A-Za-z0-9._-]{1,80}$/.test(n)).map((n) => ({
     id: `push:${channel}:${v}:${n}`, name: n, sig_text: typeof sigs[n] === "string" ? sigs[n].trim().slice(0, 4000) : undefined,
     browser_download_url: `https://github.com/${repo}/releases/download/${tag}/${encodeURIComponent(n)}` }));
@@ -2702,7 +2706,7 @@ async function adminRelease(req, env) {
   await releaseCols(env);
   const row = await env.DB.prepare("SELECT version FROM releases WHERE version = ?").bind(v).first();
   if (!row) return fail("Version not found", 404);
-  if (typeof b.notes === "string") await env.DB.prepare("UPDATE releases SET notes = ? WHERE version = ?").bind(b.notes.trim().slice(0, 600), v).run();
+  if (typeof b.notes === "string") await env.DB.prepare("UPDATE releases SET notes = ? WHERE version = ?").bind(relNotes(b.notes), v).run();
   if (b.paused !== undefined) await env.DB.prepare("UPDATE releases SET paused = ? WHERE version = ?").bind(b.paused ? 1 : 0, v).run();
   changesSynced = 0;
   return json({ ok: true });
@@ -2896,13 +2900,13 @@ async function changesList(env, since) {
     try { await syncReleases(env); } catch (e) { console.log("changes: sync failed", e && e.message); }
   }
   let rows = [];
-  try { await releaseCols(env); rows = ((await env.DB.prepare("SELECT version, notes, at, built FROM releases ORDER BY at DESC LIMIT 200").all()).results) || []; } catch { /* table not there yet */ }
+  try { await releaseCols(env); rows = ((await env.DB.prepare("SELECT version, notes, at, built, paused FROM releases ORDER BY at DESC LIMIT 200").all()).results) || []; } catch { /* table not there yet */ }
   // only versions that really came out (a build can fail after its commit)
   const latestRel = await releaseOf(env, publicRepo(env)).catch(() => null);
   const latest = relVersion(latestRel);
   // the commit list (GitHub API) can fail; the newest release's own notes keep the changelog current
   if (latest && !rows.some((x) => x.version === latest)) {
-    const notes = (((latestRel.body || "").match(/Built from: (.*)/) || [])[1] || "").trim().slice(0, 600);
+    const notes = relNotes(((latestRel.body || "").match(/Built from: (.*)/) || [])[1]);
     const at = Math.floor(Date.parse(latestRel.published_at || latestRel.created_at || "") / 1000) || now();
     if (notes) {
       rows.push({ version: latest, notes, at });
@@ -2924,7 +2928,8 @@ async function changesList(env, since) {
     if (between.length && between.every((x) => String(x.notes || "").trim().startsWith("#")))
       list[0] = { ...top, version: latest, real: top.version };
   }
-  if (since) list = list.filter((x) => newer(x.real || x.version, since));
+  // Echo's update card: a paused version may have been taken back (ci/go-back.py), so its changes aren't promised
+  if (since) list = list.filter((x) => newer(x.real || x.version, since) && (!x.paused || x.version === latest));
   return { latest, list: list.slice(0, 60) };
 }
 
@@ -3230,7 +3235,7 @@ const { open: DISCORD_OPEN, signed: DISCORD_SIGNED } = discordRoutes({ cleanEmai
 // the admin page's code only goes out through sonela.app, to a signed-in admin (HubStats.adminFiles reads it directly)
 const ADMIN_JS_GONE = Object.fromEntries(["/admin.js", "/admin-pages.js", "/admin-badges.js"].flatMap((p) => ["GET", "HEAD"].map((m) => [`${m} ${p}`, (req, env) => notFound(req, env)])));
 const EARLY_ROUTES = healthRoutes({ json, migrate, LASSO_PROTOCOL });
-const ROUTES = { ...appPageRoutes({ ...PAGE_LIB, json, fail, allow, netOf }), ...appCommunityRoutes({ json, fail, allow, netOf, badgesFor, sha256 }), ...thanksRoutes({ polar, planName, allow, netOf }), ...tipRoutes({ userFromToken, isAdminEmail, allow, netOf, body, json, fail }), ...DISCORD_OPEN, ...errorRoutes({ json, fail, allow, netOf }), ...ADMIN_JS_GONE, ...adminStatsRoutes({ adminDenied, migrate, statSpan, zoneOf, peopleList, siteStats, appStats, zoneFirst, perfStats, installStats, releaseList, webUse, json, GB, ghFetch }), ...switchRoutes({ adminDenied, body, json, fail }), ...ticketRoutes({ adminDenied, body, json, fail, log: modLog }), ...devCodeRoutes({ adminDenied, body, json, fail }), ...badgeRoutes({ adminDenied, body, json, fail, badgeSet, log: modLog }), ...peopleRoutes({ freeBytes, adminDenied, userFromToken, body, json, fail, modLog, discordUnlink, deleteAccount, isAdminEmail, reasons: () => REPORT_REASONS }), ...staffRoutes({ modFrom, json, fail, body, allow, modLog, discordUnlink, deleteAccount, isAdminEmail }), "GET /plans": async (req, env, url) => (/text\/html/.test(req.headers.get("accept") || "") ? Response.redirect(`${url.origin}/pricing`, 302) : json({ plans: await plans(env) })),
+const ROUTES = { ...appPageRoutes({ ...PAGE_LIB, json, fail, allow, netOf }), ...appCommunityRoutes({ json, fail, allow, netOf, badgesFor, sha256 }), ...thanksRoutes({ polar, planName, allow, netOf }), ...tipRoutes({ userFromToken, isAdminEmail, allow, netOf, body, json, fail }), ...DISCORD_OPEN, ...errorRoutes({ json, fail, allow, netOf }), ...goodbyeRoutes({ json, fail, allow, netOf }), ...ADMIN_JS_GONE, ...adminStatsRoutes({ adminDenied, migrate, statSpan, zoneOf, peopleList, siteStats, appStats, zoneFirst, perfStats, installStats, releaseList, webUse, json, GB, ghFetch, polar }), ...switchRoutes({ adminDenied, body, json, fail }), ...ticketRoutes({ adminDenied, body, json, fail, log: modLog }), ...devCodeRoutes({ adminDenied, body, json, fail }), ...badgeRoutes({ adminDenied, body, json, fail, badgeSet, log: modLog }), ...peopleRoutes({ freeBytes, adminDenied, userFromToken, body, json, fail, modLog, discordUnlink, deleteAccount, isAdminEmail, reasons: () => REPORT_REASONS }), ...staffRoutes({ modFrom, json, fail, body, allow, modLog, discordUnlink, deleteAccount, isAdminEmail }), "GET /plans": async (req, env, url) => (/text\/html/.test(req.headers.get("accept") || "") ? Response.redirect(`${url.origin}/pricing`, 302) : json({ plans: await plans(env) })),
   "POST /polar/webhook": (req, env) => polarWebhook(req, env, HOOK(env)) };
 // the change-email mails: plainMail (reply goes to support); without RESEND_KEY (dev) a code is only logged and counts as sent
 const settingsMail = async (env, to, subject, text, code) => (!env.RESEND_KEY && code ? (console.log(`email change code for ${to}: ${code}`), true) : plainMail(env, to, subject, text));
@@ -3272,6 +3277,7 @@ export class BotLink extends WorkerEntrypoint {
   async roles(discordId, roles) { await migrate(this.env); return botRoles(this.env, discordId, roles); }
   async rolesDue() { await migrate(this.env); return rolesDue(this.env, (u) => premium(this.env, u)); }
   async roleDone(discordId, role, on) { await migrate(this.env); return roleDone(this.env, discordId, role, on); }
+  async weekBest() { await migrate(this.env); return weekBest(this.env); }
 }
 
 const app = {

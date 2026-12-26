@@ -327,6 +327,12 @@ pub fn fill(a: &AppWindow, lib: &Rc<LibModel>, refill: Rc<dyn Fn()>) {
     }
 }
 
+/// another video took this clip's place (Replace): its length, size and format are asked again. Home kept showing the old ones
+pub fn new_file(path: &std::path::Path) {
+    DET.with(|d| d.borrow_mut().remove(path));
+    later::fill();
+}
+
 fn details(a: &AppWindow, lib: &LibModel, idx: usize) {
     let c = lib.clip(idx);
     let h = a.global::<HomeState>();

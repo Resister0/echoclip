@@ -121,12 +121,10 @@ export component StorePlayer inherits Rectangle {
                 }
             }
             HorizontalLayout {
-                y: vid.height + (Ecm.pv-tight ? 4px : 54px);
-                height: 48px;
+                y: vid.height + (Ecm.pv-tight ? 10px : 60px);
+                height: 36px;
                 padding-left: 8px;
                 padding-right: 10px;
-                padding-top: 6px;
-                padding-bottom: 6px;
                 spacing: 4px;
                 BarPlay { }
                 Rectangle { width: 2px; }
@@ -135,11 +133,11 @@ export component StorePlayer inherits Rectangle {
                     Text { text: " / " + Play.dur-text; font-family: "JetBrains Mono"; font-size: T.fs-m; color: T.muted; vertical-alignment: center; }
                 }
                 Rectangle { horizontal-stretch: 1; }
-                if !Ecm.pv-tight: VolLbl { y: 7px; }
+                if !Ecm.pv-tight: VolLbl { y: 1px; }
                 VolTicks { }
                 Rectangle { width: 6px; }
                 Cb {
-                    y: 7px;
+                    y: 1px;
                     icon: "M4 9V6.5A2.5 2.5 0 0 1 6.5 4H9 M15 4h2.5A2.5 2.5 0 0 1 20 6.5V9 M20 15v2.5a2.5 2.5 0 0 1-2.5 2.5H15 M9 20H6.5A2.5 2.5 0 0 1 4 17.5V15";
                     tip: Tr.t("Open in the player");
                     clicked => { Ecm.pv-big(); }

@@ -975,7 +975,10 @@ component CardButtons inherits HorizontalLayout {
     in property <string> size-text;
     in property <bool> wide: true; // room for the word on Copy (a narrow grid card, e.g. at 1080p, shows the icon only)
     // a narrow card: smaller buttons without gaps, so the name keeps more room
-    property <length> bs: root.wide ? 34px : 30px;
+    // the narrowest ones (6 in a row at 1080p): all seven have to fit next to a piece of the name, or the star is cut off
+    in property <bool> tight;
+    // (every button is as high as Copy's frame: a lower one sat above the middle)
+    property <length> bs: root.wide ? 34px : root.tight ? 26px : 30px;
     spacing: root.wide ? 2px : 0px;
     alignment: end;
     // 11 Nov 2026: only as wide as the buttons (the name was cut with … far too early on a maximised window).
@@ -1008,7 +1011,7 @@ component CardButtons inherits HorizontalLayout {
         spacing: root.wide ? 2px : 0px;
         IconBtn {
             y: (parent.height - self.height) / 2;
-            size: root.bs;
+            size: root.bs; height: 34px;
             icon: Ic.del;
             danger: true;
             tip: Tr.t("Delete");
@@ -1016,14 +1019,14 @@ component CardButtons inherits HorizontalLayout {
         }
         IconBtn {
             y: (parent.height - self.height) / 2;
-            size: root.bs;
+            size: root.bs; height: 34px;
             icon: Ic.folder;
             tip: Tr.t("Show in folder");
             clicked => { Lib.act(data.idx, "folder"); }
         }
         cloudbtn := IconBtn {
             y: (parent.height - self.height) / 2;
-            size: root.bs;
+            size: root.bs; height: 34px;
             icon: Ic.cloud;
             tip: Tr.t("Cloud: share link, upload, free up space, delete");
             // Rust fills the menu (Cm); shown here as this button's own drop-down instead of the centred layer
@@ -1077,7 +1080,7 @@ component CardButtons inherits HorizontalLayout {
     }
     IconBtn {
         y: (parent.height - self.height) / 2;
-        size: root.bs;
+        size: root.bs; height: 34px;
         icon: Ic.edit;
         tip: Tr.t("Trim, cut and add things in the editor");
         clicked => { Lib.act(data.idx, "edit"); }
@@ -1123,7 +1126,7 @@ component CardButtons inherits HorizontalLayout {
             }
             cdb := IconBtn {
                 half: "right";
-                width: 23px;
+                width: root.tight ? 20px : 23px;
                 height: 32px;
                 icon: Ic.down;
                 icon-size: 12px;
@@ -1180,7 +1183,7 @@ component CardButtons inherits HorizontalLayout {
     IconBtn {
         y: (parent.height - self.height) / 2;
         // the star's shape fills less of its box than the other icons, so it gets a bigger box to look the same size
-        size: root.bs;
+        size: root.bs; height: 34px;
         icon-size: 20px;
         icon: Ic.star;
         on: data.fav;
@@ -1273,20 +1276,23 @@ export component CardView inherits Rectangle {
                         // a narrow card with its buttons out has room for "Cloud only" alone: day and size step aside
                         // (all three together pushed the star and the Copy arrow off the card)
                         property <bool> brief: data.cloud-only && btns.open && root.width < 460px;
+                        // the size only when it fits whole ("30 Nov 2026 • …" says nothing)
+                        property <bool> sized: !self.brief && (data.cloud-only || ruler.preferred-width + 16px <= root.width - 28px - btns.preferred-width);
                         if !self.brief: Text {
                             text: Tr.t(data.when);
                             font-size: T.fs-s;
                             color: T.muted;
+                            horizontal-stretch: parent.sized ? 0 : 1;
                             overflow: elide;
                         }
-                        if !self.brief: Rectangle {
+                        if self.sized: Rectangle {
                             width: 3px;
                             height: 3px;
                             y: (parent.height - 3px) / 2;
                             border-radius: self.height / 2;
                             background: T.dim;
                         }
-                        if !self.brief: Text {
+                        if self.sized: Text {
                             text: data.size;
                             font-size: T.fs-s;
                             color: T.muted;
@@ -1336,9 +1342,11 @@ export component CardView inherits Rectangle {
                     hov: root.hov;
                     size-text: data.size;
                     wide: root.width >= 440px;
+                    tight: root.width < 300px;
                 }
             }
         }
+        ruler := Text { visible: false; text: Tr.t(data.when) + data.size; font-size: T.fs-s; }
         // right-click menu (Echo's #ectx look): opened by the card's own right click, takes no room
         cmenu := CardMenu {
             data: root.data;

@@ -3,6 +3,24 @@
 Everything that changed in Echo, newest first. Each section is one published version (or a group of small
 internal builds). Release builds since the open-source switch come from this repository's GitHub Actions.
 
+## 2.0.66 - 26 Dec 2026
+### New
+- When Echo crashes, it starts again by itself, stays in the tray and records again. A small message says so. It does that at most three times a day, and never when you close Echo yourself
+- Windows: when you remove Echo, it asks once why. You don't have to answer, and nothing is sent then
+- Trim has an audio mixer: make the game, voice chat, browser, music or your microphone quieter, louder or silent in a clip without opening the editor
+- Editor: Export > Replace the original puts the edited video in the clip's place. The old one goes to the Recycle Bin (Linux: Trash)
+- Cloud limit (Settings > Cloud): over the size you pick, the oldest clips this PC uploaded are deleted from the cloud. Favourites, clips with a share link and clips from your other PCs stay. It's off until you turn it on
+- Discord status: it shows the game's icon with Echo's logo in the corner, for about 50 games so far. The line reads "Clipping Minecraft with Echo"
+- Clips per row (Settings) says when fewer clips fit in your window
+### Fixed
+- In a small window with a long language like Russian, the player's Close button is no longer cut off
+- Windows, with "Games only" and "Only the game window" on: trimming and exporting a clip works before you start the first game too
+- A longer warning in the bottom left corner no longer pushes the storage bar out of the window
+- Linux: clips are smooth again. In 2.0.65 the recorder lost pictures, most at 120 fps, and fast movement looked choppy
+- With 6 clips per row the star is no longer cut off when you point at a clip
+- When you replace a clip while it's still uploading, the cloud gets the new version too
+- The icon next to your invite link and the buttons above the Library line up again
+
 ## 2.0.65 - 25 Dec 2026
 ### Fixed
 - Linux: the sound in clips and Records starts with the picture. It came late by the time the recording needed to start: about 0.1 to 0.5 seconds, more on some PCs

@@ -54,7 +54,7 @@ fn run_ff(ff: &Path, args: &[&str], input: &Path, tail: &[&str], out: &Path) -> 
 
 /// run_ff with ffmpeg's progress: `tick` gets the seconds of output written so far (-progress on stdout). The errors
 /// are read on their own thread, so a chatty ffmpeg can't block on a full pipe.
-fn run_ff_prog(ff: &Path, args: &[&str], input: &Path, tail: &[&str], out: &Path, tick: &dyn Fn(f64)) -> Result<(), String> {
+pub fn run_ff_prog(ff: &Path, args: &[&str], input: &Path, tail: &[&str], out: &Path, tick: &dyn Fn(f64)) -> Result<(), String> {
     use std::io::{BufRead, Read};
     let mut ch = crate::edrender::long_cmd(ff).args(["-hide_banner", "-loglevel", "error", "-y", "-progress", "pipe:1", "-nostats"]).args(args).arg("-i").arg(input).args(tail).arg(out)
         .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| e.to_string())?;
@@ -462,8 +462,14 @@ pub fn act(a: &AppWindow, p: &Rc<RefCell<Player>>, clip: &Path, thumbs: &Path, w
             let (p2, th) = (p.clone(), thumbs.to_path_buf());
             // the cuts of this clip, taken now: after a wait for its upload the player may show another one, and this one was cut
             // with that one's cuts (23 Dec 2026)
-            let cut = Trim::of(s0, s1, p.borrow().duration.max(0.0), pl.get_exact(), |dur| crate::pl_cuts::cuts_secs(&pl, dur));
-            confirm_box(a, "Replace original?", &format!("\"{name}\" will be overwritten with the trimmed part. This can't be undone."), "Replace", move |a| {
+            let mut cut = Trim::of(s0, s1, p.borrow().duration.max(0.0), pl.get_exact(), |dur| crate::pl_cuts::cuts_secs(&pl, dur));
+            cut.sound = crate::pl_cuts::sound::wanted(&src);
+            let say = if cut.whole() && cut.sound.is_some() {
+                format!("\"{name}\" will be overwritten with the changed sound. This can't be undone.")
+            } else {
+                format!("\"{name}\" will be overwritten with the trimmed part. This can't be undone.")
+            };
+            confirm_box(a, "Replace original?", &say, "Replace", move |a| {
                 // 17 Dec 2026 (bug hunt 2, R1): not while Echo uploads this clip - the upload kept sending the old file
                 // and the cloud kept the untrimmed clip for good. Waits like rename / move do.
                 let rel = crate::rec_core::rec().and_then(|r| r.rel_of(&src.to_string_lossy())).into_iter().collect();
@@ -482,10 +488,15 @@ struct Trim {
     dur: f64,
     exact: bool,
     keep: Vec<(f64, f64)>,
+    /// single sounds louder, quieter or off (pl_tracks.rs)
+    sound: Option<crate::pl_tracks::Mix>,
 }
 impl Trim {
     fn of(s0: f64, s1: f64, dur: f64, exact: bool, cuts: impl Fn(f64) -> Vec<(f64, f64)>) -> Trim {
-        Trim { s0, s1, dur, exact, keep: crate::pl_cuts::kept(s0, s1, &cuts(dur)) }
+        Trim { s0, s1, dur, exact, keep: crate::pl_cuts::kept(s0, s1, &cuts(dur)), sound: None }
+    }
+    fn whole(&self) -> bool {
+        !self.has_cuts() && self.s0 < 0.05 && self.s1 > self.dur - 0.05
     }
     fn has_cuts(&self) -> bool {
         self.keep.len() != 1 || (self.keep[0].0 - self.s0).abs() > 1e-3 || (self.keep[0].1 - self.s1).abs() > 1e-3
@@ -507,6 +518,46 @@ mod trim_tests {
     }
 }
 
+#[cfg(test)]
+mod place_tests {
+    use super::{change_places, is_edit_of};
+    use std::path::Path;
+
+    #[test]
+    fn the_original_only_goes_when_the_new_one_can_take_its_place() {
+        let d = std::env::temp_dir().join(format!("echo-places-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("bin")).unwrap();
+        let (src, new, gone) = (d.join("x.mp4"), d.join("x (edit).mp4"), d.join("bin/x.mp4"));
+        let bin = |p: &Path| std::fs::rename(p, &gone).map_err(|e| e.to_string());
+        let quick = std::time::Duration::from_millis(1);
+        let text = |p: &Path| std::fs::read_to_string(p).unwrap_or_default();
+        std::fs::write(&src, "old").unwrap();
+        // the edit was deleted while it waited for an upload: the original must not go
+        assert!(change_places(&new, &src, Some(&bin), quick).is_err());
+        assert_eq!((text(&src).as_str(), gone.exists()), ("old", false));
+        // the bin says no: both stay, under their names
+        std::fs::write(&new, "new").unwrap();
+        assert_eq!(change_places(&new, &src, Some(&|_| Err("no bin".into())), quick), Err("no bin".into()));
+        assert_eq!((text(&src).as_str(), text(&new).as_str()), ("old", "new"));
+        assert!(change_places(&new, &src, Some(&bin), quick).is_ok());
+        assert_eq!((text(&src).as_str(), text(&gone).as_str(), new.exists()), ("new", "old", false));
+        // the player's own Replace writes over it
+        std::fs::write(&new, "newer").unwrap();
+        assert!(change_places(&new, &src, None, quick).is_ok());
+        assert_eq!(text(&src), "newer");
+        assert_eq!(std::fs::read_dir(&d).unwrap().count(), 2, "nothing is left behind");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn only_edits_of_this_clip_are_forgotten() {
+        assert!(is_edit_of(r#"{"v":1,"clip":"/c/x.mp4"}"#, Path::new("/c/x.mp4")));
+        assert!(is_edit_of(r#"{"v":1,"clip":"/not there/x.mp4"}"#, Path::new("/c/x.mp4")), "moved since");
+        assert!(!is_edit_of(r#"{"v":1,"clip":"/c/xx.mp4"}"#, Path::new("/c/x.mp4")) && !is_edit_of("{", Path::new("/c/x.mp4")));
+    }
+}
+
 /// Replace: the trimmed part (minus cuts made on the strip) over the original, re-encoded with Echo's encoder chain
 /// when Exact is on or there are cuts. mpv lets go of the file first (Windows keeps it locked otherwise), Echo's
 /// caches for the old file go, the card is reloaded, and the clip reopens like a fresh one (new length, new seek
@@ -516,8 +567,9 @@ fn replace(a: &AppWindow, p: &Rc<RefCell<Player>>, ff: PathBuf, src: PathBuf, th
     if pl.get_busy() || pl.get_gif_busy() {
         return; // one job at a time
     }
-    let has_cuts = cut.has_cuts();
-    let Trim { s0, s1, dur, exact, keep } = cut;
+    let (has_cuts, whole) = (cut.has_cuts(), cut.whole());
+    let Trim { s0, s1, dur, exact, keep, sound } = cut;
+    let only_sound = whole && sound.is_some();
     if keep.is_empty() {
         toast(a, "Nothing left - the cuts cover the whole selection");
         return;
@@ -539,8 +591,10 @@ fn replace(a: &AppWindow, p: &Rc<RefCell<Player>>, ff: PathBuf, src: PathBuf, th
     prog_set(pb, None, None, Some(0.0));
     let w = a.as_weak();
     PL.with(|x| *x.borrow_mut() = Some(p.clone()));
+    let held = echo_core::recorder::hold_clip(&src); // an upload that ends now mustn't free up its space
     std::thread::spawn(move || {
-        let r = encode_trim(&ff, &src, s0, s1, exact, &keep, has_cuts, dur, &tmp, &bar_ticker(pb));
+        let tick = bar_ticker(pb);
+        let r = crate::pl_tracks::save(&ff, &src, whole, sound.as_ref(), &tmp, &|to| encode_trim(&ff, &src, s0, s1, exact, &keep, has_cuts, dur, to, &tick), s1 - s0, &tick);
         let _ = slint::invoke_from_event_loop(move || {
             let Some(a) = w.upgrade() else { return };
             if let Err(e) = r {
@@ -550,79 +604,217 @@ fn replace(a: &AppWindow, p: &Rc<RefCell<Player>>, ff: PathBuf, src: PathBuf, th
                 toast(&a, format!("Replace failed: {e}"));
                 return;
             }
-            // mpv lets go of the old file (only when the player still shows it - it may be closed or on another clip now)
-            if showing(&src) {
-                with_mpv(|m| m.command(&["stop"]));
-            }
-            let w2 = a.as_weak();
-            std::thread::spawn(move || {
-                // Windows: the file can stay locked a moment after mpv closes it (os error 32) - retry ~4 s
-                let mut res = Err(String::new());
-                for _ in 0..20 {
-                    res = std::fs::rename(&tmp, &src).map_err(|e| e.to_string());
-                    if res.is_ok() {
-                        break;
-                    }
-                    std::thread::sleep(std::time::Duration::from_millis(200));
+            swap_in(&a, ff, tmp, src, thumbs, Old::Over, only_sound, move |a, res| {
+                drop(held);
+                prog_done(pb, 300);
+                a.global::<Play>().set_busy(false);
+                match res {
+                    Ok(()) => toast(a, if only_sound { "Sound changed" } else { "Clip trimmed" }),
+                    Err(e) => toast(a, format!("Couldn't replace the clip (it's open in another program?) {e}")),
                 }
-                let mut px = None;
-                if res.is_ok() {
-                    // Echo's trim_clip(replace) drops these; the card picture + length are made again right away
-                    for x in ["strip.jpg", "strip2.jpg", "strip3.jpg", "scrub.jpg", "edsound.json", "marks.json", "deaths.json", "keys.json", "thumbt", "a1.m4a", "a2.m4a"] {
-                        let _ = std::fs::remove_file(thumbs.join(format!("{stem}.{x}")));
-                    }
-                    let jpg = thumbs.join(format!("{stem}.jpg"));
-                    let _ = run_ff(&ff, &["-ss", "0.5"], &src, &["-frames:v", "1", "-vf", "scale=480:-2", "-q:v", "4"], &jpg);
-                    if let Some(d) = crate::pl_media::duration(&ff, &src) {
-                        let _ = std::fs::write(thumbs.join(format!("{stem}.dur")), format!("{d:.3}"));
-                    }
-                    let hi = crate::library::card_hi_path(&jpg);
-                    let _ = std::fs::remove_file(&hi);
-                    let hi_ok = crate::library::make_card_hi(&src, &jpg, &hi);
-                    px = crate::library::decode(if hi_ok { &hi } else { &jpg });
-                } else {
-                    let _ = std::fs::remove_file(&tmp);
-                }
-                let _ = slint::invoke_from_event_loop(move || {
-                    prog_done(pb, 300);
-                    let Some(a) = w2.upgrade() else { return };
-                    a.global::<Play>().set_busy(false);
-                    // Echo's trim_clip(replace): a clip that's in the cloud gets the cut version uploaded over its
-                    // cloud copy (background; does nothing for a clip that isn't in the cloud)
-                    if res.is_ok() {
-                        crate::cloud::after_replace(&src);
-                    }
-                    let lib = crate::LIB.with(|l| l.borrow().clone());
-                    let idx = lib.as_ref().and_then(|l| l.index_of_path(&src));
-                    if let (Some(l), Some(idx)) = (lib.as_ref(), idx) {
-                        if res.is_ok() {
-                            l.reload(idx, thumbs.parent().unwrap_or(&thumbs));
-                            l.refresh();
-                        }
-                        if let Some(px) = px {
-                            l.thumb_ready(idx, slint::Image::from_rgb8(px));
-                        }
-                    }
-                    // open it again like a fresh clip (resets trim / cuts, new seek pictures); else just reload mpv
-                    let reopened = !showing(&src) || idx.is_some_and(reopen);
-                    if !reopened {
-                        let pl = a.global::<Play>();
-                        pl.set_trimming(false);
-                        pl.set_t0(0.0);
-                        pl.set_t1(1.0);
-                        crate::pl_cuts::reset(&pl);
-                        with_mpv(|m| {
-                            m.set("ab-loop-a", "no");
-                            m.set("ab-loop-b", "no");
-                            m.command(&["loadfile", &src.to_string_lossy(), "replace", "-1", "pause=no"]);
-                        });
-                    }
-                    match res {
-                        Ok(()) => toast(&a, "Clip trimmed"),
-                        Err(e) => toast(&a, format!("Couldn't replace the clip (it's open in another program?) {e}")),
-                    }
-                });
             });
+        });
+    });
+}
+
+/// what happens to the file whose place is taken
+#[derive(Clone, Copy, PartialEq)]
+pub enum Old {
+    /// written over (Replace in the player; the question before says so)
+    Over,
+    /// into the Recycle Bin / Trash (the editor: an edit can't be undone from its result)
+    Bin,
+}
+
+/// what Echo keeps about a clip that isn't true any more
+fn forget(thumbs: &Path, stem: &str, what: &[&str]) {
+    for x in what {
+        let _ = std::fs::remove_file(thumbs.join(format!("{stem}.{x}")));
+    }
+}
+/// every saved edit made of `clip`: opened on its new video, it would cut a second time
+fn forget_edits(thumbs: &Path, clip: &Path) {
+    for f in std::fs::read_dir(thumbs).into_iter().flatten().flatten().map(|f| f.path()) {
+        if f.to_string_lossy().ends_with(".project.json") && std::fs::read_to_string(&f).is_ok_and(|t| is_edit_of(&t, clip)) {
+            let _ = std::fs::remove_file(f);
+        }
+    }
+}
+fn is_edit_of(project: &str, clip: &Path) -> bool {
+    let v = serde_json::from_str::<serde_json::Value>(project).unwrap_or_default();
+    // made before the clip moved to another folder: the editor finds it by its name then (library.rs `index_moved`)
+    v["clip"].as_str().map(Path::new).is_some_and(|p| p == clip || (p.file_name() == clip.file_name() && !p.exists()))
+}
+
+type ToBin<'a> = &'a dyn Fn(&Path) -> Result<(), String>;
+/// `tmp` becomes `src`. On an error `src` is where it was, except when only the very last step failed after `bin` (then it's in the bin).
+/// Windows: a file can stay locked a moment after mpv closes it (os error 32), so each step is tried for about 4 s.
+fn change_places(tmp: &Path, src: &Path, bin: Option<ToBin>, pause: std::time::Duration) -> Result<(), String> {
+    let patient = |step: &dyn Fn() -> Result<(), String>| {
+        let mut res = step();
+        for _ in 0..19 {
+            if res.is_ok() || !tmp.is_file() {
+                break;
+            }
+            std::thread::sleep(pause);
+            res = step();
+        }
+        res
+    };
+    let mv = |a: &Path, b: &Path| std::fs::rename(a, b).map_err(|e| e.to_string());
+    if let Some(bin) = bin.filter(|_| src.exists()) {
+        // before the old one goes: is the new one still there, and does nothing hold it?
+        let try_name = tmp.with_extension("moving.tmp");
+        patient(&|| mv(tmp, &try_name))?;
+        patient_back(&try_name, tmp, pause)?;
+        patient(&|| bin(src))?;
+    }
+    patient(&|| mv(tmp, src))
+}
+/// the finished video keeps its name, whatever it takes
+fn patient_back(from: &Path, to: &Path, pause: std::time::Duration) -> Result<(), String> {
+    let mut res = Err(String::new());
+    for _ in 0..20 {
+        res = std::fs::rename(from, to).map_err(|e| e.to_string());
+        if res.is_ok() {
+            break;
+        }
+        std::thread::sleep(pause);
+    }
+    // something holds it: it can still be read
+    res.or_else(|_| std::fs::copy(from, to).map(|_| _ = std::fs::remove_file(from)).map_err(|e| e.to_string()))
+}
+
+/// The finished file `tmp` takes the place of the clip `src`: Echo's caches for the old one go, its card is loaded again, a copy in the
+/// cloud follows, and the player opens it like a fresh clip. When it can't, `src` stays as it was (`Old::Bin`: `tmp` stays too).
+/// `same_times`: only the sound is new, so its marks, keys and chosen picture still fit.
+#[allow(clippy::too_many_arguments)]
+fn swap_in(a: &AppWindow, ff: PathBuf, tmp: PathBuf, src: PathBuf, thumbs: PathBuf, old: Old, same_times: bool, done: impl FnOnce(&AppWindow, Result<(), String>) + Send + 'static) {
+    let stem = src.file_stem().unwrap_or_default().to_string_lossy().to_string();
+    // mpv lets go of the old file (only when the player still shows it - it may be closed or on another clip now)
+    if showing(&src) {
+        with_mpv(|m| m.command(&["stop"]));
+    }
+    let w2 = a.as_weak();
+    std::thread::spawn(move || {
+        let bin: &dyn Fn(&Path) -> Result<(), String> = &crate::library::recycle_file;
+        let res = change_places(&tmp, &src, (old == Old::Bin).then_some(bin), std::time::Duration::from_millis(200));
+        let mut px = None;
+        if res.is_ok() {
+            forget(&thumbs, &stem, &["edsound.json", "levels.json", "a0.m4a", "a1.m4a", "a2.m4a", "a3.m4a", "a4.m4a", "a5.m4a", "a6.m4a"]);
+        }
+        if res.is_ok() && !same_times {
+            // Echo's trim_clip(replace) drops these; the card picture + length are made again right away
+            forget(&thumbs, &stem, &["strip.jpg", "strip2.jpg", "strip3.jpg", "scrub.jpg", "marks.json", "deaths.json", "keys.json", "thumbt"]);
+            let jpg = thumbs.join(format!("{stem}.jpg"));
+            let _ = run_ff(&ff, &["-ss", "0.5"], &src, &["-frames:v", "1", "-vf", "scale=480:-2", "-q:v", "4"], &jpg);
+            if let Some(d) = crate::pl_media::duration(&ff, &src) {
+                let _ = std::fs::write(thumbs.join(format!("{stem}.dur")), format!("{d:.3}"));
+            }
+            let hi = crate::library::card_hi_path(&jpg);
+            let _ = std::fs::remove_file(&hi);
+            let hi_ok = crate::library::make_card_hi(&src, &jpg, &hi);
+            px = crate::library::decode(if hi_ok { &hi } else { &jpg });
+        }
+        if res.is_err() && old == Old::Over {
+            let _ = std::fs::remove_file(&tmp);
+        }
+        let _ = slint::invoke_from_event_loop(move || {
+            let Some(a) = w2.upgrade() else { return };
+            // Echo's trim_clip(replace): a clip that's in the cloud gets the cut version uploaded over its
+            // cloud copy (background; does nothing for a clip that isn't in the cloud)
+            if res.is_ok() {
+                crate::cloud::after_replace(&src);
+            }
+            let lib = crate::LIB.with(|l| l.borrow().clone());
+            let idx = lib.as_ref().and_then(|l| l.index_of_path(&src));
+            if let (Some(l), Some(idx)) = (lib.as_ref(), idx) {
+                if res.is_ok() {
+                    l.reload(idx, thumbs.parent().unwrap_or(&thumbs));
+                    l.refresh();
+                    crate::home_inbox::new_file(&src);
+                }
+                if let Some(px) = px {
+                    l.thumb_ready(idx, slint::Image::from_rgb8(px));
+                }
+            }
+            // the count and the space next to the list
+            crate::UI_SYNC.with(|f| if let Some(f) = f.borrow().as_ref() { f(true) });
+            // open it again like a fresh clip (resets trim / cuts, new seek pictures); else just reload mpv
+            let reopened = !showing(&src) || idx.is_some_and(reopen);
+            if !reopened {
+                let pl = a.global::<Play>();
+                pl.set_trimming(false);
+                pl.set_t0(0.0);
+                pl.set_t1(1.0);
+                crate::pl_cuts::reset(&pl);
+                crate::pl_cuts::sound::reset(&a);
+                with_mpv(|m| {
+                    m.set("ab-loop-a", "no");
+                    m.set("ab-loop-b", "no");
+                    m.command(&["loadfile", &src.to_string_lossy(), "replace", "-1", "pause=no"]);
+                });
+            }
+            done(&a, res);
+        });
+    });
+}
+
+/// Export > Replace the original, in the editor: the question before it
+pub fn ask_over(a: &AppWindow, clip: &Path, silent: bool, go: impl FnOnce(&AppWindow) + 'static) {
+    let name = clip.file_stem().unwrap_or_default().to_string_lossy();
+    let mut say = format!("The edited video is saved as \"{name}\". The old one goes to the {}.", crate::lib_set::bin());
+    if silent {
+        say += "\n\nEvery lane with sound is muted or deleted, so this video will be silent.";
+    }
+    confirm_box(a, "Replace original?", &say, "Replace", go);
+}
+
+/// ... and after the export: `made` takes the place of `clip`, once no upload holds it. When it can't, it stays a clip of its own with
+/// `project`, its edit, like any other export.
+pub fn take_place(a: &AppWindow, p: &Rc<RefCell<Player>>, made: PathBuf, clip: PathBuf, thumbs: PathBuf, project: String) {
+    let Some(ff) = crate::sheets::ffmpeg() else { return };
+    PL.with(|x| *x.borrow_mut() = Some(p.clone()));
+    if let Some(l) = crate::LIB.with(|l| l.borrow().clone()) {
+        if let Some(i) = l.index_of_path(&clip) {
+            crate::home_inbox::keep_seen(&l, i); // like Replace in the player
+        }
+    }
+    // the wait can end with Echo: then the export is a clip of its own whose edit opens
+    if let Err(x) = std::fs::write(crate::editor::project_path(&thumbs, &made), &project) {
+        crate::lib_net::log_line(&format!("editor: couldn't save the project: {x}"));
+    }
+    let held = echo_core::recorder::hold_clip(&clip); // "Free up space after uploading" would take the new file for the old one
+    let rel = crate::rec_core::rec().and_then(|r| r.rel_of(&clip.to_string_lossy())).into_iter().collect();
+    crate::cloud::when_free(a, rel, "Replacing once the upload is done…", move |a| {
+        if crate::edui::with_ed(|e| e.clip == clip).unwrap_or(false) {
+            // opened again meanwhile: the new edit is made for the old video
+            toast(a, format!("Couldn't replace the original. The edit is a clip of its own: \"{}\"", made.file_stem().unwrap_or_default().to_string_lossy()));
+            return crate::cloud::sync_ui(a);
+        }
+        let own = thumbs.join(format!("{}.jpg", made.file_stem().unwrap_or_default().to_string_lossy()));
+        let (kept, dir, was) = (made.clone(), thumbs.clone(), clip.clone());
+        swap_in(a, ff, made, clip, thumbs, Old::Bin, false, move |a, res| match res {
+            Ok(()) => {
+                drop(held);
+                let _ = std::fs::remove_file(crate::editor::project_path(&dir, &kept));
+                forget_edits(&dir, &was);
+                let _ = std::fs::remove_file(crate::editor::project_path(&dir, &was)); // it was an edit itself: that one is an older cut now
+                for x in ["jpg", "dur"] {
+                    let _ = std::fs::remove_file(own.with_extension(x)); // the picture and length made for its first name
+                }
+                toast(a, format!("Replaced. The old video is in the {}", crate::lib_set::bin()));
+            }
+            Err(e) => {
+                let (there, name) = (was.exists(), kept.file_stem().unwrap_or_default().to_string_lossy().to_string());
+                crate::lib_net::log_line(&format!("editor: not replaced, the original {}: {e}", if there { "stays" } else { "is in the bin" }));
+                if !kept.exists() {
+                    toast(a, "Couldn't replace the original, because the edited video was moved or deleted meanwhile");
+                } else {
+                    toast(a, if there { format!("Couldn't replace the original. The edit is a clip of its own: \"{name}\"") } else { format!("The old video is in the {}. The edit is a clip of its own: \"{name}\"", crate::lib_set::bin()) });
+                }
+                crate::cloud::sync_ui(a);
+            }
         });
     });
 }

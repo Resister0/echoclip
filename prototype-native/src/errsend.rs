@@ -225,6 +225,11 @@ pub fn crashed(info: &std::panic::PanicHookInfo, window: bool) {
     let _ = std::fs::write(crash_file(), crash_words(&at, window, &what));
 }
 
+/// a crash in a library, found at the next start (crashback.rs)
+pub fn outside(words: &str) {
+    let _ = std::fs::write(crash_file(), format!("crash outside of Echo's own code: {words}")); // English for everybody
+}
+
 fn crash_words(at: &str, window: bool, what: &str) -> String {
     let what = what.lines().next().unwrap_or("");
     let on = if window { "the window's thread" } else { "a worker" }; // English for everybody
@@ -242,7 +247,7 @@ pub fn window_failed(e: &str) {
 
 /// The graphics driver gave Echo no OpenGL, so there is no window to say anything in. Only the driver's own answer counts, no other end
 #[cfg_attr(not(windows), allow(dead_code))]
-fn no_opengl(e: &str) -> bool {
+pub fn no_opengl(e: &str) -> bool {
     e.contains("Error creating OpenGL display")
 }
 

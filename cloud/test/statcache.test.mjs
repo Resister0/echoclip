@@ -2,7 +2,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { kept, remake, timed } from "../src/statcache.js";
+import { apart, kept, remake, timed } from "../src/statcache.js";
+import { testSite } from "./testsite.mjs";
 
 function d1() {
   const db = new DatabaseSync(":memory:");
@@ -54,4 +55,29 @@ test("numbers that couldn't be counted don't replace the copy from before", asyn
   assert.equal(rows.has("other"), false);
   assert.deepEqual(await remake({ DB }, "perf", async () => ({ pcs: 6 }), 900), { pcs: 6 });
   assert.equal(rows.get("perf").at, 900);
+});
+
+test("a month's questions go one at a time, with room for others in between", async () => {
+  const log = [], q = (k) => ({ all: async () => { log.push(`${k} starts`); await new Promise((r) => { setTimeout(r, 5); }); log.push(`${k} ends`); return { results: [k] }; } });
+  let others = 0;
+  const other = setInterval(() => { others++; }, 1);
+  assert.deepEqual(await apart([q("a"), q("b"), { all: async () => null }], 20), [["a"], ["b"], []]);
+  clearInterval(other);
+  assert.deepEqual(log, ["a starts", "a ends", "b starts", "b ends"]);
+  assert.ok(others >= 3);
+});
+
+test("the admin page's performance tables are never asked in one block", async () => {
+  const s = await testSite(), key = { headers: { "x-admin-key": s.env.ADMIN_KEY, "cf-connecting-ip": "203.0.113.91" } }, batch = s.env.DB.batch.bind(s.env.DB), blocks = [];
+  await s.get("/admin/stats", key);   // makes the tables
+  s.db.exec("DELETE FROM statcache");
+  const day = new Date().toISOString().slice(0, 10), add = s.db.prepare("INSERT INTO perf (at, day, h, os, ver, gpu, enc, state, c, m, n) VALUES (1, ?, ?, 'windows', '2.0.64', ?, ?, ?, ?, 60, 100)");
+  add.run(day, "pc1", "RTX 4070", "h264_nvenc", "tray", 10);
+  add.run(day, "pc2", "RTX 4070", "h264_nvenc", "active", 30);
+  add.run(day, "pc3", "RX 6600", "libx264 (CPU copy)", "tray", 200);
+  s.env.DB.batch = async (qs) => { blocks.push(qs.length); return batch(qs); };
+  const j = await (await s.get("/admin/stats", key)).json();
+  assert.ok(blocks.every((n) => n < 15), `a block of ${Math.max(0, ...blocks)} questions`);
+  assert.deepEqual([j.perf.total.pcs, j.perf.total.cpu, j.perf.gpu[0].k, j.perf.gpu[0].pcs, j.perf.by_state.tray.total.pcs], [2, 2, "RTX 4070", 2, 1]);
+  assert.deepEqual([j.perf_cpu.total.pcs, j.perf_cpu.gpu[0].k, j.perf.path.length], [1, "RX 6600", 2]);
 });

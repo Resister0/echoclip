@@ -800,7 +800,9 @@ fn fetch(a: &AppWindow, idx: usize, done_msg: &'static str, then: Then) {
                 }
             }
             Err(e) => {
-                DL_ALL.with(|d| d.set(false));
+                if DL_ALL.with(|d| d.replace(false)) {
+                    wanted(Default::default());
+                }
                 crate::toast(&a, e)
             }
         }
@@ -843,15 +845,21 @@ pub fn download_all(a: &AppWindow) {
         return;
     }
     DL_ALL.with(|d| d.set(true));
+    wanted(rels.iter().cloned().collect()); // the Cloud limit leaves them alone meanwhile
     crate::toast(a, format!("Downloading {} {}…", rels.len(), if rels.len() == 1 { "clip" } else { "clips" }));
-    dl_next(a, rels);
+    dl_next(a, rels, 0);
+}
+fn wanted(rels: std::collections::BTreeSet<String>) {
+    *echo_core::recorder::cloudlimit::WANTED.lock().unwrap_or_else(|e| e.into_inner()) = rels;
 }
 
-fn dl_next(a: &AppWindow, mut left: std::collections::VecDeque<String>) {
+/// `lost` = how many weren't in the cloud any more when it was their turn
+fn dl_next(a: &AppWindow, mut left: std::collections::VecDeque<String>, mut lost: usize) {
     loop {
         let Some(rel) = left.pop_front() else {
             DL_ALL.with(|d| d.set(false));
-            crate::toast(a, "Every clip is on this PC now");
+            wanted(Default::default());
+            crate::toast(a, if lost == 0 { "Every clip is on this PC now".to_string() } else { format!("The rest is on this PC now. Not in the cloud any more: {lost}") });
             if let Some(f) = REFRESH.with(|r| r.borrow().clone()) {
                 f();
             }
@@ -861,9 +869,10 @@ fn dl_next(a: &AppWindow, mut left: std::collections::VecDeque<String>) {
         // looked up by file each time: the list changes as clips arrive
         if let Some(i) = (0..l.len()).find(|&i| cloud_only(&l.clip(i)) && rel_of(&l.clip(i)).eq_ignore_ascii_case(&rel)) {
             // a failed download shows its error and stops here; pressing again goes on with what's left
-            fetch(a, i, "", Box::new(move |a, _| dl_next(a, left)));
+            fetch(a, i, "", Box::new(move |a, _| dl_next(a, left, lost)));
             return;
         }
+        lost += usize::from(!l.root().join(&rel).exists());
     }
     DL_ALL.with(|d| d.set(false));
 }
@@ -944,7 +953,9 @@ pub fn after_replace(path: &Path) {
     let p = path.to_string_lossy().to_string();
     std::thread::spawn(move || {
         if let Some(rel) = r.rel_of(&p) {
-            if r.cloud_files().iter().any(|f| f.rel == rel) {
+            // one that is going up right now isn't on the list yet: the cloud kept the whole old video (26 Dec 2026). The new upload waits
+            // for it and sends the file only when it changed (uponce.rs).
+            if r.cloud_files().iter().any(|f| f.rel == rel) || echo_core::recorder::up_busy(&rel) {
                 let _ = r.cloud_upload(&p);
             }
         }

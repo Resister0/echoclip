@@ -84,7 +84,7 @@ test("on a phone a badge's card can't make the page wider than the screen", () =
 });
 
 test("the three best: the week while three people posted in it, else the month, else all time, and never empty", async () => {
-  const { testSite } = await import("./testsite.mjs"), { forget } = await import("../src/appcommunity.js");
+  const { testSite } = await import("./testsite.mjs"), { forget } = await import("../src/appcommunity.js"), { weekBest } = await import("../src/frontclips.js");
   const s = await testSite(), t = Math.floor(Date.now() / 1000), day = 86400;
   const ids = s.db.prepare("SELECT s.id FROM shares s JOIN profiles p ON p.user_id = s.user_id WHERE s.public = 1 GROUP BY s.user_id LIMIT 3").all().map((r) => r.id);
   assert.equal(ids.length, 3);
@@ -96,6 +96,10 @@ test("the three best: the week while three people posted in it, else the month, 
     const { r, h } = await both();
     assert.equal(r.best_of, of);
     assert.equal(r.best.length, 3);
+    // the Discord bot's clip of the week: the same clips, and none while the page shows older ones
+    const week = await weekBest(s.env);
+    assert.deepEqual(week.map((c) => c.id), of === "week" ? r.best.map((b) => b.id) : []);
+    assert.ok(week.every((c) => c.title && c.name));
     assert.equal(r.ranked, of === "week", "an Echo that only knows the week gives places to the week's clips only");
     assert.ok(h.includes(`<h2 class="cl-of">${says}</h2>`) && h.includes('<em class="place p1">'), says);
     assert.ok(!h.includes(">This week<"));

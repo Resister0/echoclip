@@ -646,5 +646,10 @@
  "echoclip.link/s/my-ace instead of a random code.",
  "{} a month",
  "More room: 250 GB, 500 GB or 1 TB.",
- "system default"
+ "system default",
+ " - install mpv (Fedora/Nobara: mpv-libs, Ubuntu/Debian: libmpv2 or libmpv1, Arch: mpv)",
+ "FFT mic filter",
+ "RNNoise mic filter",
+ "could not build filmstrip",
+ "no mic filter"
 ]

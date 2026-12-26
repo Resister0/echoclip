@@ -341,7 +341,10 @@ try {
   $env:ECHO_UPDATE_CLICK = "1 audio"
   $one = Start-Process "$app\EchoClip.exe" -PassThru -RedirectStandardError "$env:TEMP\echo-err-again.txt"
   $new = Wait-New @($one.Id) 300
-  Check ([bool]$new -and [bool](Log | Select-String "the setup closes Echo and writes over it")) "it went the other way and Echo is back"
+  # the Echo that comes back moves the old log aside in its first moment: a look right then found neither file (26 Dec 2026)
+  $end = (Get-Date).AddSeconds(20); $said = $false
+  while (-not $said -and (Get-Date) -lt $end) { $said = [bool](Log | Select-String "the setup closes Echo and writes over it"); if (-not $said) { Start-Sleep 1 } }
+  Check ([bool]$new -and $said) "it went the other way and Echo is back"
   Start-Sleep 20; Installed "the other way"
 
   Write-Host "== it can't be made ready: the same click goes straight on the old way, with the file that is loaded"

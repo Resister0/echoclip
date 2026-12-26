@@ -1,6 +1,6 @@
 //! Echo's Discord Rich Presence.
-//! "Playing Echo" + "Ready to clip" / "Clipping <game>" + "N clips saved", elapsed timer, Echo logo, "Get Echo"
-//! button. Talks to the local Discord app over its IPC pipe (no crate, no login, no token): echo-core's discordpipe.rs.
+//! "Playing Echo" + "Ready to clip" / "Clipping <game> with Echo" + "N clips saved", elapsed timer, "Get Echo" button. The picture is Echo's
+//! logo, or the game's icon with the logo in its corner when echoclip.link has one (gamepic.rs). Talks to the local Discord app over its IPC pipe (no crate, no login, no token): echo-core's discordpipe.rs.
 //! Settings > App "Show in Discord" (discord_presence, on by default) + "Only while playing" (discord_game_only).
 //! "Show server and game mode" (discord_details): "Clipping <FiveM server>", "Clipping Counter-Strike 2 (Competitive)" -
 //! echo-core's playinfo.rs finds the words; the server switch `off:discord_details` turns it off.
@@ -33,11 +33,14 @@ fn titles() -> Vec<(String, String)> {
     Vec::new()
 }
 
-/// what Discord shows
-fn activity(game: Option<&str>, more: Option<&More>, since: u64) -> serde_json::Value {
+/// what Discord shows; `pic` = the address of the game's icon
+fn activity(game: Option<&str>, more: Option<&More>, pic: Option<&str>, since: u64) -> serde_json::Value {
     let n = CLIPS.load(Ordering::Relaxed);
     let (first, second) = match game {
-        Some(g) => playinfo::lines(g, more, n),
+        Some(g) => {
+            let (first, second) = playinfo::lines(g, more, n);
+            (with_echo(first), second)
+        }
         None => ("Ready to clip".into(), playinfo::saved(n)),
     };
     let mut a = serde_json::json!({
@@ -46,15 +49,28 @@ fn activity(game: Option<&str>, more: Option<&More>, since: u64) -> serde_json::
         "assets": { "large_image": "echo", "large_text": "Echo - instant replays and clips" },
         "buttons": [ { "label": "Get Echo", "url": "https://echoclip.link" } ],
     });
+    if let (Some(g), Some(at)) = (game, pic) {
+        a["assets"] = serde_json::json!({ "large_image": at, "large_text": g, "small_image": "echo", "small_text": "Echo - instant replays and clips" });
+    }
     a["details"] = first.into();
     if game.is_some() {
-        // member list shows "Clipping <game>" instead of "Echo"
+        // member list shows "Clipping <game> with Echo" instead of "Echo"
         a["status_display_type"] = 2.into();
     }
     if let Some(s) = second {
         a["state"] = s.into();
     }
     a
+}
+
+/// The member list shows this line alone, without the word Echo anywhere else. Discord takes 128 letters.
+fn with_echo(line: String) -> String {
+    if line.chars().count() <= 118 { line + " with Echo" } else { line }
+}
+
+/// Discord answered with a no; anything else is a Discord that went away
+fn refused(e: &std::io::Error) -> bool {
+    e.to_string().starts_with("Discord ")
 }
 
 pub fn start() {
@@ -75,6 +91,8 @@ pub fn start() {
             let mut more: Option<More> = None;
             let mut looked: Option<Instant> = None;
             let mut said_more = false;
+            // Discord refused the status with the game's icon: without it until Echo's next start
+            let mut no_pic = false;
             loop {
                 std::thread::sleep(Duration::from_secs(2));
                 let Some(rec) = crate::rec_core::rec() else { continue };
@@ -133,7 +151,8 @@ pub fn start() {
                     said_more = true;
                     log("discord: the status shows more than the game (its server or mode)"); // never which one: the log can be sent
                 }
-                let a = activity(cur_game.as_deref(), more.as_ref(), game_since);
+                let pic = cur_game.as_deref().filter(|_| !no_pic && !crate::crashmark::off("discord_icon")).and_then(crate::gamepic::of);
+                let a = activity(cur_game.as_deref(), more.as_ref(), pic.as_deref(), game_since);
                 let key = a.to_string();
                 // Discord allows ~5 updates / 20 s. The same one again every two minutes: a Discord that loaded its window anew has forgotten it
                 if key == last_sent && (last_send.elapsed() < AGAIN || crate::crashmark::off("discord_next")) || last_send.elapsed() < Duration::from_secs(5) {
@@ -153,10 +172,44 @@ pub fn start() {
                     Ok(_) => last_sent = key,
                     Err(e) => {
                         log(&format!("discord: update failed ({e}) - reconnecting"));
+                        no_pic |= pic.is_some() && refused(&e);
                         pipe = None;
                     }
                 }
             }
         })
         .ok();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_games_icon_has_echos_logo_in_its_corner() {
+        let at = "https://echoclip.link/game-icons/minecraft-1.png";
+        let a = activity(Some("Minecraft"), None, Some(at), 5);
+        assert_eq!(a["details"], "Clipping Minecraft with Echo");
+        assert_eq!((&a["assets"]["large_image"], &a["assets"]["small_image"]), (&at.into(), &"echo".into()));
+        assert_eq!(a["assets"]["large_text"], "Minecraft");
+        assert_eq!((&a["buttons"][0]["label"], &a["buttons"][0]["url"]), (&"Get Echo".into(), &"https://echoclip.link".into()));
+        assert_eq!(a["timestamps"]["start"], 5);
+        // no icon known, or no game: Echo's logo alone, as before
+        for a in [activity(Some("Some game"), None, None, 5), activity(None, None, None, 5), activity(None, None, Some(at), 5)] {
+            assert_eq!((&a["assets"]["large_image"], a["assets"].get("small_image")), (&"echo".into(), None));
+        }
+    }
+
+    #[test]
+    fn the_line_fits_into_discord() {
+        assert_eq!(with_echo("Clipping Roblox".into()), "Clipping Roblox with Echo");
+        for n in [100, 118, 119, 128] { assert!(with_echo("x".repeat(n)).len() <= 128); }
+    }
+
+    #[test]
+    fn only_a_no_from_discord_takes_the_icon_away() {
+        use std::io::{Error, ErrorKind};
+        assert!(refused(&Error::other("Discord said: {}")) && refused(&Error::other("Discord closed the connection: {}")));
+        assert!(!refused(&Error::new(ErrorKind::TimedOut, "no answer")) && !refused(&ErrorKind::BrokenPipe.into()));
+    }
 }

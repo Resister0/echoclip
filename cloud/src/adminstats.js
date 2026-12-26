@@ -1,12 +1,14 @@
 // The admin page's numbers: GET /admin/stats (echoclip.link/admin and sonela.app/admin). All parts run side by side;
-// the two 30-day performance tables come from a copy kept up to 10 minutes (statcache.js); Server-Timing says how long
+// the two 30-day performance tables come from a copy kept up to 30 minutes (statcache.js); Server-Timing says how long
 // each part took. The helpers come from index.js (L), so this file holds only the page's own work.
 import { monthOf } from "./paidreal.js";
 import { kept, timed } from "./statcache.js";
 import { clusters } from "./newacc.js";
 import { inviteBoard } from "./invites.js";
 import { tips } from "./paypal.js";
+import { polarNumbers } from "./polarnums.js";
 import { errorList } from "./errreports.js";
+import { goodbyes } from "./goodbye.js";
 import { lastBuild } from "./builds.js";
 import { communityUse } from "./comuse.js";
 import { dayOne } from "./dayone.js";
@@ -14,15 +16,15 @@ import { linkStats } from "./linkstats.js";
 
 const now = () => Math.floor(Date.now() / 1000);
 // the performance tables: any copy at once, a new one after the answer is out (44 queries next to it doubled its time)
-const LATER = { tooOld: Infinity, after: 2000 };
+const LATER = { tooOld: Infinity, after: 2000 }, PERF_AGE = 1800;   // a month of numbers hardly moves in half an hour
 
 export function adminStatsRoutes(L) {
   async function adminStats(req, env, ctx) {
-    const { adminDenied, migrate, statSpan, zoneOf, peopleList, siteStats, appStats, zoneFirst, perfStats, installStats, releaseList, webUse, json, GB, ghFetch } = L;
+    const { adminDenied, migrate, statSpan, zoneOf, peopleList, siteStats, appStats, zoneFirst, perfStats, installStats, releaseList, webUse, json, GB, ghFetch, polar } = L;
     const denied = await adminDenied(req, env); if (denied) return denied;
     // 7 Dec 2026: the page took 10-20 s - everything ran one after another, and the two 30-day performance tables read
     // every perf row of the month. Now the parts run side by side, the performance tables come from a copy kept up to
-    // 10 minutes (statcache.js), and Server-Timing says how long each part took (the browser's network tab shows it).
+    // 30 minutes (statcache.js), and Server-Timing says how long each part took (the browser's network tab shows it).
     const T = [];
     // once before the parts start side by side: two first calls at the same moment would both add the same columns
     await migrate(env);
@@ -48,7 +50,7 @@ export function adminStatsRoutes(L) {
     })());
     const backupP = q("backup", env.BUCKET.list({ prefix: "backups/db-" }).then((b) => b.objects.map((o) => o.key).sort().pop() || null).catch(() => null));
     const [users, active, byPlan, top, over, shares, lassoLive, topShares, profs, fl, paidRows, allUsed, logsR, backup,
-      people, site, apps, tzFrom, perf, perfCpu, installs, releases, newacc, webuse, tipsR, invites, errors, build, community, dayone, linkdays] = await Promise.all([
+      people, site, apps, tzFrom, perf, perfCpu, installs, releases, newacc, webuse, tipsR, invites, errors, byes, build, community, dayone, linkdays, polarR] = await Promise.all([
       q("users", one(`SELECT COUNT(*) AS total,
         SUM(created > ?) AS d1, SUM(created > ?) AS d7, SUM(created > ?) AS d30,
         SUM(polar_sub IS NOT NULL AND polar_sub NOT LIKE 'gift:%') AS paid, SUM(used_bytes) AS used, SUM(over_since > 0) AS over FROM users WHERE plan != 'device'`, t - d, t - 7 * d, t - 30 * d)),
@@ -78,8 +80,8 @@ export function adminStatsRoutes(L) {
       q("site", siteStats(env, span, Z)),
       q("apps", appStats(env, span, Z)),
       zoneFirst(env, Z),
-      q("perf", kept(env, ctx, "perf:gpu", 600, () => perfStats(env, "gpu"), LATER)),
-      q("perf_cpu", kept(env, ctx, "perf:cpu", 600, () => perfStats(env, "cpu"), LATER)),
+      q("perf", kept(env, ctx, "perf:gpu", PERF_AGE, () => perfStats(env, "gpu"), LATER)),
+      q("perf_cpu", kept(env, ctx, "perf:cpu", PERF_AGE, () => perfStats(env, "cpu"), LATER)),
       q("installs", installStats(env)),
       q("releases", releaseList(env, ctx)),
       q("newacc", clusters(env).catch(() => [])),   // 3+ new accounts from one network in 7 days (newacc.js)
@@ -87,10 +89,12 @@ export function adminStatsRoutes(L) {
       q("tips", tips(env, ctx)),                    // PayPal (paypal.js)
       q("invites", inviteBoard(env).catch(() => null)),  // invite a friend (invites.js)
       q("errors", errorList(env).catch(() => [])),  // serious errors Echo told about (errreports.js)
+      q("byes", goodbyes(env).catch(() => null)),   // why Echo was removed (goodbye.js)
       q("build", lastBuild(env, ctx, ghFetch)),     // the newest build on GitHub, live (builds.js)
       q("community", communityUse(env, span, Z).catch(() => null)),   // Community in Echo, per day (comuse.js)
       q("dayone", dayOne(env, span, Z).catch(() => null)),   // new people who keep clipping, clips that saved, per day (dayone.js)
       q("links", linkStats(env, Z).catch(() => null)),   // share links made, drawn in Discord and watched, per day (linkstats.js)
+      q("polar", polarNumbers(env, ctx, polar).catch(() => null)),   // payment page, cancelled plans, failed and disputed payments (polarnums.js)
     ]);
     const off = { vat: 0, fee: 0, vat_real: 0, vat_none: 0, fee_real: 0 };   // what goes off, and for how many plans it's Polar's own number
     let gross = 0, net = 0, cur = "EUR", paying = 0, free = 0, unknown = 0, due = 0, ending = 0, lastEnd = 0;
@@ -113,13 +117,13 @@ export function adminStatsRoutes(L) {
       active: { d1: active.d1 || 0, d7: active.d7 || 0, d30: active.d30 || 0 },
       plans: byPlan,
       storage: { used_bytes: allUsed.b || users.used || 0 },
-      money: { currency: cur, gross_month: +gross.toFixed(2), net_month: +net.toFixed(2), off: { ...off, vat: +off.vat.toFixed(2), fee: +off.fee.toFixed(2) }, paying, discounted_free: free, unknown, due, ending: +ending.toFixed(2), last_end: lastEnd, r2_usd_month: +r2.toFixed(2), tips: tipsR },
+      money: { currency: cur, gross_month: +gross.toFixed(2), net_month: +net.toFixed(2), off: { ...off, vat: +off.vat.toFixed(2), fee: +off.fee.toFixed(2) }, paying, discounted_free: free, unknown, due, ending: +ending.toFixed(2), last_end: lastEnd, r2_usd_month: +r2.toFixed(2), tips: tipsR, polar: polarR },
       shares: { total: shares.total || 0, live: shares.live || 0, new_7d: shares.d7 || 0, top: topShares, lasso: lassoLive.n || 0 },
       logs, log_list: logList, backup, top, over, people,
       profiles: { total: profs.n || 0, new_7d: profs.d7 || 0, follows: fl.n || 0 },
       site, apps, tz: Z.z, tz_from: tzFrom, // days after tz_from run midnight to midnight there
       perf: perf.v, perf_cpu: perfCpu.v,
-      installs, releases, newacc, webuse, errors, build, invites, community, dayone, linkdays,
+      installs, releases, newacc, webuse, errors, byes, build, invites, community, dayone, linkdays,
     });
     const res = json(body);
     res.headers.set("server-timing", T.join(", "));

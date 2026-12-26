@@ -219,6 +219,7 @@ fn src_pics(e: &Editor, src: Option<&str>) -> (ModelRc<slint::Image>, f32) {
 pub fn push(a: &AppWindow, e: &Editor) {
     crate::ed_session::holds(e);
     let g = a.global::<Ed>();
+    g.set_can_over(crate::ed_session::may_replace(&e.clip, &e.other_files()));
     MODELS.with(|(ms, mt, mk)| {
         let dragging = match &e.drag {
             Some(crate::editor::Drag::Piece { i, mode: 'm', pushed: true, .. }) => Some(*i),
@@ -1482,6 +1483,10 @@ fn act(a: &AppWindow, p: &Rc<RefCell<Player>>, cmd: &str, root: &Path, play: &Rc
         }
         return;
     }
+    if cmd == "export:over" {
+        let Some((clip, silent, p2, root)) = with_ed(|e| (e.clip.clone(), e.export_is_silent(), p.clone(), root.to_path_buf())).filter(|x| x.0.is_file()) else { return };
+        return crate::pl_actions::ask_over(a, &clip, silent, move |a| export(a, &p2, "over", &root));
+    }
     if let Some(preset) = cmd.strip_prefix("export:") {
         // (a sound-only export has its own "no sound to save" message)
         if !matches!(preset, "mp3" | "wav") && with_ed(|e| e.export_is_silent()) == Some(true) {
@@ -2365,7 +2370,7 @@ fn export(a: &AppWindow, p: &Rc<RefCell<Player>>, preset: &str, root: &Path) {
     a.global::<Ed>().set_export_pct(0.0);
     let (w, root2) = (a.as_weak(), root.to_path_buf());
     let tdir = proj_dir();
-    let dc = preset == "dc";
+    let (dc, over) = (preset == "dc", preset == "over");
     std::thread::spawn(move || {
         let last = std::sync::Mutex::new(Instant::now() - Duration::from_secs(1));
         let t0 = Instant::now();
@@ -2416,6 +2421,11 @@ fn export(a: &AppWindow, p: &Rc<RefCell<Player>>, preset: &str, root: &Path) {
                         Ok(()) => toast(&a, format!("{what} copied - saved in the Audio folder")),
                         Err(x) => toast(&a, format!("{what} saved in the Audio folder ({x})")),
                     }
+                }
+                Ok(out) if over && !with_ed(|e| crate::ed_session::stays_open(session, &e.project_json(), &proj)).unwrap_or(true) => {
+                    let (Some(p2), Some(clip)) = (PL.with(|x| x.borrow().clone()), with_ed(|e| e.clip.clone())) else { return };
+                    close(&a, &p2, true);
+                    crate::pl_actions::take_place(&a, &p2, out, clip, proj_dir(), proj);
                 }
                 Ok(out) => {
                     // the project next to the clip cache (Echo's save_project): "Edit" on the export finds it, in

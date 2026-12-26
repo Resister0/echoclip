@@ -24,6 +24,8 @@ import { Cm, CmItem, CloudMenuLayer } from "cloud.slint";
 import { Ecm, EcmRow, SpaceLayer, SpaceMenu } from "space.slint"; // the Storage window
 import { StorePlayer } from "store_pv.slint"; // 29 Nov 2026: the Storage window's small player
 import { PopupWin, PopNote } from "popup.slint";
+import { GoodbyeWin } from "goodbye.slint";
+export { GoodbyeWin } export { Snd, SndRow } from "tracks.slint"; // Trim > Sound (pl_tracks.rs)
 export { PopupWin, PopNote } // in-game popup window (src/popup.rs)
 import { Ed, EdSeg, EdTxt, EdTick, EdAud, EdMenu, EditorView } from "editor.slint";
 export { EdCap } from "editor.slint"; // the captions list
@@ -1378,6 +1380,9 @@ export component AppWindow inherits Window {
                                     }
                                 }
                                 Text {
+                                    // a width of its own: without one the card counted a single line, and a longer
+                                    // text pushed the space row out of the window
+                                    width: stcard.width - 42px;
                                     text: root.rail-health; // each line is in the picked language already
                                     font-size: T.fs-s;
                                     color: T.text;
@@ -1837,7 +1842,7 @@ export component AppWindow inherits Window {
                             }
                             Rectangle { width: 2px; }
                             sortbtn := FlatBtn {
-                                y: (parent.height - self.height) / 2;
+                                cross-axis-self-alignment: center;
                                 pre: Tr.t("Sort:");
                                 text: Tr.t(root.sort-label);
                                 chevron: true;
@@ -1851,7 +1856,7 @@ export component AppWindow inherits Window {
                             // grid / list: two equal halves in one soft box; the open one is a raised chip (like
                             // the Expires switch in the share menu)
                             Rectangle {
-                                y: (parent.height - self.height) / 2;
+                                cross-axis-self-alignment: center;
                                 width: 70px;
                                 height: 32px;
                                 border-radius: T.r-m;
@@ -1890,14 +1895,14 @@ export component AppWindow inherits Window {
                             }
                             // the Storage window and the clips folder
                             FlatBtn {
-                                y: (parent.height - self.height) / 2;
+                                cross-axis-self-alignment: center;
                                 icon: "M5 5h14a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z M5 13h14a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2a2 2 0 0 1 2-2z M7 8h.1 M7 16h.1";
                                 text: Tr.t("Storage");
                                 tip: Tr.t("What takes space, clips saved twice, very short ones - and your clouds");
                                 clicked => { root.manage-cloud(); }
                             }
                             FlatBtn {
-                                y: (parent.height - self.height) / 2;
+                                cross-axis-self-alignment: center;
                                 icon: Ic.folder;
                                 tip: Tr.t("Open folder");
                                 clicked => { root.open-folder(); }
@@ -2166,7 +2171,6 @@ export component AppWindow inherits Window {
                 clicked => { root.pick-act("delete"); }
             }
             IconBtn {
-                y: (parent.height - self.height) / 2;
                 size: 34px;
                 icon: Ic.x;
                 tip: Tr.t("Clear the selection (Esc)");
@@ -2206,7 +2210,6 @@ export component AppWindow inherits Window {
                             color: T.dim;
                             height: 26px;
                             vertical-alignment: center;
-                            x: 10px;
                         }
                         for n in root.nav: HorizontalLayout {
                             padding-left: n.depth * 16px;

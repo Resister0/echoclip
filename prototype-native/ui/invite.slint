@@ -112,8 +112,11 @@ export component InviteLink inherits Rectangle {
     long-a := Text { visible: false; text: Tr.t("Copy link"); font-size: T.fs-m; font-weight: 500 + T.fw; }
     long-b := Text { visible: false; text: Tr.t("Link copied"); font-size: T.fs-m; font-weight: 500 + T.fw; }
     HorizontalLayout {
-        padding: 4px;
+        // its own place in the box and no padding above: with that, Slint 1.18 put the link icon at the top (rowpad.py)
+        y: 4px;
+        height: parent.height - 8px;
         padding-left: 13px;
+        padding-right: 4px;
         spacing: 10px;
         Icon { y: (parent.height - self.height) / 2; width: 16px; height: 16px; commands: Ic.link; stroke: T.muted; }
         Text {

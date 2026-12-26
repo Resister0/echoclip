@@ -18,7 +18,7 @@ use std::time::{Duration, SystemTime};
 
 type Refresh = Rc<dyn Fn()>;
 
-fn bin() -> &'static str {
+pub fn bin() -> &'static str {
     if cfg!(windows) {
         "Recycle Bin"
     } else {
@@ -437,16 +437,21 @@ pub fn restart_app() {
     crate::savewait::after_saves(restart_now);
 }
 
-fn restart_now() {
+pub fn echo_file() -> Option<PathBuf> {
     #[cfg(target_os = "linux")]
     let (appimage, flatpak) = (crate::linux::own_appimage().map(|p| p.into_os_string()), echo_core::linuxutil::in_flatpak());
     #[cfg(not(target_os = "linux"))]
     let (appimage, flatpak) = (None, false);
-    if let Some(exe) = echo_to_start(appimage, flatpak, std::env::current_exe().ok()) {
-        let args: Vec<String> = std::env::args().skip(1).collect();
+    echo_to_start(appimage, flatpak, std::env::current_exe().ok())
+}
+
+fn restart_now() {
+    if let Some(exe) = echo_file() {
+        let args = crate::crashback::without(std::env::args().skip(1).collect());
         // 16 Dec 2026 (Linux): the new Echo waits for this one, and outlives it under systemd (linux::spawn_new_echo)
         #[cfg(target_os = "linux")]
         let args = crate::adminrun::restart_args(&args, std::process::id());
+        crate::crashback::leaving(); // before the new one is there, or a crash in between starts a second one
         #[cfg(target_os = "linux")]
         let started = crate::linux::spawn_new_echo(&exe, &args);
         #[cfg(not(target_os = "linux"))]
@@ -457,6 +462,7 @@ fn restart_now() {
             crate::popup::leave();
             std::process::exit(0);
         }
+        crate::crashback::staying();
     }
 }
 
@@ -1062,6 +1068,86 @@ mod tests {
 // "N oldest clips went to the Trash · Undo" after the limit made room (the recorder after a save, or a smaller
 // limit picked above), and one heads-up when the clips folder reaches 90 % of the limit or only favourites are left
 // over it. Which clips go and the levels: echo_core::storagecap.
+
+thread_local! {
+    static LIMIT_PICK: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+/// Settings > Cloud > Cloud limit. Turning it on asks first, and so does one that deletes clips now; it's stored only on the yes: the
+/// recorder keeps to whatever is stored (recorder/cloudlimit.rs). true = it was this row
+pub fn cloud_limit(a: &AppWindow, store: &Rc<RefCell<Store>>, key: &str, val: &str) -> bool {
+    let gb: u32 = val.parse().unwrap_or(0);
+    // off deletes nothing: an ordinary setting
+    if key != "cloud_max_gb" || gb == 0 {
+        if key == "cloud_max_gb" {
+            LIMIT_PICK.with(|p| p.set(p.get() + 1)); // an older pick still being worked out doesn't count any more
+        }
+        return false;
+    }
+    let Some(r) = crate::rec_core::rec() else { return true };
+    // the cloud's list can take a while: only the last pick counts
+    let (mine, had) = (LIMIT_PICK.with(|p| { p.set(p.get() + 1); p.get() }), r.settings().cloud_max_gb);
+    let (w, store, val) = (a.as_weak(), store.clone(), val.to_string());
+    crate::toast(a, "Looking at your cloud…");
+    crate::lib_net::bg(move || r.cloud_limit_would(gb), move |would| {
+        let Some(a) = w.upgrade().filter(|_| LIMIT_PICK.with(|p| p.get()) == mine) else { return };
+        let set = move || {
+            store.borrow_mut().set("cloud_max_gb", &val);
+            refresh_page();
+        };
+        match would {
+            // another limit was on already, and this one takes nothing now
+            Ok(x) if x.clips == 0 && had > 0 && x.total <= gb as u64 * 1_000_000_000 => set(),
+            // seconds later: somebody can be on another page or in another question by now
+            Ok(_) if a.global::<crate::Dlg>().get_open() || a.get_view() != "settings" => {
+                crate::toast(&a, "The Cloud limit wasn't changed. Pick it again under Settings > Cloud.");
+            }
+            Ok(x) => crate::ask(&a, if x.clips > 0 { "Delete the oldest clips?" } else if had > 0 { "Change the Cloud limit?" } else { "Turn on the Cloud limit?" }, &crate::cloudtext::limit(gb, &x, crate::cloud_bin::comes_back() && x.bytes <= crate::cloud_bin::HOLDS), &[("Cancel", "", ""), if x.clips > 0 { ("Delete", "yes", "delb") } else if had > 0 { ("Change", "yes", "primary") } else { ("Turn on", "yes", "primary") }], None, if x.clips > 0 { "" } else { "yes" }, move |_, v, _| {
+                if v == "yes" {
+                    set();
+                    crate::rec_core::sync_soon();
+                }
+            }),
+            Err(e) => {
+                crate::lib_net::log_line(&format!("cloud limit: not set: {e}"));
+                crate::toast(&a, "Echo can't read your cloud right now, so the limit stays as it was. Try again in a moment.");
+            }
+        }
+    });
+    refresh_page(); // the row shows what is stored until then
+    true
+}
+
+/// favourites and clips with a link are over the limit by themselves, so nothing goes any more. Said once for each limit
+fn cloud_limit_full(stays: u64) {
+    let Some(gb) = crate::rec_core::rec().map(|r| r.settings().cloud_max_gb).filter(|gb| *gb > 0) else { return };
+    let Some(a) = crate::UI.with(|u| u.borrow().as_ref().and_then(|w| w.upgrade())) else { return };
+    if crate::lib_fx::ui_get("cloudfull").as_u64() == Some(gb as u64) {
+        return;
+    }
+    crate::lib_fx::ui_set("cloudfull", gb.into());
+    let w = a.as_weak();
+    crate::notes::say_act(crate::notes::Kind::Info, crate::cloudtext::limit_full(gb, stays), "Settings", move || {
+        if let Some(a) = w.upgrade() {
+            crate::cloud::open_settings_at(&a, "cloud");
+        }
+    });
+}
+
+/// after a sync: clips that went for the cloud limit
+pub fn cloud_limit_went() {
+    use echo_core::recorder::cloudlimit;
+    let stays = cloudlimit::FULL.load(std::sync::atomic::Ordering::Relaxed);
+    if stays > 0 {
+        let _ = slint::invoke_from_event_loop(move || cloud_limit_full(stays));
+    }
+    let Some(n) = cloudlimit::take() else { return };
+    let _ = slint::invoke_from_event_loop(move || {
+        crate::notes::merge("cloudlimit", crate::notes::Kind::Info, n, crate::cloudtext::limit_went, None);
+        if let Some(a) = crate::UI.with(|u| u.borrow().as_ref().and_then(|w| w.upgrade())) {
+            crate::cloud::sync_ui(&a);
+        }
+    });
+}
 
 /// after a save (rec_core's Ev::Saved): what the recorder's limit check did
 pub fn storage_after_save(a: &AppWindow) {

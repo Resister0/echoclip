@@ -4,7 +4,7 @@
 //! Now a clip has one texture that stays and only gets new contents, like the player for the clips on the PC.
 //! `put` keeps the newest picture, `draw` brings it to the card in the render hook (main.rs), where the window's OpenGL is at hand. Without
 //! OpenGL, or with the server switch `off:clip_texture`, it goes the old way. No window here: hover_vid.rs `mod shown` hands the picture over.
-use super::clipnote::{self, Shown};
+use super::clipnote::Shown;
 use super::play::{Frame, Made};
 use glow::HasContext;
 use slint::Image;
@@ -71,16 +71,16 @@ pub fn put(p: Place, b: Frame) -> Option<Image> {
     None
 }
 
-/// a new clip starts: the log gets one line about how it plays
+/// a new clip starts: the log gets one line about how it plays (clipnote.rs says which ones)
 pub fn begins() {
-    SHOWN.with(|s| *s.borrow_mut() = clipnote::another().then(Shown::default));
+    SHOWN.with(|s| *s.borrow_mut() = Some(Shown::default()));
 }
 /// what the player's side knows about the clip on its page
 pub fn made(m: &Made, playing: bool) {
     let line = SHOWN.with(|s| s.borrow_mut().as_mut().and_then(|x| x.line(m, playing, Instant::now(), super::pcload::now)));
     if let Some(l) = line {
         SHOWN.with(|s| *s.borrow_mut() = None);
-        crate::lib_net::log_line(&l);
+        l.iter().for_each(|l| crate::lib_net::log_line(l));
     }
 }
 

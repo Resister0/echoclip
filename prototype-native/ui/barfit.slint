@@ -1,6 +1,6 @@
 // What the player's bar leaves out when Trim is on and the bar is narrow: a small window, a clip in a slim shape, long words
-// (Russian, German). It measures the words with hidden texts, so nothing here depends on what the bar shows just now. The buttons
-// always stay; what somebody can also see or do another way goes first.
+// (Russian, German). It measures the words with hidden texts, so nothing here depends on what the bar shows just now. What somebody can
+// also see or do another way goes first; on Home in the smallest window GIF and Exact go too (they're in the player that the Library opens).
 import { T } from "theme.slint";
 import { Tr } from "i18n.slint";
 
@@ -23,6 +23,7 @@ export component BarFit inherits Rectangle {
     ra := W { text: root.range; }
     le := W { text: root.cut; }
     ex := W { text: Tr.t("Exact"); }
+    so := W { text: Tr.t("Audio"); }
     ca := W { text: Tr.t("Cancel"); }
     gi := W { text: Tr.t("GIF"); }
     re := W { text: Tr.t("Replace"); }
@@ -32,18 +33,25 @@ export component BarFit inherits Rectangle {
     mu := W { text: Tr.t("MUTED"); font-size: T.fs-xs; letter-spacing: 1.4px; }
     // a small button = its word + BTN
     property <length> btn: 26px;
-    // always there: play, the time, Exact, GIF, Replace, Save copy, fullscreen and the gaps between them
-    property <length> least: 24px + 36px + 6px + time.preferred-width + (16px + 6px + ex.preferred-width)
-        + gi.preferred-width + re.preferred-width + max(s1.preferred-width, s2.preferred-width) + 3 * self.btn + 34px + 10px + 8px + 9 * 4px + 5 * 8px;
+    // always there: play, Audio (as its icon), Cancel (as an x), Replace, Save copy, fullscreen and the gaps between them
+    property <length> bare: 24px + 36px + 6px + 30px + 30px + re.preferred-width + max(s1.preferred-width, s2.preferred-width) + 2 * self.btn
+        + 34px + 10px + 8px + 36px;
+    property <length> need-gif: self.bare + gi.preferred-width + self.btn + 8px;
+    property <length> need-exact: self.need-gif + 16px + 6px + ex.preferred-width + 8px;
+    property <length> least: self.need-exact + time.preferred-width + 28px;
     property <length> need-cancel: self.least + ca.preferred-width + self.btn - 30px;
-    property <length> need-range: self.need-cancel + ra.preferred-width + 8px;
+    property <length> need-sound: self.need-cancel + so.preferred-width + self.btn - 30px;
+    property <length> need-range: self.need-sound + ra.preferred-width + 8px;
     property <length> need-ticks: self.need-range + 71px + 4px;
     property <length> need-total: self.need-ticks + of.preferred-width;
     property <length> need-cut: self.need-total + le.preferred-width + 8px;
     property <length> need-vol: self.need-cut + max(vo.preferred-width, mu.preferred-width) + 12px;
     // in this order they come back when there's more room
+    out property <bool> gif-on: self.bar >= self.need-gif;
+    out property <bool> exact-on: self.bar >= self.need-exact;     // an MP4 is cut exactly without it (trim_join.rs)
     out property <bool> time-on: self.bar >= self.least;           // the strip above shows where the clip is
     out property <bool> cancel-word: self.bar >= self.need-cancel; // else a × (T and the Trim button cancel too)
+    out property <bool> sound-word: self.bar >= self.need-sound;   // else its icon
     out property <bool> range-on: self.bar >= self.need-range;
     out property <bool> ticks-on: self.bar >= self.need-ticks;
     out property <bool> total-on: self.bar >= self.need-total;

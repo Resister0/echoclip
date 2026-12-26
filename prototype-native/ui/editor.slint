@@ -176,6 +176,7 @@ export global Ed {
     in-out property <float> pick-v: 1;
     in-out property <string> pick-hex;
     in-out property <float> export-pct;     // the Export button fills (Echo)
+    in property <bool> can-over;            // the edit may take its clip's place (ed_session.rs may_replace)
     in-out property <string> dc-text: "One export that fits your Discord size";
     in-out property <bool> normalize;
     // Export menu: the clip's frame rate and the lower ones (empty = nothing to pick), and the picked one
@@ -2039,8 +2040,10 @@ export component EditorView inherits Rectangle {
                 { k: "dc", n: "Discord", d: Ed.dc-text },
                 { k: "mp3", n: Tr.t("Sound only - MP3"), d: Tr.t("Just the audio, into the Audio folder") },
                 { k: "wav", n: Tr.t("Sound only - WAV"), d: Tr.t("16-bit 48 kHz, for sound effects") },
+                { k: "over", n: Tr.t("Replace the original"), d: Tr.t("The edited video takes the clip's place") },
             ]: Rectangle {
-                height: 48px;
+                visible: p.k != "over" || Ed.can-over;
+                height: self.visible ? 48px : 0px;
                 border-radius: T.r-m;
                 background: pa.has-hover ? T.panel2 : transparent;
                 pa := TouchArea {
@@ -2051,11 +2054,11 @@ export component EditorView inherits Rectangle {
                     }
                 }
                 VerticalLayout {
-                    padding-left: 12px;
+                    padding-left: 12px; padding-right: 10px;
                     alignment: center;
                     spacing: 2px;
                     Text { text: p.n; font-size: T.fs-m; font-weight: 600 + T.fw; color: T.text; }
-                    Text { text: p.d; font-size: T.fs-xs; color: T.muted; }
+                    Text { text: p.d; font-size: T.fs-xs; color: T.muted; overflow: elide; }
                 }
             }
             if Ed.fps-opts.length > 1: Rectangle {

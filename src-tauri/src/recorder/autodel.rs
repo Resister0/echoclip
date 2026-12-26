@@ -45,10 +45,26 @@ pub fn editing(files: Vec<String>) {
 pub fn editor_open() -> bool {
     !EDITING.lock().unwrap_or_else(|e| e.into_inner()).is_empty()
 }
+/// Clips a new file is about to take the place of ("Replace"), counted: like one that is open in the editor, they mustn't go
+static SWAPPED: Mutex<Vec<String>> = Mutex::new(Vec::new());
+pub struct Held(String);
+pub fn hold_clip(clip: &Path) -> Held {
+    let p = clip.to_string_lossy().replace('\\', "/");
+    SWAPPED.lock().unwrap_or_else(|e| e.into_inner()).push(p.clone());
+    Held(p)
+}
+impl Drop for Held {
+    fn drop(&mut self) {
+        let mut l = SWAPPED.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(i) = l.iter().position(|x| *x == self.0) {
+            l.remove(i);
+        }
+    }
+}
 /// The edit needs this file. "Free up space after uploading" took it away under it, and with it the edit (23 Dec 2026).
 pub(super) fn is_edited(path: &str) -> bool {
     let one = |p: &str| p.replace('\\', "/");
-    EDITING.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|f| one(f) == one(path))
+    [&EDITING, &SWAPPED].iter().any(|l| l.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|f| one(f) == one(path)))
 }
 
 /// Which of the waiting clips go now, and which keep waiting (still open in the editor). One that is gone, isn't in the cloud any
@@ -106,8 +122,12 @@ impl Recorder {
     /// "Free up space after uploading": this PC's copy goes, with a later sync when the editor has it open. true = it went
     pub(super) fn free_or_later(&self, rel: &str, path: &str) -> bool {
         if !is_edited(path) {
+            let born = super::cloudlimit::born_here(Path::new(path));
             match self.cloud_remove_local(path) {
-                Ok(()) => return true,
+                Ok(()) => {
+                    self.went_by_itself(rel, born);
+                    return true;
+                }
                 Err(_) if !is_edited(path) => return false,
                 Err(_) => {} // the editor opened it while the cloud answered: later, like the others
             }
@@ -138,8 +158,12 @@ impl Recorder {
         }
         let mut any = false;
         for r in &now {
+            let born = super::cloudlimit::born_here(&root.join(r));
             let ok = self.cloud_remove_local(&at(r)).is_ok();
             any |= ok;
+            if ok {
+                self.went_by_itself(r, born);
+            }
             if ok || !root.join(r).exists() {
                 let _held = super::statelock::hold();
                 let mut st = self.cloud_state();
@@ -190,11 +214,12 @@ impl Recorder {
     /// a clip the cloud also has lost only this PC's copy (Storage limit, "delete after N days"), so "Get clips from my
     /// other PCs" mustn't bring it back - it was downloaded and deleted again in a loop (15 Dec 2026). The library's
     /// Delete does the same (library.rs keep_remote)
-    pub(super) fn keep_off_downloads(&self, path: &str) {
+    pub(super) fn keep_off_downloads(&self, path: &str, born: bool) {
         if let Some(rel) = self.rel_of(path) {
             let _held = super::statelock::hold();
             let mut st = self.cloud_state();
             if st.forget_here(&rel) {
+                st.own.freed(&rel, born);
                 self.save_cloud_state(&st);
             }
         }
@@ -253,6 +278,16 @@ mod delete_tests {
         assert!(is_edited("D:/Clips/CS2/a.mp4") && is_edited("/c/b.mp4") && !is_edited("/c/c.mp4"));
         editing(vec![]);
         assert!(!is_edited("/c/b.mp4") && !editor_open());
+    }
+    #[test]
+    fn a_clip_that_gets_replaced_is_left_alone_until_the_last_one_is_done() {
+        let (one, two) = (hold_clip(Path::new("/held/a.mp4")), hold_clip(Path::new("/held/a.mp4")));
+        editing(vec![]);
+        assert!(is_edited("/held/a.mp4") && !is_edited("/held/b.mp4"));
+        drop(one);
+        assert!(is_edited("/held/a.mp4"));
+        drop(two);
+        assert!(!is_edited("/held/a.mp4"));
     }
     #[test]
     fn a_clip_that_comes_back_still_has_its_captions() {

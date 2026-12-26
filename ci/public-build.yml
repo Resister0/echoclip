@@ -696,6 +696,8 @@ jobs:
       - name: The AppImage starts (headless, scratch home, no recording)
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq xvfb xauth libegl1 libgl1 libxkbcommon-x11-0 libfontconfig1 libxcursor1 libxi6 libxrandr2 >/dev/null
+          # this start isn't a player: without the address it is in no count of PCs, versions or installs
+          echo "127.0.0.1 echoclip.link" | sudo tee -a /etc/hosts >/dev/null
           chmod +x out/Echo-x86_64.AppImage
           H=$(mktemp -d)
           # a whole home of its own (settings, clips, logs) - nothing of a real PC's Echo is near it

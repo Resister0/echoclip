@@ -42,7 +42,7 @@ fn defaults() -> Value {
         "theme": if cfg!(target_os = "linux") { "system" } else { "" }, "theme_accent": "", "theme_bg": "", "theme_hi": "",
         "monitor": "", "encoder_gpu": "", "mix_mode": "all", "vol_game": 1.0, "vol_discord": 1.0, "vol_browser": 1.0, "vol_music": 1.0,
         "mix_game": true, "mix_discord": true, "mix_browser": false, "mix_music": false, "mic_mono": false,
-        "cloud_free_after": false, "link_days": 0, "up_limit": 0, "auto_copy_link": false, "cloud_upload": "favs", "cloud_download": false, "dl_v": 1,
+        "cloud_free_after": false, "cloud_max_gb": 0, "link_days": 0, "up_limit": 0, "auto_copy_link": false, "cloud_upload": "favs", "cloud_download": false, "dl_v": 1,
         "capture": "screen", "codec": "h264", "buffer_in": "drive", "ec_email": "", "cloud_accounts": [], "cloud_target": "",
         // Quality > Recording: "" = the same as Clipping; the tab shown last. Without them here set() said "unknown setting".
         "quality_tab": "", "rec_resolution": "", "rec_rc": "", "rec_preset": "very_high",
@@ -1769,6 +1769,8 @@ impl Store {
                 free.dep = matches!(self.s("cloud_upload").as_str(), "" | "off");
                 free.why = if free.dep { "Nothing is uploaded automatically".into() } else { String::new() };
                 sync.push(free);
+                sync.push(self.sel("cloud_max_gb", "Cloud limit", "Over this, the oldest clips from this PC are deleted from the cloud. Favourites, clips with a share link and clips from your other PCs stay.",
+                    vec![opt("0", "Off"), opt("5", "5 GB"), opt("10", "10 GB"), opt("25", "25 GB"), opt("50", "50 GB"), opt("100", "100 GB"), opt("250", "250 GB"), opt("500", "500 GB"), opt("1000", "1000 GB")]));
                 let mut p1440 = self.sw("cloud_1440", "1440p in Echo Cloud", "Clips recorded in 1440p or more stay 1440p in Echo Cloud and in their share links instead of 1080p. They take more of your space. Only new uploads change.");
                 p1440.dep = echo_core::recorder::ec_premium() != Some(true);
                 p1440.why = if p1440.dep { "Part of Echo Premium".into() } else { String::new() };
@@ -1894,17 +1896,10 @@ impl Store {
                     col: true,
                     ..Default::default()
                 };
-                let cols = self.seg(
-                    "lib_cols",
-                    "Clips per row",
-                    ["2", "3", "4", "5", "6"]
-                        .iter()
-                        .map(|n| {
-                            let hint = if *n == "4" { "The default. Fewer fit when the window is narrow.".to_string() } else { format!("Up to {n} clips across. Fewer fit when the window is narrow.") };
-                            (n.to_string(), n.to_string(), hint)
-                        })
-                        .collect(),
-                );
+                let cols = R {
+                    sub: crate::rowfit::hint(&self.s("lib_cols")),
+                    ..self.seg("lib_cols", "Clips per row", ["2", "3", "4", "5", "6"].map(|n| (n.into(), n.into(), String::new())).to_vec())
+                };
                 let otd = self.sw("on_this_day", "\"On this day\"", "Shows a clip from the same date in an earlier year above your library");
                 let hover = self.sw("hover_play", "Play clips under the mouse", "Rest the mouse on a clip in the library to play it without sound.");
                 let cpu = self.sw("play_cpu", "Play clips without the graphics card", "Turn this on if clips show coloured noise or stripes in Echo's player. Playing clips then uses more of your processor.");

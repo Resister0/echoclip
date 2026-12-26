@@ -52,7 +52,7 @@ pub use echocloud::*;
 // the automatic deletes: a clip's age, keeping a removed clip off the cloud downloads
 #[path = "recorder/autodel.rs"]
 mod autodel;
-pub use autodel::{came_in, editing, editor_open, favs_to_change, read_favs}; // the app's "Clean up now" goes by it too
+pub use autodel::{came_in, editing, editor_open, favs_to_change, hold_clip, read_favs}; // the app's "Clean up now" goes by it too
 // uploads and share links
 #[path = "recorder/shares.rs"]
 mod shares;
@@ -60,6 +60,8 @@ pub use shares::*;
 // share links back from the account after signing in again
 #[path = "recorder/linkback.rs"]
 mod linkback;
+#[path = "recorder/cloudlimit.rs"]
+pub mod cloudlimit; // the oldest clips go from the cloud when it is over its limit
 #[path = "recorder/uphold.rs"]
 pub mod uphold; // a clip that can't go up doesn't hold back the others; a cloud that is lost
 #[path = "recorder/lightff.rs"]
@@ -439,8 +441,8 @@ pub fn ensure_ffmpeg() {
             std::env::set_var("PATH", p);
         }
     };
-    let local = || find_file(&dir, &["ffmpeg.exe"]).filter(|f| f.with_file_name("ffprobe.exe").exists());
-    if let Some(f) = bundled(&["ffmpeg.exe"]).filter(|f| f.with_file_name("ffprobe.exe").exists()).or_else(local) {
+    let local = || ffstart::whole(&dir);
+    if let Some(f) = ffstart::shipped().or_else(local) {
         if let Some(d) = f.parent() {
             use_dir(d);
             ffstart::picked(d);
@@ -966,6 +968,12 @@ impl Recorder {
     /// Half-written files left by a crash or a closed app (imports, saves, shrinks, trims) older than an hour.
     pub fn remove_stale_tmp(&self) {
         let old = SystemTime::now() - Duration::from_secs(3600);
+        // Replace and Save copy in the player, cut off by a crash or Quit: as big as the clip, in the hidden folder
+        for e in fs::read_dir(self.thumbs_dir()).into_iter().flatten().flatten() {
+            let n = e.file_name().to_string_lossy().to_lowercase();
+            if [".mp4", ".mkv", ".mov", ".m4v", ".webm"].iter().any(|x| n.ends_with(x)) && (n.contains(".replace.") || n.contains(".saving."))
+                && modified(&e.path()).is_some_and(|t| t < old) && fs::remove_file(e.path()).is_ok() { log_line(&format!("cleanup: removed leftover {n}")); }
+        }
         for (_, dir) in self.clip_dirs() {
             for e in fs::read_dir(&dir).into_iter().flatten().flatten() {
                 let n = e.file_name().to_string_lossy().to_lowercase();
@@ -1242,6 +1250,7 @@ impl Recorder {
         if autodel::is_edited(path) {
             return Err(r"it's open in the editor".into()); // only for the log
         }
+        let born = cloudlimit::born_here(&p);
         #[cfg(windows)]
         {
             // usually a thumbnail / filmstrip / audio scan of ours still has the file open for a moment: wait and try
@@ -1270,7 +1279,7 @@ impl Recorder {
             #[cfg(not(target_os = "linux"))]
             fs::remove_file(&p).map_err(err)?;
         }
-        self.keep_off_downloads(path); // autodel.rs
+        self.keep_off_downloads(path, born); // autodel.rs
         if !shot {
             self.remove_if_empty(p.parent());
         }
@@ -1501,6 +1510,8 @@ struct CloudState {
     dups: std::collections::BTreeMap<String, String>,
     /// uploaded while the editor had them open: "Free up space after uploading" takes them with a later sync
     free_later: std::collections::BTreeSet<String>,
+    /// which clips are this PC's own (recorder/cloudlimit.rs)
+    own: cloudlimit::Own,
     /// when the cloud's list was last read (unix s, 0 = before this was kept)
     seen: u64,
 }

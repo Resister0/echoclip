@@ -23,6 +23,7 @@ test("the same error from several PCs is one line", () => {
   const g = grouped([r, { ...r, gpu: "B", ver: "2.0.58", n: 1, day: "2026-12-19" }, { ...r, err: "F", n: 1 }]);
   assert.equal(g.length, 2);
   assert.deepEqual([g[0].n, g[0].vers, g[0].gpus, g[0].last], [3, { "2.0.59": 2, "2.0.58": 1 }, { A: 2, B: 1 }, "2026-12-20"]);
+  assert.deepEqual(g[0].by["2.0.58"], { os: { "Windows 11": 1 }, gpus: { B: 1 }, last: "2026-12-19" }, "each version with its own cards");
 });
 
 test("the route counts, limits and refuses", async () => {

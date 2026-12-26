@@ -7,15 +7,25 @@ use std::time::{Duration, Instant};
 
 /// so long a clip is watched
 const LONG: Duration = Duration::from_secs(5);
-/// so many clips a run get a line
+/// so many clips a run get a line, however they play
 const CLIPS: u32 = 8;
+/// and so many more of those that lag: somebody wrote that clips lag again after a few more (25 Dec 2026), and the log ended with the eighth
+const LAGGING: u32 = 20;
 
 thread_local! {
-    static SAID: Cell<u32> = const { Cell::new(0) };
+    /// lines so far: of any clip, and of one that lags after those
+    static SAID: Cell<(u32, u32)> = const { Cell::new((0, 0)) };
 }
-/// is there room for one more clip in this run's log?
-pub fn another() -> bool {
-    SAID.replace(SAID.get().saturating_add(1)) < CLIPS
+/// is there room for this clip in this run's log?
+fn room(lags: bool) -> bool {
+    let (all, late) = SAID.get();
+    let (yes, next) = if all < CLIPS { (true, (all + 1, late)) } else { (lags && late < LAGGING, (all, late + u32::from(lags))) };
+    SAID.set(next);
+    yes
+}
+/// fewer than two thirds of its pictures were shown (of what a 60 Hz screen can show)
+fn lags(shown: f64, fps: f64) -> bool {
+    fps > 1.0 && shown < fps.min(60.0) * 2.0 / 3.0
 }
 
 /// how often something was done and what it took
@@ -66,8 +76,8 @@ impl Shown {
             self.gap.add(from - l);
         }
     }
-    /// the line, once the clip has played for long enough; a pause starts the count anew
-    pub fn line(&mut self, m: &Made, playing: bool, now: Instant, load: impl Fn() -> Option<Load>) -> Option<String> {
+    /// Some = the clip has played for long enough: its line, if there is room for one. A pause starts the count anew
+    pub fn line(&mut self, m: &Made, playing: bool, now: Instant, load: impl Fn() -> Option<Load>) -> Option<Option<String>> {
         if !playing || m.draw.n == 0 {
             *self = Shown::default();
             return None;
@@ -81,11 +91,14 @@ impl Shown {
             return None;
         }
         let a_second = |n: u32| n as f64 / long.as_secs_f64();
+        if !room(lags(a_second(self.sent.n), m.fps)) {
+            return Some(None);
+        }
         let who = self.load.zip(load()).and_then(|(a, b)| b.since(&a)).map(|x| format!("; {x}")).unwrap_or_default();
-        Some(format!(
+        Some(Some(format!(
             "community: a clip of {:.0} FPS at {} x {}, decodes with {} - {:.0} pictures/s made ({}), {:.0}/s shown (to the graphics card {}), window drawn {:.0} times/s ({}), longest pause {} ms{who}", // English for everybody
             m.fps, m.size.0, m.size.1, m.decoder, a_second(m.draw.n - had), m.draw.said(), a_second(self.sent.n), self.sent.said(), a_second(self.draw.n), self.draw.said(), self.gap.most.as_millis()
-        ))
+        )))
     }
 }
 
@@ -106,7 +119,7 @@ mod tests {
             s.sent(ms(2));
             s.drew(t + ms(i * 100), t + ms(i * 100 + 10));
         }
-        let l = s.line(&m, true, t + ms(5000), || None).unwrap();
+        let l = s.line(&m, true, t + ms(5000), || None).flatten().unwrap();
         assert_eq!(l, "community: a clip of 60 FPS at 1280 x 720, decodes with d3d11va-copy - 10 pictures/s made (4.0 ms, at most 4), 10/s shown (to the graphics card 2.0 ms, at most 2), window drawn 10 times/s (10.0 ms, at most 10), longest pause 100 ms");
     }
 
@@ -121,5 +134,15 @@ mod tests {
         assert_eq!(s.line(&m, true, t + ms(5100), || None), None);
         assert_eq!(s.line(&m, true, t + ms(9000), || None), None);
         assert!(s.line(&m, true, t + ms(10_200), || None).is_some());
+    }
+
+    #[test]
+    fn after_the_first_ones_only_a_clip_that_lags_gets_a_line() {
+        SAID.set((0, 0));
+        assert!((0..CLIPS).all(|_| room(false)));
+        assert!(!room(false) && room(true) && !room(false));
+        assert_eq!((0..50).filter(|_| room(true)).count() as u32, LAGGING - 1);
+        assert!(lags(15.0, 60.0) && lags(18.0, 30.0) && lags(35.0, 120.0));
+        assert!(!lags(58.0, 60.0) && !lags(60.0, 120.0) && !lags(29.0, 30.0) && !lags(0.0, 0.0), "a 60 Hz screen shows 60 of 120");
     }
 }
