@@ -205,6 +205,9 @@ pub fn hook_app(a: &crate::AppWindow) {
 pub fn hook_popup(w: &crate::PopupWin) {
     w.global::<crate::Tr>().on_raw(|s| tr(s.as_str()).into());
 }
+pub fn hook_goodbye(w: &crate::GoodbyeWin) {
+    w.global::<crate::Tr>().on_raw(|s| tr(s.as_str()).into());
+}
 
 /// a new language picked in Settings: switch the table and redraw every Tr.t() text
 pub fn apply(a: &crate::AppWindow, want: &str) {

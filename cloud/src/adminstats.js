@@ -7,6 +7,7 @@ import { clusters } from "./newacc.js";
 import { inviteBoard } from "./invites.js";
 import { tips } from "./paypal.js";
 import { errorList } from "./errreports.js";
+import { goodbyes } from "./goodbye.js";
 import { lastBuild } from "./builds.js";
 import { communityUse } from "./comuse.js";
 import { dayOne } from "./dayone.js";
@@ -48,7 +49,7 @@ export function adminStatsRoutes(L) {
     })());
     const backupP = q("backup", env.BUCKET.list({ prefix: "backups/db-" }).then((b) => b.objects.map((o) => o.key).sort().pop() || null).catch(() => null));
     const [users, active, byPlan, top, over, shares, lassoLive, topShares, profs, fl, paidRows, allUsed, logsR, backup,
-      people, site, apps, tzFrom, perf, perfCpu, installs, releases, newacc, webuse, tipsR, invites, errors, build, community, dayone, linkdays] = await Promise.all([
+      people, site, apps, tzFrom, perf, perfCpu, installs, releases, newacc, webuse, tipsR, invites, errors, byes, build, community, dayone, linkdays] = await Promise.all([
       q("users", one(`SELECT COUNT(*) AS total,
         SUM(created > ?) AS d1, SUM(created > ?) AS d7, SUM(created > ?) AS d30,
         SUM(polar_sub IS NOT NULL AND polar_sub NOT LIKE 'gift:%') AS paid, SUM(used_bytes) AS used, SUM(over_since > 0) AS over FROM users WHERE plan != 'device'`, t - d, t - 7 * d, t - 30 * d)),
@@ -87,6 +88,7 @@ export function adminStatsRoutes(L) {
       q("tips", tips(env, ctx)),                    // PayPal (paypal.js)
       q("invites", inviteBoard(env).catch(() => null)),  // invite a friend (invites.js)
       q("errors", errorList(env).catch(() => [])),  // serious errors Echo told about (errreports.js)
+      q("byes", goodbyes(env).catch(() => null)),   // why Echo was removed (goodbye.js)
       q("build", lastBuild(env, ctx, ghFetch)),     // the newest build on GitHub, live (builds.js)
       q("community", communityUse(env, span, Z).catch(() => null)),   // Community in Echo, per day (comuse.js)
       q("dayone", dayOne(env, span, Z).catch(() => null)),   // new people who keep clipping, clips that saved, per day (dayone.js)
@@ -119,7 +121,7 @@ export function adminStatsRoutes(L) {
       profiles: { total: profs.n || 0, new_7d: profs.d7 || 0, follows: fl.n || 0 },
       site, apps, tz: Z.z, tz_from: tzFrom, // days after tz_from run midnight to midnight there
       perf: perf.v, perf_cpu: perfCpu.v,
-      installs, releases, newacc, webuse, errors, build, invites, community, dayone, linkdays,
+      installs, releases, newacc, webuse, errors, byes, build, invites, community, dayone, linkdays,
     });
     const res = json(body);
     res.headers.set("server-timing", T.join(", "));

@@ -85,7 +85,7 @@ pub fn map_args(n: u32) -> Vec<String> {
 impl crate::editor::Editor {
     /// how many of the clip's sound tracks an export keeps (0 = only the mix): the plain export of a clip with several
     pub fn kept_tracks(&self, preset: &str, has_audio: bool) -> u32 {
-        if preset.is_empty() && has_audio && !self.p.mute && self.tracks > 1 {
+        if matches!(preset, "" | "over") && has_audio && !self.p.mute && self.tracks > 1 {
             self.tracks
         } else {
             0
@@ -141,6 +141,14 @@ fn kids(f: &mut std::fs::File, from: u64, to: u64) -> Vec<([u8; 4], u64, u64)> {
         at += size;
     }
     out
+}
+
+/// The programs that can be heard in a clip with a track for each: (track, the app's name when the clip knows it - "Discord" -, else what
+/// kind of sound it is). For U in the editor and Trim > Audio in the player. Levels unknown = every track counts.
+pub fn app_rows(tracks: u32, levels: &[f64], apps: &[String]) -> Vec<(u32, String)> {
+    let loud = |t: u32| t < tracks && levels.get(t as usize).is_none_or(|&l| l > -70.0);
+    [(3, "Game"), (4, "Voice chat"), (5, "Browser"), (6, "Music")].into_iter().filter(|(t, _)| loud(*t))
+        .map(|(t, l)| (t, apps.get(t as usize).filter(|a| !a.is_empty()).cloned().unwrap_or_else(|| l.into()))).collect()
 }
 
 /// How many rows U (Separate audio) would give this clip, the same way `Editor::detach_audio` picks them: game, voice

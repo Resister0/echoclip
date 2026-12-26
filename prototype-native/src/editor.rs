@@ -1541,10 +1541,7 @@ impl Editor {
         let loud = |t: u32| t < tracks && levels.get(t as usize).map_or(true, |&l| l > -70.0);
         let msg;
         if tracks >= 6 {
-            // a row says the app's name when the clip knows it ("Discord"), else what kind of sound it is
-            let apps = self.apps.clone();
-            let rows: Vec<(u32, &str)> = [(3, "Game"), (4, "Voice chat"), (5, "Browser"), (6, "Music")].into_iter().filter(|(t, _)| loud(*t))
-                .map(|(t, l)| (t, apps.get(t as usize).map(|a| a.as_str()).filter(|a| !a.is_empty()).unwrap_or(l))).collect();
+            let rows = crate::ed_tracks::app_rows(tracks, levels, &self.apps);
             for (t, l) in &rows {
                 self.p.audio.push(base(*t, l, false));
             }
@@ -1553,7 +1550,7 @@ impl Editor {
             if mic {
                 self.p.audio.push(base(2, "Mic", false));
             }
-            let names: Vec<String> = rows.iter().map(|r| r.1).chain(if mic { Some("Mic") } else { None }).map(crate::i18n::tr).collect();
+            let names: Vec<String> = rows.iter().map(|r| r.1.as_str()).chain(if mic { Some("Mic") } else { None }).map(crate::i18n::tr).collect();
             msg = if rows.is_empty() { "No game / voice chat / browser / music sound in this clip - split into Desktop and Mic".to_string() } else if self.other { format!("Split into {} (All desktop sound is muted - unmute it for other apps)", names.join(", ")) } else { format!("Split into {}", names.join(", ")) };
         } else if tracks == 3 {
             self.p.audio.push(base(1, "Game", false));

@@ -29,9 +29,11 @@ import { writeProfile } from "./profilewrite.js";
 /// pages the Worker makes with the site's own header and footer: its stylesheets, its scripts and the theme line before them
 const SITE_CSP = "default-src 'none'; script-src 'self' 'sha256-ixmgL8FRSqbaZ57vH9PG6ncXs4GVVUtMnUxtOdfhEv4='; connect-src 'self'; media-src 'self' blob:; img-src 'self' data: blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; manifest-src 'self'; base-uri 'none'; form-action 'none'";
 import { peopleList, peopleRoutes } from "./people.js";
+import { weekBest } from "./frontclips.js";
 import { DISCORD_COLUMNS, DISCORD_TABLES, OUT_COLUMNS, botLink, botRoles, discordOf, discordStart, discordUnlink, roleDone, roleGoes, rolesDue } from "./discord.js";
 import { HAND_TABLES, handMake, handPage, handUse, safeNext } from "./hand.js";
 import { ERR_TABLES, errorRoutes } from "./errreports.js";
+import { BYE_TABLES, goodbyeRoutes, oldGoodbyes } from "./goodbye.js";
 import { WEBUSE_TABLES, noteSigned, profileRoutes, webUse } from "./webuse.js";
 import { DISCORD_AUTH_COLUMNS, DISCORD_AUTH_TABLES, discordRoutes } from "./discordauth.js";
 import { INVITE_COLUMNS, INVITE_ROW_COLUMNS, INVITE_TABLES, inviteForApp, dueInvite, inviteGoes, inviteRoutes, invitesDaily, openInvite, countInvite } from "./invites.js";
@@ -1118,7 +1120,7 @@ const NIGHT = {
   first: [
     ["alerts that waited", lateAlerts], ["tables", migrate], ["backup", (env) => backupDb(env)], ["expired links", (env) => expiredLinks(env, isShareCopy)], ["swapped files", cleanupSwaps], ["stray share copies", (env) => strayCopies(env)],
     ["Lasso pictures without a link", cleanupLassoOrphans], ["unfinished uploads", cleanupMulti], ["suspensions", liftOld], ["comments", cleanSocial], ["numbers", cleanNumbers],
-    ["logs", cleanupLogs], ["visits", cleanupStats], ["old rows", (env) => dailyTidy(env)], ["games with two names", oneNameEach], ["invites", (env) => invitesDaily(env, freeBytes(env))], ["tips", (env) => tipsDaily(env)],
+    ["logs", cleanupLogs], ["why Echo was removed", (env) => oldGoodbyes(env)], ["visits", cleanupStats], ["old rows", (env) => dailyTidy(env)], ["games with two names", oneNameEach], ["invites", (env) => invitesDaily(env, freeBytes(env))], ["tips", (env) => tipsDaily(env)],
     ["best clips", (env) => pickTops(env)], ["plan end mails", (env) => planEndDaily(env, freeBytes(env) / GB, (to, subject, text) => plainMail(env, to, subject, text))],
     ["given plans", endGifts], ["paid plans", (env) => latePlans(env)], ["plan payments", (env) => unseenPayments(env)], ["plans at Polar", (env) => comparePolar(env, polar)], ["accounts over their plan", (env) => enforceQuota(env, { migrate, usage, mail: plainMail, firstUpload })], ["release list", syncReleases, { quiet: true }], ["search engines", indexNow, { quiet: true }],
   ],
@@ -1887,7 +1889,7 @@ async function setUpTables(env) {
     ...LINK_TABLES.map((q) => env.DB.prepare(q)),
     ...SOCIAL_TABLES.map((q) => env.DB.prepare(q)),
     ...DISCORD_TABLES.map((q) => env.DB.prepare(q)),
-    ...HAND_TABLES.map((q) => env.DB.prepare(q)), ...[...WEBUSE_TABLES, ...ERR_TABLES].map((q) => env.DB.prepare(q)),
+    ...HAND_TABLES.map((q) => env.DB.prepare(q)), ...[...WEBUSE_TABLES, ...ERR_TABLES, ...BYE_TABLES].map((q) => env.DB.prepare(q)),
     ...DISCORD_AUTH_TABLES.map((q) => env.DB.prepare(q)), ...ZONE_TABLES.map((q) => env.DB.prepare(q)),
     // light profiles: a name, picture, bio and colour, up to 6 pinned share links, and who you follow
     env.DB.prepare("CREATE TABLE IF NOT EXISTS profiles (user_id TEXT PRIMARY KEY, handle TEXT NOT NULL UNIQUE, name TEXT, bio TEXT, color TEXT, avatar INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL, updated INTEGER NOT NULL)"),
@@ -3232,7 +3234,7 @@ const { open: DISCORD_OPEN, signed: DISCORD_SIGNED } = discordRoutes({ cleanEmai
 // the admin page's code only goes out through sonela.app, to a signed-in admin (HubStats.adminFiles reads it directly)
 const ADMIN_JS_GONE = Object.fromEntries(["/admin.js", "/admin-pages.js", "/admin-badges.js"].flatMap((p) => ["GET", "HEAD"].map((m) => [`${m} ${p}`, (req, env) => notFound(req, env)])));
 const EARLY_ROUTES = healthRoutes({ json, migrate, LASSO_PROTOCOL });
-const ROUTES = { ...appPageRoutes({ ...PAGE_LIB, json, fail, allow, netOf }), ...appCommunityRoutes({ json, fail, allow, netOf, badgesFor, sha256 }), ...thanksRoutes({ polar, planName, allow, netOf }), ...tipRoutes({ userFromToken, isAdminEmail, allow, netOf, body, json, fail }), ...DISCORD_OPEN, ...errorRoutes({ json, fail, allow, netOf }), ...ADMIN_JS_GONE, ...adminStatsRoutes({ adminDenied, migrate, statSpan, zoneOf, peopleList, siteStats, appStats, zoneFirst, perfStats, installStats, releaseList, webUse, json, GB, ghFetch }), ...switchRoutes({ adminDenied, body, json, fail }), ...ticketRoutes({ adminDenied, body, json, fail, log: modLog }), ...devCodeRoutes({ adminDenied, body, json, fail }), ...badgeRoutes({ adminDenied, body, json, fail, badgeSet, log: modLog }), ...peopleRoutes({ freeBytes, adminDenied, userFromToken, body, json, fail, modLog, discordUnlink, deleteAccount, isAdminEmail, reasons: () => REPORT_REASONS }), ...staffRoutes({ modFrom, json, fail, body, allow, modLog, discordUnlink, deleteAccount, isAdminEmail }), "GET /plans": async (req, env, url) => (/text\/html/.test(req.headers.get("accept") || "") ? Response.redirect(`${url.origin}/pricing`, 302) : json({ plans: await plans(env) })),
+const ROUTES = { ...appPageRoutes({ ...PAGE_LIB, json, fail, allow, netOf }), ...appCommunityRoutes({ json, fail, allow, netOf, badgesFor, sha256 }), ...thanksRoutes({ polar, planName, allow, netOf }), ...tipRoutes({ userFromToken, isAdminEmail, allow, netOf, body, json, fail }), ...DISCORD_OPEN, ...errorRoutes({ json, fail, allow, netOf }), ...goodbyeRoutes({ json, fail, allow, netOf }), ...ADMIN_JS_GONE, ...adminStatsRoutes({ adminDenied, migrate, statSpan, zoneOf, peopleList, siteStats, appStats, zoneFirst, perfStats, installStats, releaseList, webUse, json, GB, ghFetch }), ...switchRoutes({ adminDenied, body, json, fail }), ...ticketRoutes({ adminDenied, body, json, fail, log: modLog }), ...devCodeRoutes({ adminDenied, body, json, fail }), ...badgeRoutes({ adminDenied, body, json, fail, badgeSet, log: modLog }), ...peopleRoutes({ freeBytes, adminDenied, userFromToken, body, json, fail, modLog, discordUnlink, deleteAccount, isAdminEmail, reasons: () => REPORT_REASONS }), ...staffRoutes({ modFrom, json, fail, body, allow, modLog, discordUnlink, deleteAccount, isAdminEmail }), "GET /plans": async (req, env, url) => (/text\/html/.test(req.headers.get("accept") || "") ? Response.redirect(`${url.origin}/pricing`, 302) : json({ plans: await plans(env) })),
   "POST /polar/webhook": (req, env) => polarWebhook(req, env, HOOK(env)) };
 // the change-email mails: plainMail (reply goes to support); without RESEND_KEY (dev) a code is only logged and counts as sent
 const settingsMail = async (env, to, subject, text, code) => (!env.RESEND_KEY && code ? (console.log(`email change code for ${to}: ${code}`), true) : plainMail(env, to, subject, text));
@@ -3274,6 +3276,7 @@ export class BotLink extends WorkerEntrypoint {
   async roles(discordId, roles) { await migrate(this.env); return botRoles(this.env, discordId, roles); }
   async rolesDue() { await migrate(this.env); return rolesDue(this.env, (u) => premium(this.env, u)); }
   async roleDone(discordId, role, on) { await migrate(this.env); return roleDone(this.env, discordId, role, on); }
+  async weekBest() { await migrate(this.env); return weekBest(this.env); }
 }
 
 const app = {

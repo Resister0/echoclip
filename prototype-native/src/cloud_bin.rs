@@ -2,7 +2,7 @@
 //! account page on the website brings it back; with a cloud of your own it's gone, or in that cloud's own trash.
 
 /// deleted here = it can come back: Echo Cloud is the only cloud, and there is room for deleted clips
-fn comes_back() -> bool {
+pub fn comes_back() -> bool {
     let c = crate::cloud::cfg();
     c.cloud_accounts.len() == 1 && c.cloud_accounts[0].provider == "echocloud" && has_room()
 }
@@ -17,7 +17,7 @@ fn fits(me: &serde_json::Value) -> bool {
 }
 
 /// the bin holds this much per account at most (BIN_MAX in cloud/src/bin.js)
-const HOLDS: u64 = 25_000_000_000;
+pub const HOLDS: u64 = 25_000_000_000;
 
 /// the question for clips that are only in the cloud
 pub fn only_there(n: usize, shown: &str) -> String {

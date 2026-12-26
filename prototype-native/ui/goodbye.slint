@@ -1,0 +1,178 @@
+// "Echo is being removed": the one small window the uninstaller opens on Windows (src/goodbye.rs). It asks why, and nobody has to say.
+// Every way out of it goes on with the removal.
+import { T, Btn } from "theme.slint";
+import { Tr } from "i18n.slint";
+
+component Tick inherits Rectangle {
+    in property <string> text;
+    in property <bool> on;
+    in property <bool> many; // a box of its own, not one of several
+    callback clicked;
+    height: max(34px, words.preferred-height + 14px);
+    border-radius: T.r-m;
+    border-width: 1phx;
+    border-color: root.on ? T.accent : ta.has-hover ? T.hover : T.line;
+    background: root.on ? T.accent.with-alpha(0.14) : ta.has-hover ? T.panel2 : T.panel;
+    accessible-role: radio-button;
+    accessible-label: root.text;
+    accessible-checkable: true;
+    accessible-checked: root.on;
+    accessible-action-default => { root.clicked(); }
+    fs := FocusScope {
+        focus-on-click: false;
+        key-pressed(e) => {
+            if (e.text == " " || e.text == Key.Return) {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+    if fs.has-focus: Rectangle {
+        border-radius: T.r-m;
+        border-width: 2px;
+        border-color: T.accent2;
+    }
+    Rectangle {
+        x: 11px;
+        width: 16px;
+        height: 16px;
+        border-radius: root.many ? T.r-s * 0.7 : self.height / 2;
+        border-width: root.on ? 0px : 1.5px;
+        border-color: T.dim;
+        background: root.on ? T.accent : transparent;
+        if root.on && !root.many: Rectangle {
+            width: 6px;
+            height: 6px;
+            border-radius: self.height / 2;
+            background: T.on-accent;
+        }
+        if root.on && root.many: Path {
+            width: 11px;
+            height: 11px;
+            viewbox-width: 24;
+            viewbox-height: 24;
+            commands: "M5 12.5l4.5 4.5L19 7.5";
+            stroke: T.on-accent;
+            stroke-width: 2px;
+            stroke-line-cap: round;
+            stroke-line-join: round;
+        }
+    }
+    words := Text {
+        x: 37px;
+        width: parent.width - 47px;
+        height: parent.height;
+        vertical-alignment: center;
+        text: root.text;
+        wrap: word-wrap;
+        font-size: T.fs-m;
+        color: T.text;
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component GoodbyeWin inherits Window {
+    // the reasons in the order goodbye.rs REASONS has them
+    in property <[string]> reasons;
+    in-out property <int> picked: -1;
+    in-out property <string> said;
+    in-out property <bool> log;
+    // somebody is doing something here: the window doesn't close by itself yet
+    callback touched;
+    callback help;
+    callback remove;
+    title: "Echo";
+    icon: @image-url("echo-icon.png");
+    background: T.bg;
+    default-font-family: "Cantarell";
+    default-font-size: T.fs-m;
+    width: 460px;
+    height: all.preferred-height;
+    all := VerticalLayout {
+        padding: 24px;
+        spacing: 16px;
+        VerticalLayout {
+            spacing: 4px;
+            Text { text: Tr.t("Echo is being removed"); font-size: T.fs-h3; font-weight: 700 + T.fw; color: T.text; wrap: word-wrap; }
+            Text { text: Tr.t("Your clips stay on this PC."); font-size: T.fs-m; color: T.muted; wrap: word-wrap; }
+        }
+        VerticalLayout {
+            spacing: 6px;
+            Text { text: Tr.t("What was the reason? You don't have to say."); font-size: T.fs-m; font-weight: 600 + T.fw; color: T.text; wrap: word-wrap; }
+            Rectangle { height: 2px; }
+            for r[i] in root.reasons: Tick {
+                text: Tr.t(r);
+                on: root.picked == i;
+                clicked => {
+                    root.picked = root.picked == i ? -1 : i;
+                    root.touched();
+                }
+            }
+        }
+        VerticalLayout {
+            spacing: 8px;
+            Rectangle {
+                height: 74px;
+                clip: true;
+                background: T.panel2;
+                border-radius: T.r-m;
+                border-width: 1phx;
+                border-color: ti.has-focus ? T.accent : T.line;
+                if ti.text == "": Text {
+                    x: 10px;
+                    y: 8px;
+                    width: parent.width - 20px;
+                    text: Tr.t("Anything else that would have helped?");
+                    font-size: T.fs-s;
+                    color: T.dim;
+                    wrap: word-wrap;
+                }
+                ti := TextInput {
+                    x: 10px;
+                    y: 8px;
+                    width: parent.width - 20px;
+                    height: parent.height - 16px;
+                    single-line: false;
+                    wrap: word-wrap;
+                    font-size: T.fs-s;
+                    color: T.text;
+                    text <=> root.said;
+                    selection-background-color: T.accent.with-alpha(0.45);
+                    selection-foreground-color: T.text;
+                    edited => { root.touched(); }
+                }
+            }
+            Tick {
+                many: true;
+                accessible-role: checkbox;
+                text: Tr.t("Add Echo's log, so the problem can be found. It has clip and file names in it, but no passwords.");
+                on: root.log;
+                clicked => {
+                    root.log = !root.log;
+                    root.touched();
+                }
+            }
+        }
+        HorizontalLayout {
+            spacing: 10px;
+            Btn {
+                text: Tr.t("Get help on Discord");
+                clicked => {
+                    root.touched();
+                    root.help();
+                }
+            }
+            Rectangle { horizontal-stretch: 1; }
+            Btn {
+                text: Tr.t("Remove Echo");
+                primary: true;
+                flat: true;
+                clicked => { root.remove(); }
+            }
+        }
+    }
+}

@@ -1211,8 +1211,8 @@ impl Editor {
             last = "vout".into();
         }
         // 9 Nov: the Echo watermark (Settings > Watermark; off = none) like Echo's render_edit - same
-        // filter from Echo's own recorder.rs, sized to the output height, after texts / scaling, before the colour fix
-        if let Some(wm) = crate::rec_core::rec().and_then(|r| r.watermark_graph(&last, "vwm", out_h.filter(|&oh| oh >= 240).unwrap_or(h))) {
+        // filter from Echo's own recorder.rs, sized to the output height, after texts / scaling, before the colour fix. Not in a clip that keeps its place in the library
+        if let Some(wm) = crate::rec_core::rec().filter(|_| preset != "over").and_then(|r| r.watermark_graph(&last, "vwm", out_h.filter(|&oh| oh >= 240).unwrap_or(h))) {
             g.push(wm);
             last = "vwm".into();
         }

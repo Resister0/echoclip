@@ -68,6 +68,7 @@ impl Recorder {
         let held = super::statelock::hold();
         let mut st = self.cloud_state();
         st.keep_remote.remove(rel);
+        st.own.came_down(rel);
         self.save_cloud_state(&st);
         drop(held);
         let out = out.to_string_lossy().to_string();

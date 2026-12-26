@@ -240,6 +240,8 @@ pub struct Settings {
     pub mic_mono: bool,
     /// cloud: delete the PC copy after an automatic upload
     pub cloud_free_after: bool,
+    /// the oldest clips go from the cloud when this PC's use more than this many GB (recorder/cloudlimit.rs); 0 = no limit
+    pub cloud_max_gb: u32,
     /// cloud share links expire after this many days (0 = never)
     pub link_days: u32,
     /// uploads (cloud, share links) use at most this many Mbit/s; 0 = as fast as the line goes
@@ -454,6 +456,7 @@ impl Default for Settings {
             mix_music: false,
             mic_mono: false,
             cloud_free_after: false,
+            cloud_max_gb: 0,
             link_days: 0,
             up_limit: 0,
             cloud_1440: false,

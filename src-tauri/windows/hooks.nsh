@@ -327,6 +327,19 @@ FunctionEnd
 ; Echo, which offered the same update again. The stop starts the installed Echo again (above).
 AllowSkipFiles off
 
+; Echo asks once why it is removed (prototype-native/src/goodbye.rs; 25 Dec 2026). Only somebody who removes it by hand is asked: not with
+; /S (winget, the Store), not with /P or /UPDATE (a setup that takes the old version away first). Echo ends itself, after 15 minutes at
+; the latest, and a file that is gone or can't start doesn't stop anything.
+!macro NSIS_HOOK_PREUNINSTALL
+  ${IfNot} ${Silent}
+  ${AndIf} $PassiveMode <> 1
+  ${AndIf} $UpdateMode <> 1
+  ${AndIf} ${FileExists} "$INSTDIR\${MAINBINARYNAME}.exe"
+    ExecWait '"$INSTDIR\${MAINBINARYNAME}.exe" --goodbye'
+    ClearErrors
+  ${EndIf}
+!macroend
+
 ; what an update left behind goes too: the files of the version before (*.old), and a new version's folder nobody used
 !macro NSIS_HOOK_POSTUNINSTALL
   Delete "$INSTDIR\*.old"

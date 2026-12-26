@@ -406,6 +406,7 @@ impl Recorder {
         e.size = size;
         st.files.push(e);
         st.keep_remote.remove(&other_rel);
+        st.own.renamed(&other_rel, rel);
         if st.share_only.remove(&other_rel) { st.share_only.insert(rel.to_string()); }
         if let Some(v) = st.smaller.remove(&other_rel) { st.smaller.insert(rel.to_string(), v); }
         if st.h264.remove(&other_rel) { st.h264.insert(rel.to_string()); }
@@ -904,6 +905,8 @@ impl Recorder {
         let mut st = self.cloud_state();
         st.keep_remote.remove(rel);
         st.no_upload.remove(rel);
+        let before = st.files.iter().any(|f| f.rel == rel);
+        st.own.sent(rel, now_unix(), before);
         st.dups.remove(rel);
         if kept_share_only { st.share_only.insert(rel.to_string()); } else { st.share_only.remove(rel); }
         st.smaller.remove(rel);

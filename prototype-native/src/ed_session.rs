@@ -78,6 +78,12 @@ pub fn stays_open(session: u64, now: &str, at_start: &str) -> bool {
     SESSION.with(|x| x.get()) != session || now != at_start
 }
 
+/// Export may take the clip's own place: an MP4 (what an export is), and nothing else in the edit. With other files in it the result isn't
+/// "this clip, edited" any more.
+pub fn may_replace(clip: &Path, other_files: &[String]) -> bool {
+    other_files.is_empty() && clip.extension().is_some_and(|e| e.eq_ignore_ascii_case("mp4"))
+}
+
 /// the export is done but the editor stays: the note that says where it went (Discord: put on the clipboard now)
 pub fn kept_open_note(out: &Path, dc: bool) -> String {
     let name = out.file_stem().unwrap_or_default().to_string_lossy().into_owned();
@@ -93,6 +99,14 @@ pub fn kept_open_note(out: &Path, dc: bool) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_an_edit_of_one_mp4_may_take_its_place() {
+        assert!(may_replace(Path::new("/c/a.MP4"), &[]));
+        assert!(!may_replace(Path::new("/c/a.mp4"), &["music.mp3".into()]), "music was added");
+        assert!(!may_replace(Path::new("/c/b.mkv"), &[]), "an export is an MP4");
+    }
+
     #[test]
     fn an_export_end_does_not_close_another_session() {
         opened();

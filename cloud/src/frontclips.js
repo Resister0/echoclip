@@ -3,6 +3,7 @@
 // page never stands empty in a quiet week, and it goes back to the week by itself.
 import { activeWeek, list } from "./social.js";
 import { onePerPerson, spread } from "./ranks.js";
+import { titleOf } from "./cliptext.js";
 
 /// how many different people have to be there before a stretch of time gets its own three best
 const ENOUGH_PEOPLE = 3;
@@ -23,6 +24,12 @@ export async function frontClips(env, { fresh = 30, rest = 12 } = {}) {
   const [{ span, best }, newest] = await Promise.all([bestOf(env), list(env, { sort: "new", limit: fresh })]);
   const top = new Set(best.map((r) => r.id));
   return { span, best, ranked: best.length > 2, rest: spread(newest.filter((r) => !top.has(r.id))).slice(0, rest), newest };
+}
+
+/// the week's three best for the Discord bot's clip of the week, none when too few people posted (then the page shows the month's)
+export async function weekBest(env) {
+  const { span, best } = await bestOf(env);
+  return span === "week" ? best.map((s) => ({ id: s.id, title: titleOf(s), game: s.game || "", name: s.pname || s.handle || "" })) : [];
 }
 
 /// who makes clips: this week, or lately (90 days) when fewer than three people did. `week` = which of the two it is, `now` = this week's, however few.

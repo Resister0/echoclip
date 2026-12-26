@@ -17,9 +17,20 @@ pub static OFF: AtomicBool = AtomicBool::new(false);
 
 const STAMP: &str = "-use_wallclock_as_timestamps";
 
+/// ffmpeg reads the pictures and the sound in step: a picture that is ahead waits in the pipe until its sound is there, up to 75 ms. The
+/// kernel's own 64 KB are 17 ms at 30 Mbit/s, and while the pipe is full gpu-screen-recorder makes no pictures: 2.0.65 lost a quarter of
+/// them at 120 fps. This is the most a program gets without root rights, room for 75 ms at 110 Mbit/s and enough up to 130 when tried.
+#[cfg(target_os = "linux")]
+const ROOM: i32 = 1 << 20;
+/// Above this even that is too small, so those recordings keep the old way: there the sound is ahead, and no picture waits
+const MOST_KBPS: u32 = 120_000;
+
 /// The recorder ffmpeg's options for the pipe the pictures come through
-pub(super) fn input(container: &str, pipe: &str, fps: u32) -> Vec<String> {
-    args(container, pipe, fps, OFF.load(Ordering::Relaxed))
+pub(super) fn input(container: &str, pipe: &str, fps: u32, kbps: u32) -> Vec<String> {
+    if kbps > MOST_KBPS {
+        crate::recorder::log_line(&format!("gsr: {} Mbit/s is too much for the pictures' own times, the time of day is used", kbps / 1000));
+    }
+    args(container, pipe, fps, OFF.load(Ordering::Relaxed) || kbps > MOST_KBPS)
 }
 
 fn args(container: &str, pipe: &str, fps: u32, by_day: bool) -> Vec<String> {
@@ -114,7 +125,32 @@ impl First {
 fn open(pipe: &Path) -> Option<File> {
     use std::os::unix::fs::OpenOptionsExt;
     const O_NONBLOCK: i32 = 0o4000; // else the open waits for the other end
-    std::fs::OpenOptions::new().read(true).custom_flags(O_NONBLOCK).open(pipe).ok()
+    let f = std::fs::OpenOptions::new().read(true).custom_flags(O_NONBLOCK).open(pipe).ok()?;
+    match widen(&f) {
+        Ok(size) if size < ROOM => crate::recorder::log_line(&format!("gsr: the pictures' pipe holds only {} KB", size / 1024)),
+        Ok(_) => {}
+        Err(e) => crate::recorder::log_line(&format!("gsr: the pictures' pipe stays small ({e}) - pictures can get lost")),
+    }
+    Some(f)
+}
+
+/// Gives the pipe room for the pictures that wait for their sound. The memory is only taken while something waits.
+/// The size belongs to the pipe, not to who opened it, so it stays when Echo closes its end.
+#[cfg(target_os = "linux")]
+fn widen(f: &File) -> std::io::Result<i32> {
+    use std::os::fd::AsRawFd;
+    extern "C" {
+        fn fcntl(fd: i32, cmd: i32, ...) -> i32;
+    }
+    const F_SETPIPE_SZ: i32 = 1031;
+    // half and a quarter: a PC can allow less
+    for size in [ROOM, ROOM / 2, ROOM / 4] {
+        // SAFETY: a plain call with a number; `f` is open for it.
+        if unsafe { fcntl(f.as_raw_fd(), F_SETPIPE_SZ, size) } >= size {
+            return Ok(size);
+        }
+    }
+    Err(std::io::Error::last_os_error())
 }
 
 /// The kernel's notes about writes to this file; None = it has none to give (a PC can run out of them), then only the pipe is looked at
@@ -199,6 +235,29 @@ mod tests {
         assert!(t.elapsed() >= Duration::from_millis(400));
         let _ = std::fs::remove_file(&pipe);
         assert!(First::open(&pipe).wait(&stop, &no).unwrap().1.is_none(), "no pipe: at once");
+    }
+
+    /// Pictures that wait for their sound have room, also after Echo closed its end
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_pipe_holds_the_pictures_that_wait_for_their_sound() {
+        use std::io::Write;
+        use std::os::unix::fs::OpenOptionsExt;
+        let pipe = fifo("room");
+        let first = First::open(&pipe);
+        let reader = std::fs::OpenOptions::new().read(true).custom_flags(0o4000).open(&pipe); // ffmpeg, which asks for no size
+        let mut w = std::fs::OpenOptions::new().write(true).custom_flags(0o4000).open(&pipe).unwrap(); // full = an error, no wait
+        drop(first);
+        let mut held = 0;
+        while let Ok(n) = w.write(&[0u8; 4096]) { held += n; }
+        let _ = std::fs::remove_file(&pipe);
+        assert!(reader.is_ok() && held >= 200_000, "{held} bytes");
+    }
+
+    #[test]
+    fn a_bitrate_the_pipe_has_no_room_for_keeps_the_old_way() {
+        let own = |kbps| !input("mpegts", "/run/p", 60, kbps).contains(&STAMP.to_string());
+        assert!(own(30_000) && own(MOST_KBPS) && !own(MOST_KBPS + 1) && !own(500_000));
     }
 
     /// ffmpeg read the first bytes before Echo looked

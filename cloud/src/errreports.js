@@ -12,9 +12,9 @@ const dayOf = (s) => new Date(s * 1000).toISOString().slice(0, 10);
 const line = (x, n) => String(x == null ? "" : x).replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, n);
 
 /// the app takes folders and names out; an old or changed app might not, so it happens here again
-export const clean = (x) => line(x, 2000)
+export const clean = (x, most = 400) => line(x, 2000)
   .replace(/(?:[A-Za-z]:\\|\\\\|~\/|\/(?:home|Users|tmp|run|var|mnt|media)\/)[^"'|:]*?(?=\s[-|(]|["'|:]|$)/g, "<path>")
-  .replace(/[^\s@]+@[^\s@]+\.[a-z]{2,}/gi, "<email>").replace(/\b\d{1,3}(?:\.\d{1,3}){3}\b/g, "<ip>").slice(0, 400);
+  .replace(/[^\s@]+@[^\s@]+\.[a-z]{2,}/gi, "<email>").replace(/\b\d{1,3}(?:\.\d{1,3}){3}\b/g, "<ip>").slice(0, most);
 
 /// a report worth keeping, or null
 export function report(j) {

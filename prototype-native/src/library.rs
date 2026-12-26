@@ -687,11 +687,15 @@ fn keep_remote(thumbs: &Path, keep: Vec<String>) {
         if let Some(o) = v.as_object_mut() {
             let list = o.entry("keep_remote").or_insert_with(|| serde_json::json!([]));
             if let Some(a) = list.as_array_mut() {
-                for k in keep {
+                for k in &keep {
                     if !a.iter().any(|x| x.as_str() == Some(k.as_str())) {
-                        a.push(k.into());
+                        a.push(k.as_str().into());
                     }
                 }
+            }
+            // by hand: the Cloud limit leaves them (echo-core cloudlimit.rs `Own::by_hand`)
+            if let Some(f) = o.get_mut("own").and_then(|x| x.get_mut("freed")).and_then(|x| x.as_array_mut()) {
+                f.retain(|x| !keep.iter().any(|k| x.as_str() == Some(k.as_str())));
             }
             let _ = write_atomic(&p, &serde_json::to_string(&v).unwrap_or_default());
         }

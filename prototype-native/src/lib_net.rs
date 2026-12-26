@@ -121,6 +121,9 @@ pub fn download(url: &str, to: &Path) -> Result<(), String> {
 }
 
 /// The Echo Cloud server: ECHO_CLOUD_API, else settings "ec_api", else echoclip.link
+/// the way into Echo's Discord server
+pub const DISCORD: &str = "https://discord.gg/JPVewEfUQs";
+
 pub fn ec_api() -> String {
     let cfg = crate::library::echo_settings();
     let a = std::env::var("ECHO_CLOUD_API")

@@ -192,6 +192,9 @@ mod notes; // 2.0.2: the notes at the bottom (kinds, Undo, finished-job buttons,
 mod over; // menus over the video, clicks that close a menu and go on
 mod deaths; // 21 Dec 2026: where you died (CS2, Dota 2), red marks next to the bookmarks
 mod keys; // keys on clips: noting (echo-core keytrail), saving, what's down at a moment
+mod goodbye; // the uninstaller asks why
+mod rowfit; // how many clips fit in a row
+mod pl_tracks; mod mixfind; // Trim > Audio: the clip's sounds one by one
 mod crashback; // Echo starts again by itself after a crash
 mod crashmark; // 7 Dec 2026: a crash is counted in the next update check; server off-switches
 mod saveprog; // 7 Dec 2026: the long recording's "Saving recording…" card with its progress
@@ -860,6 +863,9 @@ fn unhandled(what: &str) {
 fn main() {
     #[cfg(target_os = "linux")]
     linux::answer_selftest(); // before early_env (linux.rs)
+    if goodbye::wanted() {
+        return goodbye::run();
+    }
     updrun::early(); // Windows: a cut-off update is mended before anything else
     rec_core::early_env(); // APPDATA on Linux: the settings file is found through it
     // rclone asks Echo itself for the cloud logins' password while it encrypts them (recorder.rs secure_cloud_conf):
@@ -1514,7 +1520,7 @@ fn main() {
             if w.upgrade().is_some_and(|a| hk_len::custom(&a, &k, &v)) {
                 return; // the length list's "Custom…" asks first, then sets it
             }
-            if w.upgrade().is_some_and(|a| cloud::own_pick(&a, &k, &v) || copy::privacy::set(&a, &k, &v)) {
+            if w.upgrade().is_some_and(|a| cloud::own_pick(&a, &k, &v) || lib_set::cloud_limit(&a, &store, &k, &v) || copy::privacy::set(&a, &k, &v)) {
                 return; // the "Own server…" menu pick / Settings > Community's choices, not a setting
             }
             let msg = store.borrow_mut().set(&k, &v);
@@ -1658,7 +1664,7 @@ fn main() {
                     let d = st.s("clips_dir");
                     open_folder(std::path::Path::new(&d));
                 } else if act == "discord" {
-                    open_url("https://discord.gg/JPVewEfUQs");
+                    open_url(lib_net::DISCORD);
                 } else if act == "changelog" {
                     // the page (/changes is the JSON the update card reads - raw data was seen)
                     open_url("https://echoclip.link/changelog");
@@ -2075,7 +2081,7 @@ fn main() {
             pl.set_trimming(false);
             pl.set_t0(0.0);
             pl.set_t1(1.0);
-            pl_cuts::reset(&pl);
+            pl_cuts::reset(&pl); pl_cuts::sound::reset(&a);
             pl.set_busy(false);
             pl.set_has_prev(row > 0);
             pl.set_has_next((row as usize) + 1 < lib.view_len());
@@ -2800,6 +2806,7 @@ fn main() {
     // ---------- quick trim (the ends of the strip), volume, fullscreen ----------
     let last_trim = Rc::new(std::cell::Cell::new((0.0f32, 1.0f32)));
     pl_cuts::wire(&app, player.clone());
+    pl_cuts::sound::wire(&app, player.clone());
     pl_actions::wire_tags(&app, player.clone()); // Tags box suggestions + add on blur
     {
         let (w, p, lt, ds) = (app.as_weak(), player.clone(), last_trim.clone(), drag_seek.clone());
@@ -2837,7 +2844,7 @@ fn main() {
             pl.set_trimming(false);
             pl.set_t0(0.0);
             pl.set_t1(1.0);
-            pl_cuts::reset(&pl);
+            pl_cuts::reset(&pl); pl_cuts::sound::reset(&a);
             lt.set((0.0, 1.0));
             if let Some(m) = p.borrow().mpv.as_ref() {
                 m.set("ab-loop-a", "no");
@@ -2893,9 +2900,10 @@ fn main() {
             prog_set(pb, None, None, Some(0.0));
             let (src, w2, root2) = (c.path.clone(), w.clone(), root.clone());
             let tdir = root.join(".thumbs");
+            let (mix, whole) = (pl_cuts::sound::wanted(&c.path), !has_cuts && s0 < 0.05 && s1 > d - 0.05);
             let job = move || -> Result<(PathBuf, PathBuf, Option<f64>), String> {
                 // Exact / cuts re-encode with Echo's chain (AMF -> NVENC -> QSV -> libx264)
-                pl_actions::encode_trim(&ff, &src, s0, s1, exact, &keep, has_cuts, d, &tmp, &pl_actions::bar_ticker(pb))?;
+                pl_tracks::save(&ff, &src, whole, mix.as_ref(), &tmp, &|to| pl_actions::encode_trim(&ff, &src, s0, s1, exact, &keep, has_cuts, d, to, &pl_actions::bar_ticker(pb)), s1 - s0, &pl_actions::bar_ticker(pb))?;
                 if let Err(e) = std::fs::rename(&tmp, &out) {
                     let _ = std::fs::remove_file(&tmp);
                     return Err(e.to_string());
@@ -3176,6 +3184,7 @@ fn main() {
                     let aw = a.as_weak();
                     let ready = pl.pending.as_ref().is_none_or(|(p, _)| cloud::play_ready(p, move || if let Some(a) = aw.upgrade() { a.window().request_redraw() }));
                     if let (Some(m), Some((path, at))) = (pl.mpv.as_ref(), pl.pending.take_if(|_| ready)) {
+                        pl_cuts::sound::before_load(m, &path);
                         let path = cloud::play_path(&path); // cloud-only clips stream from Echo's rclone server
                         m.arm_first_frame();
                         uistall::mark("clip loading");

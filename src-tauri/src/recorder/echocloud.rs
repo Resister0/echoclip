@@ -405,6 +405,7 @@ impl Recorder {
                 let only_ec = cfg.cloud_accounts.len() == 1;
                 if only_ec { st.files.retain(|f| f.rel != rel); }
                 st.keep_remote.remove(&rel);
+                st.own.gone(&rel);
                 if root.join(&rel).exists() { st.no_upload.insert(rel); }
             }
             self.save_cloud_state(&st);

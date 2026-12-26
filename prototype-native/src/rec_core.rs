@@ -1610,6 +1610,7 @@ fn background_loops() {
             if clip { crate::gamecheck::clip_taken(); }
             last = Instant::now();
             let _ = rec.cloud_sync_behind(); // the library follows the disk; cloud.json changes show with cloud code
+            crate::lib_set::cloud_limit_went();
         }
     });
     std::thread::spawn(|| loop {

@@ -441,8 +441,8 @@ fn snap_hook(app: &AppWindow) {
                     }
                 });
             } else if let ("key", Some(k)) = (verb, m.split_whitespace().nth(1)) {
-                // 12 Dec 2026: "key l" = a key press + release (Home's one-letter keys without real input)
-                let text: slint::SharedString = k.into();
+                // 12 Dec 2026: "key l" = a key press + release (Home's one-letter keys without real input), "key enter" = Enter
+                let text: slint::SharedString = if k == "enter" { "\n" } else { k }.into();
                 win.dispatch_event(slint::platform::WindowEvent::KeyPressed { text: text.clone() });
                 win.dispatch_event(slint::platform::WindowEvent::KeyReleased { text });
             } else if let ("clickback", [x, y, ms]) = (verb, &v[..]) {
