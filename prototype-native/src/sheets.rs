@@ -92,7 +92,7 @@ fn find_ffmpeg() -> Option<PathBuf> {
             return Some(f);
         }
         // the copy the recorder picked, by its full path: Windows looks for a bare name in its own folders first
-        if let Some(f) = echo_core::recorder::ffstart::own("ffmpeg") {
+        if let Some(f) = echo_core::recorder::ffstart::own("ffmpeg").or_else(echo_core::recorder::ffstart::shipped) {
             return Some(f);
         }
     }

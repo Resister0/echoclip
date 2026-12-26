@@ -441,8 +441,8 @@ pub fn ensure_ffmpeg() {
             std::env::set_var("PATH", p);
         }
     };
-    let local = || find_file(&dir, &["ffmpeg.exe"]).filter(|f| f.with_file_name("ffprobe.exe").exists());
-    if let Some(f) = bundled(&["ffmpeg.exe"]).filter(|f| f.with_file_name("ffprobe.exe").exists()).or_else(local) {
+    let local = || ffstart::whole(&dir);
+    if let Some(f) = ffstart::shipped().or_else(local) {
         if let Some(d) = f.parent() {
             use_dir(d);
             ffstart::picked(d);

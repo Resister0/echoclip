@@ -331,6 +331,10 @@ pub fn wire(app: &AppWindow) {
             #[cfg(target_os = "linux")]
             crate::linux::flatpak_wait(); // Flatpak: Welcome screen -> shortcut dialog -> screen-share dialog
             start_rec(r);
+            // 26 Dec 2026: a start that waits for a game's window doesn't look for ffmpeg, so until the first game trimming, export and
+            // the seek pictures had none on Windows ("Only the game window" with "Games only", since 2.0.64). Found already = nothing happens
+            #[cfg(windows)]
+            recorder::ensure_ffmpeg();
             crate::crashback::say(r.is_recording());
             watch_loop();
         });

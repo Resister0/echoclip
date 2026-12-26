@@ -36,6 +36,20 @@ pub fn own(name: &str) -> Option<PathBuf> {
     file_in(&dir, name).filter(|p| p.is_file())
 }
 
+/// The copy the setup and the portable zip put next to Echo, None = there is none. For the seconds before `ensure_ffmpeg` ran, and for an Echo
+/// that only shows clips: trimming said ffmpeg wasn't found there (26 Dec 2026).
+pub fn shipped() -> Option<PathBuf> {
+    if !cfg!(windows) {
+        return None;
+    }
+    whole(&std::env::current_exe().ok()?.parent()?.join("tools"))
+}
+
+/// ffmpeg.exe in `dir` or a folder in it, only with its ffprobe.exe next to it
+pub(super) fn whole(dir: &Path) -> Option<PathBuf> {
+    find_file(dir, &["ffmpeg.exe"]).filter(|f| f.with_file_name("ffprobe.exe").exists())
+}
+
 fn file_in(dir: &Path, name: &str) -> Option<PathBuf> {
     matches!(name, "ffmpeg" | "ffprobe").then(|| dir.join(format!("{name}.exe")))
 }
@@ -83,6 +97,21 @@ mod tests {
         assert!(no_ffmpeg(None, true, true).unwrap().contains("missing"));
         assert_eq!(no_ffmpeg(None, true, false), None, "Linux: ffmpeg is the system's, the question stays");
         assert_eq!(no_ffmpeg(Some(8), false, true), None, "out of memory");
+    }
+
+    #[test]
+    fn a_copy_counts_only_with_its_ffprobe() {
+        let d = std::env::temp_dir().join(format!("echo-ffshipped-{}", std::process::id()));
+        let bin = d.join("tools").join("bin");
+        fs::create_dir_all(&bin).unwrap();
+        assert_eq!(whole(&d), None);
+        fs::write(bin.join("ffmpeg.exe"), b"x").unwrap();
+        assert_eq!(whole(&d), None, "half unpacked");
+        fs::write(bin.join("ffprobe.exe"), b"x").unwrap();
+        assert_eq!(whole(&d), Some(bin.join("ffmpeg.exe")));
+        let _ = fs::remove_dir_all(&d);
+        #[cfg(not(windows))]
+        assert_eq!(shipped(), None, "Linux has the system's");
     }
 
     #[test]

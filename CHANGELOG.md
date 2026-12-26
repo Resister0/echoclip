@@ -13,6 +13,7 @@ internal builds). Release builds since the open-source switch come from this rep
 - Clips per row (Settings) says when fewer clips fit in your window
 ### Fixed
 - In a small window with a long language like Russian, the player's Close button is no longer cut off
+- Windows, with "Games only" and "Only the game window" on: trimming and exporting a clip works before you start the first game too
 - Linux: clips are smooth again. In 2.0.65 the recorder lost pictures, most at 120 fps, and fast movement looked choppy
 - With 6 clips per row the star is no longer cut off when you point at a clip
 
