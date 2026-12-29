@@ -2,7 +2,6 @@ use super::*;
 use crate::recorder::{brokenpiece::tests as scratch, log_path, save::PIECE_LIST, Recorder};
 use crate::settings::Settings;
 use std::process::{Command, Stdio};
-use std::time::Instant;
 
 fn old(n: u32) -> Arc<Old> {
     Arc::new(Old { wrote: SystemTime::UNIX_EPOCH + Duration::from_secs(n as u64), name: format!("{n}"), length: None, at: Place::File(PathBuf::from("/no/such/piece")) })
@@ -233,4 +232,62 @@ fn times(dir: &Path, ago: u64) {
     for (i, p) in names.iter().enumerate() {
         std::fs::File::options().write(true).open(p).unwrap().set_modified(at(i)).unwrap();
     }
+}
+
+#[test]
+fn a_piece_somebody_reads_is_tried_again() {
+    let busy = || std::io::Error::from_raw_os_error(32);
+    let mut n = 0;
+    assert!(patient(patience(), || { n += 1; if n < 4 { Err(busy()) } else { Ok(()) } }).is_ok());
+    assert_eq!(n, 4);
+    // what won't change isn't waited for, and the wait is shared
+    n = 0;
+    assert!(patient(patience(), || { n += 1; Err(std::io::ErrorKind::NotFound.into()) }).is_err());
+    assert_eq!(n, 1);
+    assert!(patient(Instant::now(), || { n += 1; Err(busy()) }).is_err());
+    assert_eq!(n, 2);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_buffer_folder_that_is_a_link_leaves_the_other_folder_alone() {
+    let d = std::env::temp_dir().join(format!("echo-oldruns-link-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(d.join("theirs/pictures")).unwrap();
+    std::fs::write(d.join("theirs/letter.txt"), b"x").unwrap();
+    let buf = d.join("buffer");
+    std::os::unix::fs::symlink(d.join("theirs"), &buf).unwrap();
+    empty(&buf);
+    assert!(std::fs::symlink_metadata(&buf).is_err() && d.join("theirs/letter.txt").is_file() && d.join("theirs/pictures").is_dir());
+    std::fs::remove_dir_all(&d).unwrap();
+}
+
+/// Windows: a program that reads a piece for a moment costs the buffer nothing, and no piece stays behind
+#[cfg(windows)]
+#[test]
+fn a_locked_piece_stops_nothing() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let dir = std::env::temp_dir().join(format!("echo-oldruns-lock-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let hold = |n: usize| {
+        std::fs::create_dir_all(&dir).unwrap(); // `empty` takes the folder too
+        for i in 0..6 {
+            std::fs::write(dir.join(format!("seg_{i:04}.ts")), b"x").unwrap();
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        // read, and neither moved nor deleted meanwhile
+        let f = std::fs::File::options().read(true).share_mode(1).open(dir.join(format!("seg_{n:04}.ts"))).unwrap();
+        std::thread::spawn(move || { std::thread::sleep(Duration::from_millis(300)); drop(f); })
+    };
+    let t = hold(3);
+    assert_eq!(step_aside(&dir, 1).len(), 5, "all but the last one");
+    t.join().unwrap();
+    let t = hold(2);
+    empty(&dir);
+    t.join().unwrap();
+    assert!(!dir.exists());
+    let t = hold(1);
+    assert_eq!(membuf::wipe(&dir), 6);
+    t.join().unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
 }

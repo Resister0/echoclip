@@ -4735,7 +4735,11 @@
   "Arabic": "Arabiskt",
   "Change icon…": "Skift ikon…",
   "Remove your icon": "Tak títt ikon burtur",
-  "That picture can't be read": "Myndin kann ikki lesast"
+  "That picture can't be read": "Myndin kann ikki lesast",
+  "Second monitor": "Annar skíggi",
+  "Each clip and recording gets a second file with this monitor, in 1080p and 30 fps at most. Uses more of your graphics card and storage. The second file is never uploaded by itself.": "Hvørt klipp og hvør upptøka fær eina fílu afturat við hesum skíggjanum, í mesta lagi í 1080p og 30 fps. Brúkar meira av skíggjakortinum og meira goymslupláss. Hin fílan verður ongantíð løgd út av sær sjálvari.",
+  "The second monitor can't be recorded right now. Your clips are saved without it.": "Hin skíggin kann ikki takast upp beint nú. Klippini verða goymd uttan hann.",
+  "{} (already recorded)": "{} (verður longu tikin upp)"
  },
- "version": 82
+ "version": 83
 }

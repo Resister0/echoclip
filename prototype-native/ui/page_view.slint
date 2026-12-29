@@ -195,18 +195,16 @@ component Banner inherits Rectangle {
             height: parent.height * 2.6;
             x: parent.width * 0.2 - self.width / 2;
             y: -self.height / 2;
-            source: Pg.spot;
+            source: Pg.spot(root.a);
             image-fit: fill;
-            colorize: root.a;
         }
         Image {
             width: parent.width * 1.2;
             height: parent.height * 2.6;
             x: parent.width * 0.92 - self.width / 2;
             y: parent.height * 1.2 - self.height / 2;
-            source: Pg.spot;
+            source: Pg.spot(root.b);
             image-fit: fill;
-            colorize: root.b;
         }
     }
     if Pg.look.banner >= 0: PgImg { width: 100%; height: 100%; i: Pg.look.banner; up: 0.35; }

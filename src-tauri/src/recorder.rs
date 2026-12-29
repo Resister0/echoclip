@@ -161,7 +161,7 @@ pub use mygames::{open_programs, program_key, Program};
 // the Record while it runs (video aside, sound encoded as it goes), saving it, and saving one cut off by a crash
 #[path = "recorder/recfeed.rs"]
 mod recfeed;
-#[path = "recorder/livemp4.rs"] mod livemp4; #[path = "recorder/liverec.rs"] pub mod liverec; // a Record's file is written while it runs
+#[path = "recorder/livemp4.rs"] mod livemp4; #[path = "recorder/liverec.rs"] pub mod liverec; #[path = "recorder/second.rs"] pub mod second; #[path = "recorder/secondcap.rs"] pub mod secondcap; #[path = "recorder/secondfile.rs"] pub mod secondfile; // a Record's file is written while it runs; the second monitor
 #[path = "recorder/av1mend.rs"]
 mod av1mend;
 #[path = "recorder/recstart.rs"]
@@ -260,7 +260,7 @@ pub fn software_settings(cfg: &Settings) -> Settings {
 /// job (clip save, upload copy, thumbnails...). OS thread ids of the recorder's busy threads inside Echo's process
 /// [capture + hardware encoder (Windows zero-copy), audio mixer] - the rest of Echo's own CPU is the window, the
 /// player and the graphics driver's / encoder's own threads.
-pub static PERF_PIDS: [AtomicU32; 2] = [AtomicU32::new(0), AtomicU32::new(0)];
+pub static PERF_PIDS: [AtomicU32; 4] = [const { AtomicU32::new(0) }; 4]; // 2 and 3: the second monitor's (secondcap.rs)
 pub static PERF_TIDS: [AtomicU32; 2] = [AtomicU32::new(0), AtomicU32::new(0)];
 /// When the picture's first packet went to ffmpeg (Windows, picture over a pipe). ffmpeg starts each input's clock at
 /// its own first packet, so the sound counts from this same moment (recorder/audio.rs).

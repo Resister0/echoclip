@@ -4735,7 +4735,11 @@
   "Arabic": "Árabe",
   "Change icon…": "Cambiar icono…",
   "Remove your icon": "Quitar tu icono",
-  "That picture can't be read": "No se puede leer esa imagen"
+  "That picture can't be read": "No se puede leer esa imagen",
+  "Second monitor": "Segundo monitor",
+  "Each clip and recording gets a second file with this monitor, in 1080p and 30 fps at most. Uses more of your graphics card and storage. The second file is never uploaded by itself.": "Cada clip y cada grabación tiene un segundo archivo con este monitor, como máximo a 1080p y 30 fps. Usa más tarjeta gráfica y más almacenamiento. El segundo archivo nunca se sube solo.",
+  "The second monitor can't be recorded right now. Your clips are saved without it.": "Ahora mismo no se puede grabar el segundo monitor. Tus clips se guardan sin él.",
+  "{} (already recorded)": "{} (ya se graba)"
  },
- "version": 84
+ "version": 85
 }

@@ -961,6 +961,7 @@ impl Recorder {
     /// server). Left running, it kept tools\rclone.exe locked so the installer couldn't replace it.
     pub fn shutdown(&self) {
         self.stop();
+        super::second::quit();
         self.stop_serve();
     }
 

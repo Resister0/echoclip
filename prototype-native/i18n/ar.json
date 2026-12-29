@@ -3859,7 +3859,11 @@
   "✓ Your mic works (loudest {} dB).": "✓ الميكروفون يعمل (الأعلى {} dB).",
   "Change icon…": "تغيير الأيقونة…",
   "Remove your icon": "إزالة أيقونتك",
-  "That picture can't be read": "تعذّرت قراءة هذه الصورة"
+  "That picture can't be read": "تعذّرت قراءة هذه الصورة",
+  "Second monitor": "الشاشة الثانية",
+  "Each clip and recording gets a second file with this monitor, in 1080p and 30 fps at most. Uses more of your graphics card and storage. The second file is never uploaded by itself.": "يحصل كل مقطع وتسجيل على ملف ثانٍ لهذه الشاشة، بدقة 1080p و30 إطارًا في الثانية كحد أقصى. يستهلك المزيد من بطاقة الرسومات ومساحة التخزين. لا يُرفع الملف الثاني تلقائيًا أبدًا.",
+  "The second monitor can't be recorded right now. Your clips are saved without it.": "لا يمكن تسجيل الشاشة الثانية الآن. تُحفظ مقاطعك من دونها.",
+  "{} (already recorded)": "{} (مسجّلة بالفعل)"
  },
- "version": 3
+ "version": 4
 }

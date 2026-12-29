@@ -1126,6 +1126,7 @@ pub(super) fn audio_thread(out: ChildStdin, stop: Arc<AtomicBool>, rate: u32, ch
         bm.lock().unwrap().clear();
         for g in &groups { for s in g.lock().unwrap().iter() { s.buf.lock().unwrap().clear(); } }
     }
+    super::second::first_picture((wall_paced || hold.is_some()).then_some(start)); // its pieces are laid next to these (`wait_of`)
     let (by_day, far) = (wall_paced || grab, super::gsrtimes::step(grab));
     // video is stamped with the wall clock, audio is paced by `start` (monotonic): they must stay together
     let wall0 = SystemTime::now();

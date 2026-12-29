@@ -414,6 +414,8 @@ pub(super) struct Live {
     listed: u64,
     /// every piece's number, and where its pictures begin (TICKS)
     begins: Vec<(u32, u64)>,
+    /// how long each picture is shown in the finished file, when that isn't what v.idx says (`retime`)
+    shown: Option<Vec<u32>>,
 }
 
 impl Live {
@@ -437,7 +439,7 @@ impl Live {
         let mut head = boxed(b"ftyp", &[b"isom", &512u32.to_be_bytes(), b"isomiso2iso5mp41"]);
         head.extend(spare(None));
         let first_later = first.first_later();
-        let mut live = Live { dir: dir.into(), f: f.try_clone().map_err(io_err)?, len: 0, kind, sound, first_later, chunks: vec![vec![]; tracks], count: vec![0; tracks], time: 0, pieces: 0, listed: 0, begins: vec![] };
+        let mut live = Live { dir: dir.into(), f: f.try_clone().map_err(io_err)?, len: 0, kind, sound, first_later, chunks: vec![vec![]; tracks], count: vec![0; tracks], time: 0, pieces: 0, listed: 0, begins: vec![], shown: None };
         for p in live.index(None)? {
             if let Part::Bytes(b) = p {
                 head.extend(b);
@@ -495,6 +497,57 @@ impl Live {
         let end = self.begins.get(i + 1).map_or(self.time, |b| b.1);
         Some((self.begins[i].1 as f64 / TICKS as f64, end as f64 / TICKS as f64))
     }
+    /// every piece: its number, and where its pictures begin and end, in seconds
+    pub fn places(&self) -> Vec<(u32, f64, f64)> {
+        let secs = |t: u64| t as f64 / TICKS as f64;
+        let ends = self.begins.iter().skip(1).map(|b| b.1).chain([self.time]);
+        self.begins.iter().zip(ends).map(|(b, end)| (b.0, secs(b.1), secs(end))).collect()
+    }
+
+    /// A file that has only pictures gets these sound tracks, empty at first
+    pub fn with_sound(&mut self, heads: Vec<Vec<u8>>) -> Res<()> {
+        if !self.sound.is_empty() {
+            return Err("it has its sound already".into()); // English for everybody
+        }
+        for t in 1..=heads.len() {
+            File::create(self.side(t)).map_err(io_err)?;
+        }
+        self.chunks.resize(heads.len() + 1, vec![]);
+        self.count.resize(heads.len() + 1, 0);
+        self.sound = heads;
+        Ok(())
+    }
+
+    /// The finished file shows its pictures at other times than they were added with. `when` = (which piece, a time in the file so far) -> the new
+    /// time, both in seconds, never going back. `end` = where the file ends: the pictures after it are left out. Nothing on the drive changes
+    pub fn retime(&mut self, when: &dyn Fn(usize, f64) -> f64, end: f64) -> Res<()> {
+        let ticks = |s: f64| (s.max(0.0) * TICKS as f64).round() as u64;
+        let (n, end) = (self.count[0], ticks(end));
+        let mut f = io::BufReader::with_capacity(1 << 20, File::open(self.side(0)).map_err(io_err)?);
+        let (mut shown, mut old, mut new, mut piece) = (Vec::with_capacity(n as usize), 0u64, 0u64, 0usize);
+        while (shown.len() as u64) < n && new < end {
+            let mut r = [0u8; PICTURE as usize];
+            f.read_exact(&mut r).map_err(io_err)?;
+            old += u32::from_be_bytes([r[4], r[5], r[6], r[7]]) as u64;
+            while self.begins.get(piece + 1).is_some_and(|b| b.1 <= old) {
+                piece += 1;
+            }
+            let next = if shown.len() as u64 + 1 == n { end } else { ticks(when(piece, old as f64 / TICKS as f64)).min(end) };
+            let long = next.saturating_sub(new).clamp(1, u32::MAX as u64);
+            shown.push(long as u32);
+            new += long;
+        }
+        let mut left = shown.len() as u64;
+        self.count[0] = left;
+        self.chunks[0].retain_mut(|c| {
+            c.1 = (c.1 as u64).min(left) as u32;
+            left -= c.1 as u64;
+            c.1 > 0
+        });
+        (self.time, self.shown) = (new, Some(shown));
+        Ok(())
+    }
+
     /// all its files, for the thread that has the drive write what it still holds: the pictures first
     pub fn files(&self) -> Vec<PathBuf> {
         let mut v = vec![self.dir.join(FILE)];
@@ -713,7 +766,7 @@ impl Live {
                     keys.push(i + 1);
                 }
                 sizes.extend((size & !KEY).to_be_bytes());
-                more(&mut shown, dur);
+                more(&mut shown, self.shown.as_ref().map_or(dur, |s| s[i as usize]));
                 more(&mut later, cts);
             }
             out.push(table(b"stts", &shown, 2));
@@ -817,7 +870,7 @@ impl Live {
         let first_later = inside(first, &[b"edts", b"elst"]).and_then(|e| be32(e, 12)).unwrap_or(0) as i32;
         let tracks = heads.len();
         let mut live = Live { dir: dir.into(), f, len: SPARE_AT + 16 + size as u64, kind: Kind { head: heads[0].clone(), w, h }, sound: heads[1..].to_vec(),
-            first_later, chunks: vec![vec![]; tracks], count: vec![0; tracks], time: 0, pieces: 0, listed: 0, begins: vec![] };
+            first_later, chunks: vec![vec![]; tracks], count: vec![0; tracks], time: 0, pieces: 0, listed: 0, begins: vec![], shown: None };
         let mut rows = vec![];
         for t in 0..tracks {
             rows.push(match fs::metadata(live.side(t)) {

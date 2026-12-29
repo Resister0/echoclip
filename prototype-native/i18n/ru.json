@@ -4735,7 +4735,11 @@
   "Arabic": "Арабский",
   "Change icon…": "Изменить значок…",
   "Remove your icon": "Удалить свой значок",
-  "That picture can't be read": "Не удаётся прочитать это изображение"
+  "That picture can't be read": "Не удаётся прочитать это изображение",
+  "Second monitor": "Второй монитор",
+  "Each clip and recording gets a second file with this monitor, in 1080p and 30 fps at most. Uses more of your graphics card and storage. The second file is never uploaded by itself.": "К каждому клипу и записи сохраняется второй файл с этим монитором, не больше 1080p и 30 fps. Сильнее нагружает видеокарту и занимает больше места. Второй файл никогда не загружается сам.",
+  "The second monitor can't be recorded right now. Your clips are saved without it.": "Второй монитор сейчас нельзя записать. Клипы сохраняются без него.",
+  "{} (already recorded)": "{} (уже записывается)"
  },
- "version": 84
+ "version": 85
 }

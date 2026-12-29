@@ -100,9 +100,9 @@ export global Pg {
     callback act(string, string);
     // a picture came near the window or left it again
     callback want(int, bool);
-    // the light around a box: a blur and a corner in px (src/page_glow.rs)
-    pure callback light(float, float) -> image;
-    in property <image> spot;            // a soft round light, for the banner
+    // the light around a box: a blur, a corner in px and its colour (src/page_glow.rs: never `colorize`)
+    pure callback light(float, float, color) -> image;
+    pure callback spot(color) -> image;  // a soft round light, for the banner
     // the words under a number: the page's list only names them
     pure public function word(k: string) -> string {
         return k == "view" ? Tr.t("view") : k == "views" ? Tr.t("views") : k == "like" ? Tr.t("like") : k == "likes" ? Tr.t("likes")
@@ -232,8 +232,7 @@ export component PgLight inherits Rectangle {
         y: -root.out;
         width: root.width + 2 * root.out;
         height: root.height + 2 * root.out;
-        source: Pg.light(root.blur / 1px, root.r / 1px);
-        colorize: root.c;
+        source: Pg.light(root.blur / 1px, root.r / 1px, root.c);
     }
 }
 

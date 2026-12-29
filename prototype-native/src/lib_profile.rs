@@ -617,7 +617,7 @@ pub mod page {
         });
         let w = app.as_weak();
         g.on_light(crate::page_glow::image);
-        g.set_spot(crate::page_glow::spot());
+        g.on_spot(crate::page_glow::spot);
         g.on_want(move |i, on| {
             // after this frame: the page is being laid out right now
             let w = w.clone();

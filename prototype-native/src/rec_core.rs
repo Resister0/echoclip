@@ -1402,6 +1402,8 @@ fn watch_loop() {
             *rec.last_game.lock().unwrap() = Some((g.0.clone(), Instant::now()));
             recorder::gamenow::seen();
         }
+        recorder::second::tick(rec);
+        if let Some(why) = recorder::second::gave_up() { toast("Second monitor", &why, false); }
         crate::headset::look();
         crate::keys::apply(cfg.keys_on_clips, cfg.buffer_seconds() as f64);
         crate::keys::front(game.as_ref().map(|g| g.0.as_str()));

@@ -404,7 +404,7 @@ impl Feed {
         let from = (cut as usize * frame).min(pcm.len());
         if !(enc.silence(pad as usize * frame) && enc.write(&pcm[from..])) {
             let _ = fs::remove_file(vdir.join(&name));
-            self.to_raw("the sound encoder stopped");
+            self.to_raw("the sound encoder stopped"); // English for everybody
             return false;
         }
         self.written += pad as i64 + ((pcm.len() - from) / frame) as i64;
@@ -414,7 +414,7 @@ impl Feed {
             if end > self.written {
                 let n = (end - self.written) as usize * frame;
                 if !enc.write(&vec![0u8; n]) {
-                    self.to_raw("the sound encoder stopped");
+                    self.to_raw("the sound encoder stopped"); // English for everybody
                 }
                 self.written = end;
             }
@@ -638,6 +638,7 @@ static RECOVERING: AtomicBool = AtomicBool::new(false);
 static ONCE_MORE: AtomicBool = AtomicBool::new(false);
 
 pub(super) fn set_live(dir: &Path, on: bool) {
+    second::record(dir, on);
     let mut l = LIVE.lock().unwrap_or_else(|e| e.into_inner());
     l.retain(|d| d != dir);
     if on {
@@ -667,8 +668,9 @@ impl Recorder {
         let tmp = out.with_extension("saving.tmp");
         liverec::away(&tmp)?;
         let r = self.finish_record(dir, &tmp, progress).and_then(|times| liverec::bring(dir, &tmp, out).map(|_| times));
-        if r.is_err() {
-            let _ = fs::remove_file(&tmp);
+        match &r {
+            Ok(_) => second::record_ready(dir, out),
+            Err(_) => { let _ = fs::remove_file(&tmp); }
         }
         r
     }
@@ -677,7 +679,7 @@ impl Recorder {
     /// the pieces in the file were finished, for the bookmarks. An error leaves every piece where it is.
     pub(super) fn finish_record(&self, dir: &Path, out: &Path, progress: &dyn Fn(f64, f64)) -> Result<recjoin::Times, String> {
         if !liverec::put_back(dir) {
-            return Err("some of its pieces are in use".into());
+            return Err("some of its pieces are in use".into()); // English for everybody
         }
         let _ = fs::remove_file(dir.join(KEEP)); // from a try before this one
         if liverec::is_live(dir) {
@@ -814,6 +816,9 @@ impl Recorder {
         let (mut saved, mut tools) = (vec![], false);
         for d in dirs.clone() {
             if LIVE.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|l| *l == d) {
+                continue;
+            }
+            if second::left_over(self, &d) {
                 continue;
             }
             if !liverec::ready(&d) {

@@ -2102,6 +2102,7 @@ impl LibModel {
         if c.name.ends_with(" (Echo)") && !name.ends_with(" (Echo)") {
             name.push_str(" (Echo)");
         }
+        name = echo_core::recorder::secondfile::renamed(&c.name, name);
         if name == c.name {
             return Ok(Err(c.shown.clone()));
         }

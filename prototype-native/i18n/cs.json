@@ -4636,7 +4636,11 @@
   "Arabic": "Arabština",
   "Change icon…": "Změnit ikonu…",
   "Remove your icon": "Odebrat vlastní ikonu",
-  "That picture can't be read": "Tento obrázek nejde načíst"
+  "That picture can't be read": "Tento obrázek nejde načíst",
+  "Second monitor": "Druhý monitor",
+  "Each clip and recording gets a second file with this monitor, in 1080p and 30 fps at most. Uses more of your graphics card and storage. The second file is never uploaded by itself.": "Každý klip a záznam dostane druhý soubor s tímto monitorem, nejvýše v 1080p a 30 fps. Víc zatíží grafickou kartu a zabere víc místa. Druhý soubor se nikdy nenahraje sám.",
+  "The second monitor can't be recorded right now. Your clips are saved without it.": "Druhý monitor teď nejde nahrávat. Klipy se ukládají bez něj.",
+  "{} (already recorded)": "{} (už se nahrává)"
  },
- "version": 48
+ "version": 49
 }

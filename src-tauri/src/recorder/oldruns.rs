@@ -16,7 +16,7 @@ use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 pub static OFF: AtomicBool = AtomicBool::new(false);
 static KEPT: Mutex<Option<Kept>> = Mutex::new(None);
@@ -154,6 +154,22 @@ pub(super) fn restart(dir: &Path, now: Seen, secs: u32) {
     }
 }
 
+/// Windows refuses to move or delete a file that somebody reads: ffmpeg takes a piece for a Record in 0.2 s, a virus scanner looks at a new one.
+/// Tried again until `end`, which all pieces share, so a drive that refuses everything costs one wait and not one per piece
+pub(super) fn patient(end: Instant, mut f: impl FnMut() -> std::io::Result<()>) -> std::io::Result<()> {
+    loop {
+        match f() {
+            // access denied, a sharing violation, a locked part
+            Err(e) if matches!(e.raw_os_error(), Some(5 | 32 | 33)) && Instant::now() < end => std::thread::sleep(Duration::from_millis(50)),
+            r => return r,
+        }
+    }
+}
+/// how long the pieces of one go may take together
+pub(super) fn patience() -> Instant {
+    Instant::now() + Duration::from_millis(1500)
+}
+
 /// the pieces of the run that ended, oldest first, without its last one
 fn step_aside(dir: &Path, n: u32) -> VecDeque<Arc<Old>> {
     let lengths = super::save::listed_lengths(dir);
@@ -161,7 +177,7 @@ fn step_aside(dir: &Path, n: u32) -> VecDeque<Arc<Old>> {
     let mut pieces = membuf::take(dir);
     pieces.pop();
     let _ = std::fs::create_dir_all(&to);
-    let mut run = VecDeque::new();
+    let (mut run, end) = (VecDeque::new(), patience());
     for (wrote, path, held) in pieces.into_iter().rev() {
         let own = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
         let name = format!("run{n}_{own}");
@@ -170,7 +186,7 @@ fn step_aside(dir: &Path, n: u32) -> VecDeque<Arc<Old>> {
             None => {
                 let to = to.join(&name);
                 // one that can't be moved: what is older than it would come after a hole
-                if std::fs::rename(&path, &to).is_err() {
+                if patient(end, || std::fs::rename(&path, &to)).is_err() {
                     break;
                 }
                 Place::File(to)
@@ -183,13 +199,19 @@ fn step_aside(dir: &Path, n: u32) -> VecDeque<Arc<Old>> {
 
 /// in place of deleting the buffer folder: everything but the old pieces
 pub(super) fn empty(dir: &Path) {
-    if with(dir, |k| k.runs.is_empty()).unwrap_or(true) {
+    let (all, end) = (with(dir, |k| k.runs.is_empty()).unwrap_or(true), patience());
+    // somebody made it a link to another drive: only the link goes, what lies there may be theirs
+    if all && std::fs::symlink_metadata(dir).is_ok_and(|m| m.file_type().is_symlink()) {
         let _ = std::fs::remove_dir_all(dir);
         return;
     }
-    for e in std::fs::read_dir(dir).into_iter().flatten().flatten().filter(|e| e.file_name() != "old") {
+    // each on its own: deleting the folder in one go ends at the first file somebody reads, and what comes after it would stay
+    for e in std::fs::read_dir(dir).into_iter().flatten().flatten().filter(|e| all || e.file_name() != "old") {
         let p = e.path();
-        let _ = if p.is_dir() { std::fs::remove_dir_all(&p) } else { std::fs::remove_file(&p) };
+        let _ = patient(end, || if p.is_dir() { std::fs::remove_dir_all(&p) } else { std::fs::remove_file(&p) });
+    }
+    if all {
+        let _ = std::fs::remove_dir(dir);
     }
 }
 

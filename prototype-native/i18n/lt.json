@@ -4735,7 +4735,11 @@
   "Arabic": "Arabų",
   "Change icon…": "Keisti piktogramą…",
   "Remove your icon": "Pašalinti savo piktogramą",
-  "That picture can't be read": "Šio paveikslėlio nepavyksta perskaityti"
+  "That picture can't be read": "Šio paveikslėlio nepavyksta perskaityti",
+  "Second monitor": "Antras monitorius",
+  "Each clip and recording gets a second file with this monitor, in 1080p and 30 fps at most. Uses more of your graphics card and storage. The second file is never uploaded by itself.": "Kiekvienas klipas ir įrašas gauna antrą failą su šiuo monitoriumi, daugiausia 1080p ir 30 fps. Labiau apkrauna vaizdo plokštę ir užima daugiau vietos. Antras failas niekada neįkeliamas savaime.",
+  "The second monitor can't be recorded right now. Your clips are saved without it.": "Antro monitoriaus dabar įrašyti nepavyksta. Klipai išsaugomi be jo.",
+  "{} (already recorded)": "{} (jau įrašomas)"
  },
- "version": 84
+ "version": 85
 }

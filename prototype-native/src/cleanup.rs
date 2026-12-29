@@ -222,7 +222,7 @@ pub fn ecm_cats(files: &[Value], thumbs: &Path, live: Option<&HashSet<String>>, 
             let made = e["made"].as_u64().unwrap_or(0);
             // uploaded for the link (not later by the backup), the backup wouldn't have uploaded it, the link ended
             let for_link = e["up"].as_bool().unwrap_or(false) && made > 0 && modified <= made + DAY;
-            let backup = upload == "all" || (upload == "favs" && favs.contains(&name));
+            let backup = (upload == "all" && !echo_core::recorder::secondfile::is_second(&name)) || (upload == "favs" && favs.contains(&name));
             if for_link && !backup && !works(e) && !live_keys.contains(&key) {
                 let note = format!("uploaded for a share link that ended {}{}", ago(e["expires"].as_u64().unwrap_or(t)), if local { "" } else { " - the only copy" });
                 add(path, Why { cat: "exp", safe: local, note });
@@ -272,5 +272,24 @@ mod tests {
         assert_eq!(edit_base("x"), None);
         let named = vec![(0, "a".to_string()), (1, "a (edit)".to_string()), (2, "b (edit)".to_string()), (3, "c".to_string())];
         assert_eq!(edit_pairs(&named), vec![vec![0, 1]]);
+    }
+
+    /// "Upload every clip" leaves the second monitor's file out, so one that went up for a link is offered when the link has ended
+    #[test]
+    fn a_second_monitors_file_was_only_there_for_its_link() {
+        let d = std::env::temp_dir().join(format!("echo-cleanup-second-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let (one, two) = ("CS2 (Echo)", "CS2 (second monitor) (Echo)");
+        let link = |n: &str| (norm(&format!("{n}.mp4")), json!({ "url": format!("https://x/{n}"), "key": format!("Echo/{n}.mp4"), "expires": 2000, "made": 1000, "up": true }));
+        std::fs::write(d.join("link_hist.json"), Value::Object([link(one), link(two)].into_iter().collect()).to_string()).unwrap();
+        let files: Vec<Value> = [one, two].iter().map(|n| json!({ "path": n, "rel": format!("{n}.mp4"), "name": n, "modified": 1000, "local": true })).collect();
+        let cats = |upload: &str| {
+            let c = ecm_cats(&files, &d, None, &|_| 1, upload, &HashSet::new());
+            [one, two].map(|n| c.get(n).is_some_and(|v| v.iter().any(|w| w.cat == "exp")))
+        };
+        assert_eq!(cats("all"), [false, true]);
+        assert_eq!(cats("off"), [true, true]);
+        let _ = std::fs::remove_dir_all(&d);
     }
 }

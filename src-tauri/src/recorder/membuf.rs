@@ -314,6 +314,18 @@ fn of(dir: &Path) -> Option<Arc<Buf>> {
     lock(&BUFS).as_ref()?.get(dir).cloned()
 }
 
+/// Bytes in the other buffers: those stay when `dir` starts again (the second monitor has one of its own)
+fn others(dir: &Path) -> u64 {
+    let all: Vec<Arc<Buf>> = lock(&BUFS).iter().flatten().filter(|b| b.0 != dir).map(|b| b.1.clone()).collect();
+    let blocks = |b: &Buf| lock(&b.pieces).iter().map(|p| if let Kept::Memory(m) = &p.data { lock(m).blocks.len() } else { 0 }).sum::<usize>() + lock(&b.spare.0).len();
+    all.iter().map(|b| (blocks(b) * BLOCK) as u64).sum()
+}
+
+/// is so much memory free right now, and enough left for the rest of the PC?
+pub(super) fn room_for(need: u64) -> bool {
+    ram().is_some_and(|(_, free)| free >= need + LOW)
+}
+
 /// Opens a buffer in memory for `dir` that holds `secs` seconds and takes about `need` bytes. Nothing is opened (= the
 /// drive) when the PC has no room for it.
 pub(super) fn open(dir: &Path, secs: u32, need: u64) {
@@ -322,7 +334,7 @@ pub(super) fn open(dir: &Path, secs: u32, need: u64) {
     }
     let Some((total, free)) = ram() else { return };
     // (the pieces from before a restart make room for the new ones, oldruns.rs)
-    if !fits(need, total) || free + held() < need + LOW {
+    if !fits(need, total) || free + held().saturating_sub(others(dir)) < need + LOW {
         log_line(&format!("buffer: in memory it needs {:.1} GB, {:.1} of {:.1} GB are free - it goes to the drive", need as f64 / 1e9, free as f64 / 1e9, total as f64 / 1e9));
         return;
     }
@@ -497,7 +509,12 @@ fn newest_last(v: &mut [(SystemTime, PathBuf)]) {
 /// Deletes the pieces (the privacy key). Returns how many went.
 pub(super) fn wipe(dir: &Path) -> usize {
     let Some(b) = of(dir) else {
-        return list(dir).unwrap_or_default().iter().filter(|(_, p)| std::fs::remove_file(p).is_ok()).count();
+        let (all, end) = (list(dir).unwrap_or_default(), super::oldruns::patience());
+        // the newest one may still be written, and is refused as long as that lasts
+        return all.iter().enumerate().filter(|(i, (_, p))| {
+            let end = if i + 1 < all.len() { end } else { std::time::Instant::now() };
+            super::oldruns::patient(end, || std::fs::remove_file(p)).is_ok()
+        }).count();
     };
     let gone: Vec<Arc<Piece>> = lock(&b.pieces).drain(..).collect();
     for p in gone.iter().filter(|p| matches!(p.data, Kept::File)) {

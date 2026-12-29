@@ -4735,7 +4735,11 @@
   "Arabic": "Arabisch",
   "Change icon…": "Pictogram wijzigen…",
   "Remove your icon": "Eigen pictogram verwijderen",
-  "That picture can't be read": "Die afbeelding kan niet worden gelezen"
+  "That picture can't be read": "Die afbeelding kan niet worden gelezen",
+  "Second monitor": "Tweede monitor",
+  "Each clip and recording gets a second file with this monitor, in 1080p and 30 fps at most. Uses more of your graphics card and storage. The second file is never uploaded by itself.": "Elke clip en opname krijgt een tweede bestand met deze monitor, hooguit in 1080p en 30 fps. Gebruikt meer van je videokaart en je opslag. Het tweede bestand wordt nooit vanzelf geüpload.",
+  "The second monitor can't be recorded right now. Your clips are saved without it.": "De tweede monitor kan nu niet worden opgenomen. Je clips worden zonder opgeslagen.",
+  "{} (already recorded)": "{} (wordt al opgenomen)"
  },
- "version": 82
+ "version": 83
 }

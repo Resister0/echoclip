@@ -891,7 +891,7 @@ pub mod clip {
                 g.set_next(clip_draw::mini(&n).c);
             }
             g.set_next_in(0.0);
-            g.set_held(a.global::<crate::Po>().get_step() > 0 || !crate::community::mode::wants("co_next"));
+            g.set_held(a.global::<crate::Po>().get_step() > 0 || !crate::community::mode::wants("co_next") || with(|s| s.picked()));
         }
         g.set_ended(end);
         if with(|s| s.watch.seen(at)) {

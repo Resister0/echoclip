@@ -879,6 +879,8 @@ fn unhandled(what: &str) {
 fn main() {
     #[cfg(target_os = "linux")]
     linux::answer_selftest(); // before early_env (linux.rs)
+    // Windows: this Echo only records the second monitor. Before `early`, or it would undo an update that is just changing Echo's files
+    if echo_core::recorder::secondcap::helper() { return; }
     if goodbye::wanted() {
         return goodbye::run();
     }

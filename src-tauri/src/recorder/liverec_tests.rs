@@ -513,11 +513,18 @@ fn what_a_drive_refused_is_written_once_more() {
         f.write_all(&[0u8; 20_000]).unwrap();
     };
     for at_stop in [false, true] {
-        let mut said = false;
+        // `sure` = how long the file was at the latest when the drive was asked last. Only what came after that can be lost: with a yes that
+        // came just before, the test once broke sound that was safe, and that nobody writes again
+        let (mut said, mut spoiled, mut asked, mut sure) = (false, false, 0, 0);
         let (dir, mut r) = run(&m, if at_stop { "stop" } else { "run" }, &m.pieces, &mut |i, r| {
-            if !at_stop && i == 14 {
+            let long = fs::metadata(r.dir.join(livemp4::FILE)).map_or(0, |m| m.len());
+            if r.synced.1 != asked {
+                (asked, sure) = (r.synced.1, long);
+            }
+            if !at_stop && !spoiled && i >= 11 && long > sure + 40_000 {
                 fs::write(r.dir.join("says-no"), b"").unwrap();
                 spoil(r);
+                spoiled = true;
             }
             std::thread::sleep(Duration::from_millis(30));
             said |= r.refusals > 0;

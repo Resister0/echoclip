@@ -146,7 +146,7 @@ fn mkv_starts(d: &[u8]) -> Option<(usize, f64)> {
 
 /// ffmpeg writes the piece's pictures into `small`, and its sound comes back. `len` = the listed length of an AV1 piece
 fn take_apart(piece: &Path, small: &Path, hevc: bool, len: Option<f64>) -> Res<Parts> {
-    let (tracks, lead, long) = starts(&brokenpiece::read(piece).map_err(err)?).ok_or("its headers can't be read")?;
+    let (tracks, lead, long) = starts(&brokenpiece::read(piece).map_err(err)?).ok_or("its headers can't be read")?; // English for everybody
     let mut c = save::ffmpeg_save();
     // The first picture of a piece can be bigger than any fixed look, and an MP4 can't start without its size. ffmpeg stops looking when it knows
     // all tracks, so the whole piece as a limit costs nothing
@@ -203,7 +203,7 @@ struct Voice {
 impl Voice {
     fn start(tracks: usize, skip: Vec<u32>) -> Res<Voice> {
         let mut enc = Encoder::start(None, tracks)?;
-        let (mut pipe, mut input) = (Pipe::new(enc.output().ok_or("no pipe")?), enc.input().ok_or("no pipe")?);
+        let (mut pipe, mut input) = (Pipe::new(enc.output().ok_or("no pipe")?), enc.input().ok_or("no pipe")?); // English for everybody
         let (out, from) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
             while let Ok(Some(h)) = pipe.next() {
@@ -239,7 +239,7 @@ impl Voice {
     fn over(mut self) -> String {
         self.to = None;
         self.enc.kill();
-        self.enc.finish().err().unwrap_or_else(|| "it ended".into())
+        self.enc.finish().err().unwrap_or_else(|| "it ended".into()) // English for everybody
     }
 }
 
@@ -465,7 +465,7 @@ impl Rec {
     fn apart_once(&mut self, p: &Piece) -> Res<Parts> {
         let hevc = match self.hevc.or_else(|| recfeed::piece_is_hevc(&p.path)) {
             Some(h) => *self.hevc.insert(h),
-            None => return Err("ffprobe can't say what is in it".into()),
+            None => return Err("ffprobe can't say what is in it".into()), // English for everybody
         };
         // Echo's own sound can lie across pieces, so its neighbours are looked at with it
         let i = self.line.iter().position(|l| l.n == p.n);
@@ -499,11 +499,11 @@ impl Rec {
         let from = if pcm.is_empty() { 0 } else { (cut as usize * frame).min(pcm.len()) };
         let Some(voice) = &mut self.voice else {
             self.dead = true;
-            return Err("no sound encoder".into());
+            return Err("no sound encoder".into()); // English for everybody
         };
         if !voice.hears(pad as usize * frame, &pcm[from..]) {
             self.dead = true;
-            return Err("the sound encoder stopped".into());
+            return Err("the sound encoder stopped".into()); // English for everybody
         }
         self.written += pad as i64 + ((pcm.len() - from) / frame) as i64;
         Ok(())
@@ -823,19 +823,19 @@ impl Rec {
         self.came_back = false;
         self.end_sound()?;
         if self.lost || self.came_back {
-            return Err("the drive was away".into()); // the next piece comes to the same end
+            return Err("the drive was away".into()); // the next piece comes to the same end // English for everybody
         }
         if self.live.is_none() || !(self.waiting.is_empty() || self.limit) {
-            return Err("the first part isn't written yet".into());
+            return Err("the first part isn't written yet".into()); // English for everybody
         }
         if !self.tried {
             self.trial();
         }
-        let Some(files) = self.live.as_ref().filter(|_| !self.failed).map(|l| l.files()) else { return Err("the first part isn't right".into()) };
+        let Some(files) = self.live.as_ref().filter(|_| !self.failed).map(|l| l.files()) else { return Err("the first part isn't right".into()) }; // English for everybody
         if !self.on_drive() {
             self.synced.0 = Arc::new(AtomicU8::new(FAILED));
             self.refused();
-            return Err("the drive didn't write the first part".into());
+            return Err("the drive didn't write the first part".into()); // English for everybody
         }
         // the first piece that isn't in it
         let from = self.waiting.front().map(|w| w.0).or(self.line.front().map(|p| p.n)).unwrap_or(self.n);
@@ -892,7 +892,7 @@ impl Rec {
     /// The encoder is told that this was all, and the rest of its sound goes into the file. An error = not all of it did, and the pieces with
     /// that sound have to stay
     fn end_sound(&mut self) -> Res<()> {
-        let mut why = String::from("it didn't start");
+        let mut why = String::from("it didn't start"); // English for everybody
         for _ in 0..3 {
             if self.ended || (self.voice.is_none() && self.fed.is_empty()) {
                 break;
@@ -919,7 +919,7 @@ impl Rec {
         self.write();
         if !self.waiting.is_empty() {
             if !self.limit {
-                return Err("the drive doesn't take the last pieces".into());
+                return Err("the drive doesn't take the last pieces".into()); // English for everybody
             }
             self.only_with_pictures();
         }
@@ -927,7 +927,7 @@ impl Rec {
             l.add_sound(&self.sound)?;
             self.sound.clear();
         }
-        if self.ended || self.fed.is_empty() { Ok(()) } else { Err(format!("the last sound is missing: {why}")) }
+        if self.ended || self.fed.is_empty() { Ok(()) } else { Err(format!("the last sound is missing: {why}")) } // English for everybody
     }
 
     /// sound of pictures that go into the next file goes there with them
@@ -1003,7 +1003,7 @@ impl Rec {
             }
         }
         if !self.tried || self.failed {
-            return Err("it wasn't tried".into());
+            return Err("it wasn't tried".into()); // English for everybody
         }
         if let Err(e) = &all_in {
             log_line(&format!("session: {e}"));
@@ -1217,7 +1217,7 @@ fn decodes(f: &Path, at: f64) -> Res<()> {
     let o = save::ffmpeg_save().args(["-hide_banner", "-loglevel", "error", "-threads", "2", "-ss", &format!("{:.3}", at.max(0.0)), "-i"]).arg(f)
         .args(["-map", "0", "-t", "1", "-f", "null", "-"]).stdout(Stdio::null()).stderr(Stdio::piped()).output().map_err(err)?;
     let said = String::from_utf8_lossy(&o.stderr).trim().lines().next().unwrap_or_default().to_string();
-    if o.status.success() && said.is_empty() { Ok(()) } else { Err(format!("at {at:.0} s: {said}")) }
+    if o.status.success() && said.is_empty() { Ok(()) } else { Err(format!("at {at:.0} s: {said}")) } // English for everybody
 }
 
 /// The finished file has every track, picture and packet, and can be played at its start, in the middle and at its end. `look` = false when
@@ -1227,11 +1227,11 @@ fn right(f: &Path, live: &Live, look: bool) -> Res<()> {
     let text = String::from_utf8_lossy(&o.stdout).to_string();
     let got: Vec<(f64, u64)> = text.lines().filter_map(|l| { let (d, n) = l.trim().split_once(',')?; Some((d.parse().ok()?, n.trim_matches(',').parse().ok()?)) }).collect();
     if got.iter().map(|g| g.1).ne(live.count().iter().copied()) {
-        return Err(format!("{} tracks with {:?} pictures and packets, not {:?}", got.len(), got.iter().map(|g| g.1).collect::<Vec<_>>(), live.count()));
+        return Err(format!("{} tracks with {:?} pictures and packets, not {:?}", got.len(), got.iter().map(|g| g.1).collect::<Vec<_>>(), live.count())); // English for everybody
     }
     let secs = live.secs();
     if got.first().is_none_or(|g| (g.0 - secs).abs() > 1.0) {
-        return Err(format!("{:?} s, not {secs:.1}", got.first().map(|g| g.0)));
+        return Err(format!("{:?} s, not {secs:.1}", got.first().map(|g| g.0))); // English for everybody
     }
     if look {
         for at in [0.0, secs / 2.0, secs - 1.5] {
@@ -1352,9 +1352,9 @@ impl Recorder {
             Ok(()) => log_line(&format!("session: {:.2} GB ready, index and a look at it {} ms", file.metadata().map_or(0, |m| m.len()) as f64 / 1e9, t0.elapsed().as_millis())),
             Err(e) if free_space(dir).is_some_and(|free| free < 100_000_000) => {
                 log_line(&format!("session: {e}"));
-                return Err(format!("{} to finish the recording: it needs 0.1 GB free. Echo keeps it and saves it the next time it starts.", recjoin::FULL));
+                return Err(format!("The drive is too full to finish the recording: it needs {} GB free. Echo keeps it and saves it the next time it starts.", 0.1));
             }
-            Err(e) if e == "nothing was recorded" => return Err(if rest.is_empty() { e } else { "its pieces can't be taken now".into() }),
+            Err(e) if e == "nothing was recorded" => return Err(if rest.is_empty() { e } else { "its pieces can't be taken now".into() }), // English for everybody
             Err(e) => {
                 log_line(&format!("session: the finished file isn't right ({e}) - ffmpeg writes it once more"));
                 let secs = live.as_mut().ok().map(|l| l.unfinish().map(|_| l.secs())).transpose()?.unwrap_or(times.ends().len() as f64 * SEG as f64);
@@ -1366,6 +1366,7 @@ impl Recorder {
             }
         }
         progress(90.0, 100.0);
+        if let Ok(l) = &live { secondfile::note_places(dir, l, first); }
         drop(live);
         self.finish_rest(dir, rest, times)
     }
@@ -1402,7 +1403,7 @@ impl Recorder {
         }
         let p = hidden("ffprobe").args(["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=duration", "-of", "csv=p=0"]).arg(out).output().map_err(err)?;
         let long: f64 = String::from_utf8_lossy(&p.stdout).trim().parse().unwrap_or(0.0);
-        if long + 60.0 < secs { Err(format!("only {long:.0} of {secs:.0} s of it can be read")) } else { Ok(()) }
+        if long + 60.0 < secs { Err(format!("only {long:.0} of {secs:.0} s of it can be read")) } else { Ok(()) } // English for everybody
     }
 }
 

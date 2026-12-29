@@ -4,9 +4,13 @@ Everything that changed in Echo, newest first. Each section is one published ver
 internal builds). Release builds since the open-source switch come from this repository's GitHub Actions.
 
 ## 2.0.70 - not released yet
+### New
+- Second monitor (Settings > Quality, off by default): each clip and recording gets a second file with your other monitor, at the same moments and with the same sound. It's never uploaded by itself
 ### Changed
 - The main buttons, like "Copy for Discord", are bluer in the themes Violet, Midnight and Light, the same as on the website
 - Long recordings are ready right after you stop them. Echo writes the finished file while it records now, where it used to copy the whole recording once more afterwards, which could take hours on a hard drive
+- The soft colours of a profile's banner and glow are drawn another way, against dark dots that Radeon RX 9000 cards showed in them
+- Community: a clip you open from somebody's profile no longer starts the next one by itself
 - Recordings: apps that play on another device than your main one are mixed in only for the time they did
 ### Fixed
 - Recordings no longer have Echo's own clip sound in them

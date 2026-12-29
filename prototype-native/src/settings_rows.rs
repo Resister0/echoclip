@@ -16,6 +16,17 @@ impl Store {
         vec![always, needed]
     }
 
+    /// Settings > Quality: another monitor in its own file next to each clip and recording. Only with two of them, or once it's picked
+    pub(super) fn second_monitor_row(&self) -> Option<R> {
+        let list = crate::monlist::second(&self.monitors, &self.s("monitor"), &self.s("second_monitor"));
+        (list.len() > 1 && echo_core::recorder::second::possible()).then(|| self.sel(
+            "second_monitor",
+            "Second monitor",
+            "Each clip and recording gets a second file with this monitor, in 1080p and 30 fps at most. Uses more of your graphics card and storage. The second file is never uploaded by itself.",
+            list.iter().map(|(id, name)| opt(id, name)).collect(),
+        ))
+    }
+
     /// Settings > Games "What Echo records" (the setup asks it too). With the buffer in memory nothing is written to the
     /// drive all the time, so those words go.
     pub(super) fn rec_when_opts(&self) -> Vec<(String, String, String)> {

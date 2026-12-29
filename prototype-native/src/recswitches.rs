@@ -43,6 +43,7 @@ fn list() -> Vec<(&'static str, &'static AtomicBool)> {
         ("record_live", &r::liverec::OFF),              // a recording's file is put together after Stop, as before 2.0.70
         ("music_track", &r::nomusic::OFF),              // Echo Cloud copies have the mix alone
         ("mic_one", &r::micone::OFF),                   // a microphone with one channel goes through the noise filter once
+        ("second_monitor", &r::second::OFF),            // no second file with another monitor
         ("game_first", &r::gamenow::OFF),               // copies, trims and exports run behind a game
         ("grab_lp", &echo_core::grablp::OFF),           // the X11 grab's low-power encoder
     ];

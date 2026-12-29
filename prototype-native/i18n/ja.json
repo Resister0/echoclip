@@ -4735,7 +4735,11 @@
   "Arabic": "アラビア語",
   "Change icon…": "アイコンを変更…",
   "Remove your icon": "設定したアイコンを削除",
-  "That picture can't be read": "この画像は読み込めません"
+  "That picture can't be read": "この画像は読み込めません",
+  "Second monitor": "2台目のモニター",
+  "Each clip and recording gets a second file with this monitor, in 1080p and 30 fps at most. Uses more of your graphics card and storage. The second file is never uploaded by itself.": "クリップと録画ごとに、このモニターの映像を2つ目のファイルとして保存します（最大1080p、30fps）。グラフィックカードの負荷とストレージの使用量が増えます。2つ目のファイルが自動でアップロードされることはありません。",
+  "The second monitor can't be recorded right now. Your clips are saved without it.": "2台目のモニターは今は録画できません。クリップは2台目なしで保存されます。",
+  "{} (already recorded)": "{}（録画中のモニター）"
  },
- "version": 84
+ "version": 85
 }

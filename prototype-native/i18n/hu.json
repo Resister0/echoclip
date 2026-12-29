@@ -4695,7 +4695,11 @@
   "Arabic": "Arab",
   "Change icon…": "Ikon módosítása…",
   "Remove your icon": "Saját ikon eltávolítása",
-  "That picture can't be read": "Ez a kép nem olvasható"
+  "That picture can't be read": "Ez a kép nem olvasható",
+  "Second monitor": "Második monitor",
+  "Each clip and recording gets a second file with this monitor, in 1080p and 30 fps at most. Uses more of your graphics card and storage. The second file is never uploaded by itself.": "Minden klip és felvétel kap egy második fájlt ezzel a monitorral, legfeljebb 1080p és 30 fps minőségben. Jobban terheli a videokártyát, és több tárhelyet foglal. A második fájl soha nem töltődik fel magától.",
+  "The second monitor can't be recorded right now. Your clips are saved without it.": "A második monitort most nem lehet felvenni. A klipjeid nélküle mentődnek.",
+  "{} (already recorded)": "{} (már rögzítve van)"
  },
- "version": 65
+ "version": 66
 }

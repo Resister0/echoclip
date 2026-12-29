@@ -1,5 +1,5 @@
 {
- "version": 34,
+ "version": 35,
  "texts": {
   "not enough space on the clips drive": "nu este destul spațiu pe unitatea cu clipuri",
   "Favourites from Medal weren't marked, because Echo uploads your favourites by itself.": "Favoritele din Medal nu au fost marcate, pentru că Echo îți încarcă singur favoritele.",
@@ -4304,6 +4304,10 @@
   "Arabic": "Arabă",
   "Change icon…": "Schimbă pictograma…",
   "Remove your icon": "Elimină pictograma ta",
-  "That picture can't be read": "Imaginea nu poate fi citită"
+  "That picture can't be read": "Imaginea nu poate fi citită",
+  "Second monitor": "Al doilea monitor",
+  "Each clip and recording gets a second file with this monitor, in 1080p and 30 fps at most. Uses more of your graphics card and storage. The second file is never uploaded by itself.": "Fiecare clip și înregistrare primește un al doilea fișier cu acest monitor, cel mult în 1080p și 30 fps. Folosește mai mult placa video și spațiul de stocare. Al doilea fișier nu se încarcă niciodată singur.",
+  "The second monitor can't be recorded right now. Your clips are saved without it.": "Al doilea monitor nu poate fi înregistrat acum. Clipurile se salvează fără el.",
+  "{} (already recorded)": "{} (se înregistrează deja)"
  }
 }

@@ -4735,7 +4735,11 @@
   "Arabic": "Arābu",
   "Change icon…": "Mainīt ikonu…",
   "Remove your icon": "Noņemt savu ikonu",
-  "That picture can't be read": "Šo attēlu nevar nolasīt"
+  "That picture can't be read": "Šo attēlu nevar nolasīt",
+  "Second monitor": "Otrais monitors",
+  "Each clip and recording gets a second file with this monitor, in 1080p and 30 fps at most. Uses more of your graphics card and storage. The second file is never uploaded by itself.": "Katrs klips un ieraksts saņem otru failu ar šo monitoru, ne vairāk kā 1080p un 30 fps. Vairāk noslogo videokarti un aizņem vairāk vietas. Otrais fails nekad netiek augšupielādēts pats no sevis.",
+  "The second monitor can't be recorded right now. Your clips are saved without it.": "Otro monitoru pašlaik nevar ierakstīt. Klipi tiek saglabāti bez tā.",
+  "{} (already recorded)": "{} (jau tiek ierakstīts)"
  },
- "version": 83
+ "version": 84
 }

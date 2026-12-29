@@ -194,6 +194,8 @@ pub struct Settings {
     pub lib_view: String,
     /// monitor to record: Windows device name like "\\.\DISPLAY2", Linux connector like "DP-2" (linuxmon.rs); "" = the main one
     pub monitor: String,
+    /// another monitor that gets its own file next to each clip and recording (recorder/second.rs), named like `monitor`; "" = none
+    pub second_monitor: String,
     /// Windows: the graphics card that encodes, by maker ("10de"; "" = Auto, the monitor's card) - encgpu.rs
     pub encoder_gpu: String,
     /// "screen" = whole monitor, "game" = only the game window while a game runs
@@ -444,6 +446,7 @@ impl Default for Settings {
             theme_bg: String::new(),
             theme_hi: String::new(),
             monitor: String::new(),
+            second_monitor: String::new(),
             encoder_gpu: String::new(),
             mix_mode: "all".into(),
             vol_game: 1.0,

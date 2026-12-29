@@ -4735,7 +4735,11 @@
   "Arabic": "Arapça",
   "Change icon…": "Simgeyi değiştir…",
   "Remove your icon": "Kendi simgeni kaldır",
-  "That picture can't be read": "Bu resim okunamıyor"
+  "That picture can't be read": "Bu resim okunamıyor",
+  "Second monitor": "İkinci monitör",
+  "Each clip and recording gets a second file with this monitor, in 1080p and 30 fps at most. Uses more of your graphics card and storage. The second file is never uploaded by itself.": "Her klip ve kayıt, bu monitörün görüntüsüyle ikinci bir dosya alır, en fazla 1080p ve 30 fps. Ekran kartını ve depolama alanını daha çok kullanır. İkinci dosya hiçbir zaman kendiliğinden yüklenmez.",
+  "The second monitor can't be recorded right now. Your clips are saved without it.": "İkinci monitör şu anda kaydedilemiyor. Kliplerin onsuz kaydediliyor.",
+  "{} (already recorded)": "{} (zaten kaydediliyor)"
  },
- "version": 82
+ "version": 83
 }

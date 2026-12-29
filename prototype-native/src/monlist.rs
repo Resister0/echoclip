@@ -40,6 +40,19 @@ pub fn choices(list: &[(String, String)], picked: &str) -> Vec<(String, String)>
     v
 }
 
+/// The choices for the second monitor: off, and every one but the monitor Echo records already (`first`, "" = the main one)
+pub fn second(list: &[(String, String)], first: &str, picked: &str) -> Vec<(String, String)> {
+    let recorded = list.iter().find(|m| m.0 == first).or_else(|| list.iter().find(|m| m.1.contains(" · main")));
+    let mut v = vec![(String::new(), "Off".to_string())];
+    v.extend(list.iter().filter(|m| recorded.is_none_or(|r| r.0 != m.0)).cloned());
+    match list.iter().find(|m| m.0 == picked) {
+        _ if v.iter().any(|m| m.0 == picked) => {}
+        Some(m) => v.push((picked.into(), format!("{} (already recorded)", m.1))),
+        None => v.push((picked.into(), if list.is_empty() { picked.into() } else { format!("{picked} (not connected)") })),
+    }
+    v
+}
+
 /// (name, "Monitor 1 · 2560×1440 · main"), as on Windows
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 fn rows(mons: Vec<echo_core::linuxmon::Mon>) -> Vec<(String, String)> {
@@ -60,6 +73,20 @@ mod tests {
         assert_eq!(last(&[], "DP-2"), "DP-2", "no answer yet");
         assert_eq!(last(&two, "HDMI-1"), "HDMI-1 (not connected)");
         assert_eq!((choices(&two, "DP-3").len(), choices(&two, "").len(), choices(&[], "").len()), (3, 3, 1));
+    }
+
+    #[test]
+    fn the_second_monitor_is_never_the_recorded_one() {
+        let two = [("DP-2".to_string(), "Monitor 1 · 2560×1440 · main".to_string()), ("DP-3".to_string(), "Monitor 2 · 1920×1080".to_string())];
+        let ids = |list: &[(String, String)], first: &str, picked: &str| second(list, first, picked).into_iter().map(|m| m.0).collect::<Vec<_>>();
+        assert_eq!(ids(&two, "", ""), ["", "DP-3"]);
+        assert_eq!(ids(&two, "DP-3", ""), ["", "DP-2"]);
+        assert_eq!(ids(&two, "HDMI-1", ""), ["", "DP-3"], "the main one is recorded while that one is away");
+        // a pick that does nothing right now stays, and says why
+        assert_eq!(second(&two, "DP-3", "DP-3").pop().unwrap().1, "Monitor 2 · 1920×1080 (already recorded)");
+        assert_eq!(second(&two, "", "HDMI-1").pop().unwrap().1, "HDMI-1 (not connected)");
+        // one monitor: only "Off", so there is no row
+        assert_eq!((ids(&two[..1], "", "").len(), ids(&[], "", "").len(), ids(&[], "", "DP-3").len()), (1, 1, 2));
     }
 
     #[test]

@@ -150,3 +150,19 @@ fn the_list_of_pages_has_its_three_headings() {
         assert!(!s.section(n.0).0.is_empty(), "{} has no page", n.0);
     }
 }
+
+/// one monitor: nothing to choose, so no row. A picked one that is away keeps its row, or nobody could turn it off
+#[test]
+fn the_second_monitor_has_a_row_when_there_are_two() {
+    let mut s = store("second");
+    let there = |s: &Store| does(s, "quality").iter().any(|k| k == "second_monitor");
+    assert!(!there(&s));
+    s.monitors = vec![("DP-2".into(), "Monitor 1 · 2560×1440 · main".into())];
+    assert!(!there(&s));
+    s.monitors.push(("DP-3".into(), "Monitor 2 · 1920×1080".into()));
+    assert_eq!(there(&s), echo_core::recorder::second::possible());
+    s.monitors.pop();
+    s.v.insert("second_monitor".into(), json!("DP-3"));
+    assert_eq!(there(&s), echo_core::recorder::second::possible());
+    let _ = std::fs::remove_file(&s.file);
+}

@@ -4735,7 +4735,11 @@
   "Arabic": "Arabiska",
   "Change icon…": "Byt ikon…",
   "Remove your icon": "Ta bort din ikon",
-  "That picture can't be read": "Bilden kan inte läsas"
+  "That picture can't be read": "Bilden kan inte läsas",
+  "Second monitor": "Andra skärmen",
+  "Each clip and recording gets a second file with this monitor, in 1080p and 30 fps at most. Uses more of your graphics card and storage. The second file is never uploaded by itself.": "Varje klipp och inspelning får en extra fil med den här skärmen, högst i 1080p och 30 fps. Använder mer av grafikkortet och mer lagring. Den extra filen laddas aldrig upp av sig själv.",
+  "The second monitor can't be recorded right now. Your clips are saved without it.": "Den andra skärmen kan inte spelas in just nu. Dina klipp sparas utan den.",
+  "{} (already recorded)": "{} (spelas redan in)"
  },
- "version": 83
+ "version": 84
 }

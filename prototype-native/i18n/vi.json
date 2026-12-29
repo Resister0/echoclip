@@ -4735,7 +4735,11 @@
   "Arabic": "Tiếng Ả Rập",
   "Change icon…": "Đổi biểu tượng…",
   "Remove your icon": "Xóa biểu tượng của bạn",
-  "That picture can't be read": "Không đọc được hình ảnh này"
+  "That picture can't be read": "Không đọc được hình ảnh này",
+  "Second monitor": "Màn hình thứ hai",
+  "Each clip and recording gets a second file with this monitor, in 1080p and 30 fps at most. Uses more of your graphics card and storage. The second file is never uploaded by itself.": "Mỗi clip và bản ghi có thêm một tệp thứ hai với màn hình này, tối đa 1080p và 30 fps. Dùng thêm card đồ họa và dung lượng lưu trữ. Tệp thứ hai không bao giờ tự tải lên.",
+  "The second monitor can't be recorded right now. Your clips are saved without it.": "Hiện không thể ghi màn hình thứ hai. Clip của bạn được lưu mà không có nó.",
+  "{} (already recorded)": "{} (đang được ghi)"
  },
- "version": 79
+ "version": 80
 }

@@ -229,7 +229,7 @@ def main():
     # import*.rs: other apps' names and their lists' words; what Echo says about an import is in lib_import.rs and import.rs
     rs = sorted(f for f in glob.glob(os.path.join(ROOT, "src", "*.rs")) if not f.endswith(("autoupd.rs", "updswap.rs", "_tests.rs", "importmedal.rs", "importplaces.rs", "importrun.rs", "importsounds.rs"))) + sorted(glob.glob(os.path.join(ROOT, "..", "src-tauri", "src", "*.rs")))
     # the recorder's topic files (recorder.rs was split into recorder/*.rs on 3 Dec 2026)
-    rs += sorted(f for f in glob.glob(os.path.join(ROOT, "..", "src-tauri", "src", "recorder", "*.rs")) if not f.endswith("sharedfile.rs"))
+    rs += sorted(f for f in glob.glob(os.path.join(ROOT, "..", "src-tauri", "src", "recorder", "*.rs")) if not f.endswith(("sharedfile.rs", "_tests.rs")))
     # the Community pages
     rs += sorted(glob.glob(os.path.join(ROOT, "src", "community", "*.rs")))
     for f in rs:
