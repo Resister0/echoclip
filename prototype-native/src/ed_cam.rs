@@ -142,9 +142,10 @@ thread_local! {
 }
 
 /// a piece from a file of another shape fills the video area like the clip while the shader is on (it puts the black beside
-/// it back); without it mpv shows each file in its own shape again
+/// it back); without it mpv shows each file in its own shape again. The clip stretched to 16:9 (ed_stretch.rs) is shown so too,
+/// a piece from another file isn't.
 pub fn keep_shape(e: Option<&Editor>, m: &crate::mpv::Mpv) {
-    let want = e.filter(|e| e.geo.out.is_some()).map(|e| format!("{:.6}", e.shape())).unwrap_or_default();
+    let want = e.filter(|e| e.geo.out.is_some() || (e.stretched() && e.loaded.is_none())).map(|e| format!("{:.6}", e.shape())).unwrap_or_default();
     let addr = m as *const _ as usize;
     SHAPE.with(|s| {
         let mut s = s.borrow_mut();
@@ -187,7 +188,7 @@ impl Editor {
         self.set_cam(Cam { on, ..c });
     }
 
-    fn shape(&self) -> f64 { self.w.max(1) as f64 / self.h.max(1) as f64 }
+    fn shape(&self) -> f64 { let (w, h) = self.size(); w.max(1) as f64 / h.max(1) as f64 }
 
     /// 9:16 with the webcam on top is on (a clip that is upright itself has no room for it)
     pub fn cam(&self) -> Option<Cam> {

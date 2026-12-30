@@ -98,6 +98,8 @@ pub struct Opts {
     pub window: isize,
     /// draw the mouse pointer into the video (Desktop Duplication leaves it out; games that hide it stay clean)
     pub cursor: bool,
+    /// whole monitor: a stretched resolution fills the picture like it fills the screen; false = it keeps its own shape
+    pub stretch: bool,
     /// each frame goes to ffmpeg with the time its picture was taken (framepipe.rs); false = the bare stream
     pub timed: bool,
 }
@@ -227,6 +229,42 @@ fn sdr_scale(device_name: &str) -> f32 {
             }
         }
         0.4
+    }
+}
+
+/// The size the graphics card stretches this monitor's picture to (a game's "stretched res"). None = it doesn't stretch it:
+/// the monitor's own size, black bars, or a monitor that does the scaling itself, which Windows can't see.
+fn stretched_to(device_name: &str) -> Option<(u32, u32)> {
+    use windows::Win32::Devices::Display::*;
+    unsafe { // SAFETY: the path and mode buffers are sized from GetDisplayConfigBufferSizes and outlive the calls; the union is read as what infoType says.
+        let (mut np, mut nm) = (0u32, 0u32);
+        if GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &mut np, &mut nm) != ERROR_SUCCESS {
+            return None;
+        }
+        let mut paths = vec![DISPLAYCONFIG_PATH_INFO::default(); np as usize];
+        let mut modes = vec![DISPLAYCONFIG_MODE_INFO::default(); nm as usize];
+        if QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, &mut np, paths.as_mut_ptr(), &mut nm, modes.as_mut_ptr(), None) != ERROR_SUCCESS {
+            return None;
+        }
+        for p in &paths[..np as usize] {
+            let mut src = DISPLAYCONFIG_SOURCE_DEVICE_NAME::default();
+            src.header.r#type = DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME;
+            src.header.size = std::mem::size_of::<DISPLAYCONFIG_SOURCE_DEVICE_NAME>() as u32;
+            src.header.adapterId = p.sourceInfo.adapterId;
+            src.header.id = p.sourceInfo.id;
+            if DisplayConfigGetDeviceInfo(&mut src.header) != 0 || !wide(&src.viewGdiDeviceName).eq_ignore_ascii_case(device_name) {
+                continue;
+            }
+            if p.targetInfo.scaling != DISPLAYCONFIG_SCALING_STRETCHED {
+                return None;
+            }
+            let m = modes.get(p.targetInfo.Anonymous.modeInfoIdx as usize).filter(|m| m.infoType == DISPLAYCONFIG_MODE_INFO_TYPE_TARGET)?;
+            let to = m.Anonymous.targetMode.targetVideoSignalInfo.activeSize;
+            // a monitor standing on its side: the signal lies, the desktop stands
+            let turned = matches!(p.targetInfo.rotation, DISPLAYCONFIG_ROTATION_ROTATE90 | DISPLAYCONFIG_ROTATION_ROTATE270);
+            return Some(if turned { (to.cy, to.cx) } else { (to.cx, to.cy) });
+        }
+        None
     }
 }
 
@@ -635,6 +673,8 @@ struct Capture {
     /// encoded (output) size - may be scaled down by the video processor
     out_w: u32,
     out_h: u32,
+    /// Opts::stretch
+    stretch: bool,
     bgra: ID3D11Texture2D,
     vdev: ID3D11VideoDevice,
     vctx: ID3D11VideoContext,
@@ -895,8 +935,14 @@ impl Capture {
                 Some(s) => s,
                 None => Source::Dup { output: sel.output.clone(), dup: None },
             };
-            // output size: the source size (even), scaled down to the chosen height and to what the encoder takes
-            let (out_w, out_h) = crate::outsize::same(crate::outsize::out_size(width, height, o.target_h, &o.codec), (o.target_h, &o.codec));
+            // output size: the source size (even), scaled down to the chosen height and to what the encoder takes. A whole
+            // screen that is in a stretched mode already: as wide as the monitor shows it (`fit` fills the picture)
+            let shown = if o.stretch && matches!(src, Source::Dup { .. }) { stretched_to(&on) } else { None };
+            let seen = crate::outsize::as_shown((width, height), shown);
+            if seen != (width, height) {
+                log(&format!("gpu: the screen is stretched ({width}x{height}) - recorded as wide as it's shown ({}x{})", seen.0, seen.1));
+            }
+            let (out_w, out_h) = crate::outsize::same(crate::outsize::out_size(seen.0, seen.1, o.target_h, &o.codec), (o.target_h, &o.codec));
 
             let bgra = bgra_tex(&device, width, height)?;
             let hdr = if in_hdr {
@@ -981,7 +1027,7 @@ impl Capture {
                 }
             } else { None };
             let mut c = Capture {
-                device, ctx, src, luid: adesc.AdapterLuid, vendor: adesc.VendorId, hdr, hdr_watch: crate::hdrwatch::HdrWatch::new(in_hdr), monitor: on, width, height, out_w, out_h, bgra,
+                device, ctx, src, luid: adesc.AdapterLuid, vendor: adesc.VendorId, hdr, hdr_watch: crate::hdrwatch::HdrWatch::new(in_hdr), monitor: on, width, height, out_w, out_h, stretch: o.stretch, bgra,
                 vdev, vctx, venum, vproc, in_view: in_v, nv12, cursor, log: crate::recorder::log_later, // it runs from here on
                 stale: StaleGuard::new(std::time::Instant::now()), stale_redups: 0, retry_at: std::time::Instant::now(),
                 desk_check: std::time::Instant::now(), desk_locked: locked, redo_at: None, dup_errors: 0, wait_ms: 0, waited: None, redo_ms: (0.0, 0.0), old: Default::default(),
@@ -1004,9 +1050,9 @@ impl Capture {
             let (iw, ih, ow, oh) = (self.width as f64, self.height as f64, self.out_w as f64, self.out_h as f64);
             // whole monitor: always fill the picture. A game that switches the screen to a stretched mode
             // (Fortnite / CS2 "stretched res", e.g. 1440x1080 on a 1920x1080 screen) is shown stretched on the
-            // monitor, so the clip looks the same. One window: keep its shape (black bars)
+            // monitor, so the clip looks the same. One window, or switched off in Settings: keep its shape (black bars)
             let s = (ow / iw).min(oh / ih);
-            if matches!(self.src, Source::Dup { .. }) {
+            if self.stretch && matches!(self.src, Source::Dup { .. }) {
                 let dst = RECT { left: 0, top: 0, right: self.out_w as i32, bottom: self.out_h as i32 };
                 let src = RECT { left: 0, top: 0, right: self.width as i32, bottom: self.height as i32 };
                 self.vctx.VideoProcessorSetStreamSourceRect(&self.vproc, 0, TRUE, Some(&src));

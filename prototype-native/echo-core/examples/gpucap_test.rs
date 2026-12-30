@@ -53,6 +53,7 @@ fn main() {
         smart_quality: 72,
         window: 0,
         cursor: false,
+        stretch: true,
         rc: Default::default(),
         // the bare stream: the file is plain H.264
         timed: false,

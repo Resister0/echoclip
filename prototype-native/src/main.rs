@@ -44,6 +44,7 @@ pub use folders::{open_folder, show_in_folder};
 mod gamecheck;
 mod lib_bar; // the clips list's scrollbar
 mod ed_keys; // keys on clips in the editor and its exports
+mod ed_stretch; // a clip of a stretched game at 16:9
 mod ed_cam; mod ed_place; mod ed_vertical; // 9:16: the webcam from the clip's picture on top, and the side panel's part
 mod ed_montage; // Quick montage: a few seconds of each picked clip
 mod ed_boxes; // 16 Dec 2026: the export's blur boxes go before the zoom, as the preview

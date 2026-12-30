@@ -122,6 +122,8 @@ export global Ed {
     in-out property <bool> can-redo;
     in-out property <bool> snap: true;
     in-out property <bool> vertical;
+    in-out property <bool> stretch-can;     // the clip is narrower than 16:9 (src/ed_stretch.rs)
+    in-out property <bool> stretch;         // it is stretched to 16:9
     in-out property <bool> busy;            // exporting
     in-out property <bool> listening;       // captions running
     in-out property <bool> has-caps;
@@ -1081,6 +1083,13 @@ export component EditorView inherits Rectangle {
                         commit(v) => { Ed.set("volume", v); }
                     }
                     MuteBtn { on: Ed.mute; clicked => { Ed.set("mute", Ed.mute ? "0" : "1"); } }
+                }
+                if Ed.stretch-can: SwitchRow { text: Tr.t("Stretch to 16:9"); on: Ed.stretch; toggled => { Ed.set("stretch", Ed.stretch ? "0" : "1"); } }
+                if Ed.stretch-can: Text {
+                    text: Tr.t("For a game you play at a stretched resolution. The clip fills the picture like it filled your screen.");
+                    font-size: T.fs-s;
+                    color: T.muted;
+                    wrap: word-wrap;
                 }
                 if Ed.vertical: Chip { text: Tr.t("Centre the 9:16 frame"); clicked => { Ed.act("align:across"); } }
                 if Ed.vertical: VertBox { set(k, v) => { Ed.set(k, v); } }
