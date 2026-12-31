@@ -30,7 +30,7 @@ fn defaults() -> Value {
         "max_storage_gb": 0, "start_with_windows": false, "run_as_admin": false, "auto_elevate": false, "start_minimized": true, "min_v": 1, "close_to_tray": true,
         "discord_presence": true, "discord_game_only": false, "discord_details": true,
         "sound_on_save": true, "sound_on_fail": true, "sound_volume": 0.6,
-        "name_by_game": true, "game_folders": true, "caption_model": "base", "caption_lang": "auto", "voice_clip": false,
+        "name_by_game": true, "game_folders": true, "caption_model": "base", "caption_lang": "auto", "voice_clip": false, "voice_phrases": [],
         "screenshot_key": if cfg!(target_os = "linux") { "Alt+F12" } else { "Shift+F10" },
         "bookmark_key": "Shift+F9", "show_overlay": true, "on_this_day": true, "idle_pause_min": 10,
         "copy_default": "full", "fit_res": 0, "fit_fps": 0, "discord_free_mb": 20.0, "discord_basic_mb": 50.0, "discord_nitro_mb": 1000.0, "discord_custom_mb": 100.0,
@@ -265,6 +265,7 @@ impl Store {
                 hk.get_mut(i)?["seconds"] = json!(num(val)? as u64);
                 self.write(&[("hotkeys", Value::Array(hk))])
             }
+            _ if key.starts_with("voice_secs:") || key.starts_with("voice_on:") => self.set_phrase(key, val)?,
             _ if key.starts_with("hk_del:") => {
                 let i: usize = key[7..].parse().ok()?;
                 let mut hk = self.hotkeys();
@@ -300,8 +301,12 @@ impl Store {
                 // 11 Nov 2026: a typed folder that doesn't exist yet is made now - the library only opens a clips
                 // folder that exists (library.rs find_clips_dir), so after the restart it showed Videos\EchoClips
                 // while new clips went to the typed folder
-                if std::fs::create_dir_all(&p).is_err() {
-                    return Some("Couldn't make that folder. Check the drive and the name.".into());
+                if let Err(e) = std::fs::create_dir_all(&p) {
+                    let no = cfg!(windows) && echo_core::recorder::keptclips::refused(&e, std::path::Path::new(&p));
+                    return Some(if no { crate::clipsdir::CLOSED } else { "Couldn't make that folder. Check the drive and the name." }.into());
+                }
+                if let Some(e) = crate::clipsdir::no_writing(&p) {
+                    return Some(e);
                 }
                 self.write(&[("clips_dir", json!(p))])
             }
@@ -1176,7 +1181,7 @@ fn to_boxes(b: Vec<B>) -> Vec<PBox> {
                         key: r.key.into(),
                         key2: r.key2.into(),
                         // 29 Nov 2026: the texts in the picked language (src/i18n.rs); game rows keep their names
-                        label: if r.kind == "game" { r.label.into() } else { crate::i18n::tr(&r.label).into() },
+                        label: if r.kind == "game" || r.kind == "voice" { r.label.into() } else { crate::i18n::tr(&r.label).into() },
                         sub: crate::i18n::tr(&r.sub).into(),
                         on: r.on,
                         on2: r.on2,
@@ -1599,7 +1604,9 @@ pub fn monitors() -> Vec<(String, String)> {
 }
 
 #[path = "settings_rows.rs"]
-mod rows; // more rows of the page (admin games, voice command)
+mod rows; // more rows of the page (admin games, the buffer)
+#[path = "voice_phrases.rs"]
+pub mod voice; // Hotkeys > Voice
 #[path = "settings_order.rs"]
 mod order; // the list of pages and the search
 #[path = "settings_rec.rs"]

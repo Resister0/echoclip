@@ -15,9 +15,9 @@ const MOST: usize = 400;
 const LATER: Duration = Duration::from_secs(600);
 
 /// What a person did or has to do; the message on screen says it already.
-const THEIRS: [&str; 9] = [
+const THEIRS: [&str; 10] = [
     "was closed", "Cancelled", "cancelled", "isn't installed", "No space left", "not enough space", "disk is full",
-    "Nothing to save", "Not recording",
+    "Nothing to save", "Not recording", r"they go to is full",
 ];
 
 /// Quoted names go ('Minecraft 2026-12-20', "My clip", and `My clip` as Rust's own crash texts write it): a quote that
@@ -176,7 +176,8 @@ fn start_parts(e: &str, tries: Vec<String>) -> Vec<String> {
 /// told that), a question on the desktop nobody answered yet, and the first seconds of a recording.
 pub fn save_failed(r: &Recorder, e: &str) {
     if !no_fault(e, r.start_error().as_deref(), echo_core::gsrwatch::asking()) {
-        tell("save", &no_clips(&save_text(e, &r.run_state(), || last_line("save: ffmpeg")), &r.settings().clips_dir));
+        let text = no_clips(&save_text(e, &r.run_state(), || last_of(&WHERE)), &r.settings().clips_dir);
+        tell("save", &no_clips(&text, &echo_core::recorder::keptclips::folder().to_string_lossy())); // ffmpeg writes there too
     }
 }
 
@@ -188,11 +189,15 @@ fn empty(e: &str) -> bool {
     e.starts_with(r"Buffer is empty")
 }
 
-/// the recorder log's last line that starts with `what` ("" = none in its last 16 KB)
-pub fn last_line(what: &str) -> String {
+/// The log's lines that say which step of a save failed. The newest one goes along: with ffmpeg's alone, a clip that couldn't be named came
+/// with the words of a save before it (30 Dec 2026).
+const WHERE: [&str; 5] = ["save: ffmpeg", "save: the clips folder", "save: the game's folder", "save: the finished clip", "save: the clip couldn't be kept"]; // English for everybody
+
+/// the recorder log's last line that starts with one of `what` ("" = none in its last 16 KB)
+fn last_of(what: &[&str]) -> String {
     let t = std::fs::read(echo_core::recorder::log_path()).unwrap_or_default();
     let t = String::from_utf8_lossy(&t[t.len().saturating_sub(16 * 1024)..]).to_string();
-    t.lines().rev().find(|l| l.starts_with(what)).unwrap_or("").to_string()
+    t.lines().rev().find(|l| what.iter().any(|w| l.starts_with(w))).unwrap_or("").to_string()
 }
 
 /// A failed save's text, with ffmpeg's last words when ffmpeg was asked. With an empty buffer it never was: the line in
@@ -352,10 +357,11 @@ mod tests {
     #[test]
     fn a_failed_save_names_no_game_clip_or_folder() {
         const CLIP: &str = "Counter-Strike 2 2026-12-23 20-00-00 (Echo).saving.tmp";
-        for (clips, sep) in [("D:/Anna Berg/My clips", '\\'), (r"D:\Anna Berg\My clips", '\\'), ("/home/anna/My clips", '/')] {
+        for (clips, sep) in [("D:/Anna Berg/My clips", '\\'), (r"D:\Anna Berg\My clips", '\\'), ("/home/anna/My clips", '/'), (r"C:\Users\Anna\AppData\Local\EchoClip\Kept clips", '\\')] {
             let file = format!("{clips}{sep}Counter-Strike 2{sep}{CLIP}");
             for t in [
                 format!("Echo couldn't give the finished clip its name (Access is denied. (os error 5)). It stays in your clips folder for an hour as \"Counter-Strike 2{sep}{CLIP}\" - give it the ending .mp4 to keep it"),
+                format!("Echo couldn't give the finished clip its name (Access is denied. (os error 5)). It's in your clips folder as \"Counter-Strike 2{sep}{CLIP}\", and Echo tries again later\nsave: the finished clip has no name - error 5"),
                 "Echo couldn't make the folder \"Counter-Strike 2\" in your clips folder (Access is denied. (os error 5))".into(),
                 format!("The clips folder {clips} isn't there - is its drive connected? (os error 3)"),
                 format!("ffmpeg failed to join the clip\nsave: ffmpeg: [out#0/mp4 @ 000001d06bafc080] Error opening output {file}: Permission denied | Error opening output file {file}. | Error opening output files: Permission denied"),
@@ -387,7 +393,7 @@ mod tests {
 
     #[test]
     fn what_the_person_did_isnt_told() {
-        for t in ["Recorder failed to start: the question which screen to share was closed", "Recorder failed to start: gpu-screen-recorder isn't installed", "write failed: No space left on device"] {
+        for t in ["Recorder failed to start: the question which screen to share was closed", "Recorder failed to start: gpu-screen-recorder isn't installed", "write failed: No space left on device", "Your clips can't be saved, because the drive they go to is full\nsave: the clips folder - error 112"] {
             assert_eq!(clean(t), None, "{t}");
         }
         assert!(clean("Recorder failed to start: no video encoder worked on this PC").is_some());

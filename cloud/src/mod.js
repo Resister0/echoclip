@@ -131,7 +131,7 @@ export async function checkLinkName(env, id, name) {
   const hit = list.length ? findWord(list, name, true) : null;
   if (!hit) return "";
   if (hit.level === "block") return "That isn't allowed in a name. Pick another";
-  await autoReport(env, "s", id, `Word list: ${hit.word}`);
+  if (id) await autoReport(env, "s", id, `Word list: ${hit.word}`);   // "" = it's only being typed, no link has it yet
   return "";
 }
 /// a clip's title and description before they stand on the Community page: an error text, or ""

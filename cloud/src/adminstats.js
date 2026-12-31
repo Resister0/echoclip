@@ -15,7 +15,7 @@ import { dayOne } from "./dayone.js";
 import { linkStats } from "./linkstats.js";
 
 const now = () => Math.floor(Date.now() / 1000);
-// the performance tables: any copy at once, a new one after the answer is out (44 queries next to it doubled its time)
+// the performance tables: any copy at once, a new one after the answer is out
 const LATER = { tooOld: Infinity, after: 2000 }, PERF_AGE = 3600;   // a month of numbers hardly moves in an hour
 
 export function adminStatsRoutes(L) {
@@ -32,6 +32,9 @@ export function adminStatsRoutes(L) {
     const one = async (sql, ...v) => (await env.DB.prepare(sql).bind(...v).first()) || {};
     const all = async (sql, ...v) => ((await env.DB.prepare(sql).bind(...v).all()).results) || [];
     const q = (name, p) => timed(T, name, p);
+    let both; const perfBoth = () => (both ||= perfStats(env));   // the two tables are made together (perfdays.js)
+    // ?first=1: nothing is on the screen yet, so nothing waits for GitHub: the build as it was last goes out, the page asks again
+    const first = new URL(req.url).searchParams.get("first") === "1";
     const logsP = q("logs", (async () => {
       // the logs people sent with "Send log", newest first, so I can read ones nobody pasted to me (3 Dec 2026)
       try {
@@ -80,8 +83,8 @@ export function adminStatsRoutes(L) {
       q("site", siteStats(env, span, Z)),
       q("apps", appStats(env, span, Z)),
       zoneFirst(env, Z),
-      q("perf", kept(env, ctx, "perf:gpu", PERF_AGE, () => perfStats(env, "gpu"), LATER)),
-      q("perf_cpu", kept(env, ctx, "perf:cpu", PERF_AGE, () => perfStats(env, "cpu"), LATER)),
+      q("perf", kept(env, ctx, "perf:gpu", PERF_AGE, async () => (await perfBoth()).gpu, LATER)),
+      q("perf_cpu", kept(env, ctx, "perf:cpu", PERF_AGE, async () => (await perfBoth()).cpu, LATER)),
       q("installs", installStats(env)),
       q("releases", releaseList(env, ctx)),
       q("newacc", clusters(env).catch(() => [])),   // 3+ new accounts from one network in 7 days (newacc.js)
@@ -90,7 +93,7 @@ export function adminStatsRoutes(L) {
       q("invites", inviteBoard(env).catch(() => null)),  // invite a friend (invites.js)
       q("errors", errorList(env).catch(() => [])),  // serious errors Echo told about (errreports.js)
       q("byes", goodbyes(env).catch(() => null)),   // why Echo was removed (goodbye.js)
-      q("build", lastBuild(env, ctx, ghFetch)),     // the newest build on GitHub, live (builds.js)
+      q("build", lastBuild(env, ctx, ghFetch, undefined, first ? 0 : undefined)),     // the newest build on GitHub, live (builds.js)
       q("community", communityUse(env, span, Z).catch(() => null)),   // Community in Echo, per day (comuse.js)
       q("dayone", dayOne(env, span, Z).catch(() => null)),   // new people who keep clipping, clips that saved, per day (dayone.js)
       q("links", linkStats(env, Z).catch(() => null)),   // share links made, drawn in Discord and watched, per day (linkstats.js)

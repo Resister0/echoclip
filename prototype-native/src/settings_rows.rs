@@ -1,4 +1,4 @@
-//! Rows of the Settings page that have a file of their own: Echo with administrator rights (Windows), Echo Clip It.
+//! Rows of the Settings page that have a file of their own: Echo with administrator rights (Windows), the replay buffer.
 use super::*;
 
 impl Store {
@@ -58,7 +58,7 @@ impl Store {
     /// The size goes by the average on Windows (smart bitrate) and by the full bitrate on Linux, like the size of a clip; the
     /// memory has to be enough for the highest bitrate.
     fn buffer_size(&self) -> (u32, String, bool) {
-        let secs = self.hotkeys().iter().filter_map(|h| h["seconds"].as_u64()).max().unwrap_or(30).clamp(10, 1800) as u32;
+        let secs = self.longest() as u32;
         let (mbps, tracks, codec) = (self.n("bitrate_mbps"), if self.b("app_tracks") { 7 } else { 3 }, self.s("codec"));
         let need = echo_core::diskcheck::buffer_need(secs, mbps as u32, tracks, &codec);
         let room = echo_core::recorder::membuf::ram().is_some_and(|(total, _)| echo_core::recorder::membuf::fits(need, total));
@@ -81,20 +81,6 @@ impl Store {
             r.value = "drive".into();
             r.dep = true;
             r.why = format!("This PC doesn't have the {size} of memory it needs to spare");
-        }
-        r
-    }
-
-    /// Settings > Hotkeys, Echo Clip It: the switch with its test (voicetest.rs), which says here what Echo heard
-    pub(super) fn voice_row(&self) -> R {
-        let mut r = self.sw(
-            "voice_clip",
-            "Echo Clip It",
-            "Say \"Echo clip it\" or \"Echo clip that\" to save a clip, also in VR. Works even if your voice isn't in your clips. The first time, Echo downloads a small speech model (~45 MB).",
-        );
-        (r.btn, r.act) = ("Test".into(), "voicetest".into());
-        if !self.voice_test.is_empty() {
-            r.sub = self.voice_test.clone();
         }
         r
     }
@@ -163,13 +149,5 @@ mod tests {
         s.v.insert("run_as_admin".into(), Value::Bool(true));
         let r = s.admin_rows();
         assert!(r[0].on && r[1].dep && !r[1].why.is_empty(), "nothing to restart for when Echo always has the rights");
-    }
-
-    #[test]
-    fn echo_clip_it_is_off_and_the_test_says_what_it_heard() {
-        let mut s = store();
-        assert!(!s.voice_row().on);
-        s.voice_test = "× Heard nothing".into();
-        assert_eq!(s.voice_row().sub.as_str(), "× Heard nothing");
     }
 }

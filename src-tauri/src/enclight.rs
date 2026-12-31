@@ -2,9 +2,9 @@
 //! 1440p at 60 FPS on a calm desktop (Task Manager, 28 Dec 2026). NVIDIA's own speeds for that size: 12 to 17 % at its fast settings, 39 to
 //! 46 % at the slow ones. Windows has one number for it, 0 (fastest) to 100 (best): up to 33 is "low", 34 to 66 "medium", more is "high".
 //!
-//! A lighter setting gives a bit less picture for the same bitrate, and nobody writes down what NVIDIA makes of the number. So only builds of
-//! the Beta and Dev channels use it, until the log of a PC with such a card shows what it brings. H.264 only: that is what was measured.
-//! Switch `off:encoder_light`.
+//! A lighter setting gives a bit less picture for the same bitrate, and nobody writes down what NVIDIA makes of the number. Tried in the betas
+//! of 2.0.70 first: that RTX 3070 went from 59 to about 40 %, and clips from an RTX 5060 looked as good as before. Older cards were not looked
+//! at. H.264 only: that is what was measured. Switch `off:encoder_light`.
 
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
@@ -39,10 +39,9 @@ pub fn again() -> bool {
     was
 }
 
-/// `version` = "2.0.70-beta.2" or "2.0.70-dev.1", Stable has no "-"; a build made by hand has none
 #[cfg_attr(not(windows), allow(dead_code))]
-fn meant(nvidia: bool, codec: &str, version: Option<&str>) -> bool {
-    nvidia && !matches!(codec, "hevc" | "av1") && version.is_some_and(|v| v.contains("-beta.") || v.contains("-dev."))
+fn meant(nvidia: bool, codec: &str) -> bool {
+    nvidia && !matches!(codec, "hevc" | "av1")
 }
 
 /// why it isn't asked although it's `meant`
@@ -112,7 +111,7 @@ mod win {
     /// Before the encoder gets its formats. Some((what it had, what it was asked for)), None = nothing changed.
     pub fn set(api: Option<&ICodecAPI>, nvidia: bool, codec: &str, log: fn(&str)) -> Option<(u32, u32)> {
         begin();
-        let api = api.filter(|_| meant(nvidia, codec, option_env!("ECHO_VERSION")))?;
+        let api = api.filter(|_| meant(nvidia, codec))?;
         let now = get(api);
         if let Some(why) = not_now() {
             log(&format!("gpu: encoder effort left at {} ({why})", num(now))); // English for everybody
@@ -151,14 +150,10 @@ mod tests {
     use std::cell::Cell;
 
     #[test]
-    fn only_nvidias_h264_in_a_beta_or_dev_build() {
-        let dev = Some("2.0.70-dev.1");
-        assert!(meant(true, "h264", dev) && meant(true, "h264", Some("2.0.70-beta.2")));
-        assert!(!meant(false, "h264", dev), "AMD and Intel stay as they are");
-        assert!(!meant(true, "hevc", dev) && !meant(true, "av1", dev));
-        for v in [Some("2.0.70"), None] {
-            assert!(!meant(true, "h264", v), "{v:?}");
-        }
+    fn only_nvidias_h264() {
+        assert!(meant(true, "h264"));
+        assert!(!meant(false, "h264"), "AMD and Intel stay as they are");
+        assert!(!meant(true, "hevc") && !meant(true, "av1"));
     }
 
     #[test]

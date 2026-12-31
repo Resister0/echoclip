@@ -580,7 +580,8 @@ pub fn open(a: &AppWindow, p: &Rc<RefCell<Player>>, idx: usize, play: &Rc<dyn Fn
     let straight = crate::ed_session::STRAIGHT.with(|s| s.take());
     // an exported video made in the editor: offer to continue its project (Esc = cancel)
     if ask_project && straight != Some(false) {
-        if let Some(pj) = find_project(&c.path) {
+        if let Some(mut pj) = find_project(&c.path) {
+            pj["opened"] = c.path.file_stem().unwrap_or_default().to_string_lossy().into(); // the next export is named after it
             let orig = pj.get("clip").and_then(|v| v.as_str()).map(PathBuf::from);
             let oidx = orig.as_ref().and_then(|o| lib.index_moved(o));
             if let Some(oi) = oidx.filter(|&oi| oi != idx) {
@@ -816,6 +817,7 @@ fn open_rest(a: &AppWindow, p: &Rc<RefCell<Player>>, idx: usize, pj: Option<serd
     }
     if let Some(pj) = pj.as_ref() {
         e.load_project(pj);
+        e.opened_as = pj["opened"].as_str().map(String::from);
         e.srcs.extend(srcs); // probed on the worker
         toast(a, "Project opened - export again when you're done");
     }
@@ -2367,7 +2369,8 @@ fn export(a: &AppWindow, p: &Rc<RefCell<Player>>, preset: &str, root: &Path) {
             toast(a, format!("Couldn't make the Audio folder: {x}"));
             return;
         }
-        let stem = plan.src.file_stem().unwrap_or_default().to_string_lossy().to_string();
+        let stem = plan.out.file_stem().unwrap_or_default().to_string_lossy().to_string();
+        let stem = crate::ed_session::base(&stem);
         plan.out = (1..).map(|n| dir.join(if n == 1 { format!("{stem} (edit).{ext}") } else { format!("{stem} (edit {n}).{ext}") })).find(|p| !p.exists()).unwrap();
     }
     a.global::<Ed>().set_busy(true);

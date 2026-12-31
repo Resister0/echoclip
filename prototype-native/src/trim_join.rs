@@ -157,7 +157,10 @@ fn encoders(codec: &str, id: u32) -> Vec<Vec<String>> {
         "h264" => vec![vec!["-c:v".into(), "libx264".into(), "-preset".into(), "veryfast".into(), "-crf".into(), "16".into(), "-x264-params".into(), format!("sps-id={id}")]],
         "hevc" => vec![vec!["-c:v", "libx265", "-preset", "superfast", "-crf", "18", "-x265-params", "log-level=error:repeat-headers=0", "-tag:v", "hvc1"].into_iter().map(String::from).collect()],
         "av1" => [
-            &["-c:v", "libsvtav1", "-preset", "10", "-crf", "22"][..],
+            // two threads: with all of a 16-thread processor it stood still for good in 1 of 80 runs (SVT-AV1 in ffmpeg 8.1), with
+            // two in none of 500. An ffmpeg older than 5.1 doesn't know the setting and takes the line below
+            &["-c:v", "libsvtav1", "-preset", "10", "-crf", "22", "-svtav1-params", "lp=2"][..],
+            &["-c:v", "libsvtav1", "-preset", "10", "-crf", "22"],
             &["-c:v", "av1_nvenc", "-cq", "24"],
             &["-c:v", "av1_amf", "-quality", "quality"],
             &["-c:v", "av1_qsv", "-global_quality", "24"],
@@ -559,6 +562,13 @@ pub(crate) mod tests;
 #[cfg(test)]
 mod numbers {
     use super::Bits;
+
+    /// with all the threads it wants it stands still for good now and then
+    #[test]
+    fn the_av1_encoder_gets_two_threads() {
+        let first = super::encoders("av1", 0).remove(0);
+        assert!(first.windows(2).any(|w| w == ["-svtav1-params", "lp=2"]), "{first:?}");
+    }
 
     #[test]
     fn a_number_is_written_and_read_back() {

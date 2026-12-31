@@ -112,3 +112,11 @@ export function sizeOf(b) {
   if (tag === "VP8X") return [1 + (at(24) | (at(25) << 8) | (at(26) << 16)), 1 + (at(27) | (at(28) << 8) | (at(29) << 16))];
   return null;
 }
+
+/// The twitter: tags of a clip's page. X takes a video only from a player page, not from a .mp4, and may then show no picture at all:
+/// X itself gets the big picture, everybody else what they always got (Telegram says "like TwitterBot" and isn't X). title is already escaped
+export function twitterTags(ua, title, picture, video, w, h) {
+  const tag = (k, v) => `<meta name="twitter:${k}" content="${v}">`, x = /^twitterbot/i.test(ua || "");
+  return [tag("card", x ? "summary_large_image" : "player"), tag("title", title), tag("image", picture),
+    ...(x ? [] : [tag("player", video), tag("player:width", w), tag("player:height", h)])].join("\n");
+}

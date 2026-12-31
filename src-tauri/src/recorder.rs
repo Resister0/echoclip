@@ -59,6 +59,8 @@ pub mod sharedfile; // a clip that is one file with another app's
 #[path = "recorder/shares.rs"]
 mod shares;
 pub use shares::*;
+#[path = "recorder/linkname.rs"]
+pub mod linkname; // what a share link is called now
 // share links back from the account after signing in again
 #[path = "recorder/linkback.rs"]
 mod linkback;
@@ -139,6 +141,7 @@ pub use audio::*;
 #[path = "recorder/ffstart.rs"] pub mod ffstart; // which ffmpeg runs, and what a blocked one is called
 #[path = "recorder/nothread.rs"] mod nothread; // the PC has no thread to give: an error, not a crash
 #[path = "recorder/sidewrite.rs"] pub mod sidewrite; // ffmpeg may not write into the clips folder, but Echo may
+#[path = "recorder/keptclips.rs"] pub mod keptclips; // clips that couldn't go into the clips folder, and later do
 #[path = "recorder/joinwhy.rs"] mod joinwhy; // a clip that couldn't be joined or written: why
 #[path = "recorder/emptybuf.rs"] mod emptybuf; // a save that finds nothing in the buffer: why
 #[path = "recorder/startlines.rs"] mod startlines; // how each recording started, for a sent log
@@ -655,21 +658,24 @@ fn err<E: std::fmt::Display>(e: E) -> String {
 /// fs::rename that waits a moment when Windows says the file is in use (a preview, seek pictures being made,
 /// antivirus): it tries again for up to ~4 s.
 pub fn rename_patient(from: &Path, to: &Path) -> Result<(), String> {
-    let mut tries = 0;
+    rename_waiting(from, to).map_err(|e| joinwhy::rename_words(&e))
+}
+
+fn rename_waiting(from: &Path, to: &Path) -> std::io::Result<()> {
+    let (mut tries, mut denied) = (0, 0);
     loop {
         match fs::rename(from, to) {
             Ok(()) => return Ok(()),
-            Err(e) if tries < 16 && matches!(e.raw_os_error(), Some(32) | Some(33) | Some(5)) => {
+            Err(e) if tries < 16 && matches!(e.raw_os_error(), Some(32) | Some(33)) => {
                 tries += 1;
                 std::thread::sleep(Duration::from_millis(250));
             }
-            Err(e) => {
-                return Err(if e.raw_os_error() == Some(32) {
-                    "The clip is open in another program (a video player or editor) - close it and try again".into()
-                } else {
-                    e.to_string()
-                })
+            // "no permission" can pass as well, or be Windows' ransomware protection: a few tries further and further apart
+            Err(e) if denied < 4 && e.raw_os_error() == Some(5) => {
+                denied += 1;
+                std::thread::sleep(Duration::from_millis(125 << denied));
             }
+            Err(e) => return Err(e),
         }
     }
 }
@@ -987,8 +993,9 @@ impl Recorder {
             if [".mp4", ".mkv", ".mov", ".m4v", ".webm"].iter().any(|x| n.ends_with(x)) && (n.contains(".replace.") || n.contains(".saving."))
                 && modified(&e.path()).is_some_and(|t| t < old) && fs::remove_file(e.path()).is_ok() { log_line(&format!("cleanup: removed leftover {n}")); }
         }
+        let whole = keptclips::whole(); // finished clips that only have no name yet
         for (_, dir) in self.clip_dirs() {
-            for e in fs::read_dir(&dir).into_iter().flatten().flatten() {
+            for e in fs::read_dir(&dir).into_iter().flatten().flatten().filter(|e| !whole(&e.file_name())) {
                 let n = e.file_name().to_string_lossy().to_lowercase();
                 // .render.tmp: the editor's export (16 Dec 2026; one cut off by a crash stayed for good)
                 if [".importing.tmp", ".saving.tmp", ".compress.tmp", ".trimming.tmp", ".giftmp", ".render.tmp"].iter().any(|x| n.ends_with(x))

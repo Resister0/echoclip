@@ -11,6 +11,7 @@ import { ESlider, SwitchRow, Val, AddList, KeyList, KeysFoot, MuteBtn } from "ed
 import { EdClips, ClipPanel } from "ed_clips.slint"; // Media: your clips + "From a file…" in the side panel (src/lib_cards.rs)
 import { EdgeLight } from "edgelight.slint"; // the soft light on a menu's top edge
 import { EdKeys, KeysBox } from "ed_keys.slint"; // keys on clips in the Clip panel (src/ed_keys.rs)
+import { Picked } from "ed_picked.slint"; // the white line and ends of what's selected on the timeline
 import { EdVert, VertBox, PlaceBox } from "ed_vertical.slint"; // 9:16 in the Clip panel (src/ed_vertical.rs)
 
 export struct EdSeg {
@@ -228,7 +229,7 @@ component Chip inherits Rectangle {
         text: root.text;
         font-size: T.fs-s;
         font-weight: (root.on ? 600 : 500) + T.fw;
-        color: root.on ? #111 : T.muted;
+        color: root.on ? T.bg : T.muted;
         horizontal-alignment: center;
         vertical-alignment: center;
         x: 9px;
@@ -538,7 +539,7 @@ component CapRow inherits Rectangle {
         height: root.height;
         border-radius: T.r-m;
         border-width: 1phx;
-        border-color: root.c.sel || ga.pressed ? T.hi : root.c.on ? #3a3a46 : transparent;
+        border-color: root.c.sel || ga.pressed ? T.text : root.c.on ? #3a3a46 : transparent;
         background: root.c.on || ta.has-hover || ga.pressed ? T.panel2 : transparent;
         drop-shadow-blur: ga.pressed ? 14px : 0px;
         drop-shadow-offset-y: ga.pressed ? 4px : 0px;
@@ -785,7 +786,7 @@ component TrackLabel inherits Rectangle {
     background: T.rail;
     drop-shadow-blur: 10px;
     drop-shadow-offset-x: 6px;
-    drop-shadow-color: #00000060;
+    drop-shadow-color: T.panel.to-hsv().value > 0.6 ? #00000018 : #00000060;
     Rectangle { x: parent.width - 1px; width: 1phx; background: T.line; }
     HorizontalLayout {
         padding-left: 10px;
@@ -867,6 +868,7 @@ export component EditorView inherits Rectangle {
 
     // ---------- stage background (Echo's .ewrap) ----------
     Rectangle {
+        x: 0;
         y: root.top-h;
         width: root.area-w;
         height: root.area-h;
@@ -1604,7 +1606,7 @@ export component EditorView inherits Rectangle {
                 background: T.dim;
             }
             Text {
-                x: -self.width / 2;
+                x: -self.width / 2 + (k.t <= 0 ? 8px : 0px);
                 y: 5px;
                 width: 60px;
                 horizontal-alignment: center;
@@ -1663,7 +1665,7 @@ export component EditorView inherits Rectangle {
             x: root.lp; y: 38px + r * 72px; height: 64px; background: #ffffff05; border-radius: T.r-s; border-width: 1phx; border-color: #ffffff14;
             Text { x: 12px; vertical-alignment: center; text: Tr.t("Empty lane - drag a piece of the video here"); font-size: T.fs-s; color: T.muted; }
         }
-        if Ed.drop-row >= 0: Rectangle { x: root.lp; y: 38px + Ed.drop-row * 72px; height: 64px; border-radius: T.r-s; background: T.hi.with-alpha(0.10); border-width: 1phx; border-color: T.hi; }
+        if Ed.drop-row >= 0: Rectangle { x: root.lp; y: 38px + Ed.drop-row * 72px; height: 64px; border-radius: T.r-m; background: T.hi.with-alpha(0.10); border-width: 1phx; border-color: T.hi; }
         // pieces (Echo's .eseg)
         for s in Ed.segs: pc := Rectangle {
             // a deleted picture (the clip's last piece, kept only for its length) isn't drawn at all
@@ -1678,9 +1680,9 @@ export component EditorView inherits Rectangle {
             height: 64px;
             border-radius: T.r-m;
             background: s.novid ? #ffffff08 : s.other ? #2a3346 : #333333;
-            drop-shadow-blur: s.drag ? 18px : s.sel ? 18px : 0;
+            drop-shadow-blur: s.drag ? 18px : 0;
             drop-shadow-offset-y: s.drag ? 8px : 0;
-            drop-shadow-color: s.drag ? #000000b0 : T.hi.with-alpha(0.25);
+            drop-shadow-color: #000000b0;
             property <length> tw: 64px * 16 / 9;
             // 9 Nov: only the tiles in view (was the first 200 - past ~22000 px, zoomed in, the strip went grey)
             property <int> k0: max(0, floor((root.lp - self.x) / self.tw));
@@ -1723,12 +1725,9 @@ export component EditorView inherits Rectangle {
                         text: Tr.t(s.label);
                         font-size: T.fs-xs;
                         font-weight: 600;
-                        color: T.text;
+                        color: white;
                     }
                 }
-                // trim handles (Echo's .eh, yellow while selected)
-                if s.sel && s.speed != 0 && !s.rev: Rectangle { x: 0; width: 10px; background: T.hi; }
-                if s.sel && s.speed != 0 && !s.rev: Rectangle { x: parent.width - 10px; width: 10px; background: T.hi; }
                 // a transition from the piece before (Echo's .etr)
                 if s.tr: Rectangle {
                     x: 2px;
@@ -1740,20 +1739,17 @@ export component EditorView inherits Rectangle {
                     Text { text: "⇄"; font-size: T.fs-xs; font-weight: 700; color: T.on-accent; horizontal-alignment: center; vertical-alignment: center; }
                 }
             }
-            Rectangle {
-                border-radius: T.r-m;
-                border-width: s.sel ? 2px : 1px;
-                border-color: s.sel ? T.hi : s.novid ? #ffffff1c : #ffffff30;
-            }
+            Rectangle { border-radius: T.r-m; border-width: 1phx; border-color: s.novid ? #ffffff1c : #ffffff30; }
+            if s.sel: Picked { radius: T.r-m; ends: s.speed != 0 && !s.rev; }
         }
-        // video layers above the main track (Echo's .eov: filmstrip, accent border, "Layer 1" chip; yellow when
-        // selected; faded while it's being dragged down onto the main track)
+        // video layers above the main track (Echo's .eov: filmstrip, "Layer 1" chip;
+        // faded while it's being dragged down onto the main track)
         for o in Ed.layers: lc := Rectangle {
             x: root.lp + o.at * tl.pps * 1px - tl.sx + 1px;
             y: 38px + o.row * 72px;
             width: max(8px, o.len * tl.pps * 1px - 2px);
             height: 64px;
-            border-radius: T.r-s;
+            border-radius: T.r-m;
             background: o.other ? #2a3346 : #333333;
             opacity: o.down ? 0.5 : 1;
             drop-shadow-blur: o.drag ? 18px : 0;
@@ -1765,7 +1761,7 @@ export component EditorView inherits Rectangle {
             property <float> pdur: o.other ? o.pdur : Ed.dur;
             property <int> n: self.pics.length > 0 ? max(0, min(ceil((tl.width - root.lp) / self.tw) + 2, ceil(self.width / self.tw) - self.k0)) : 0;
             Rectangle {
-                border-radius: T.r-s;
+                border-radius: T.r-m;
                 clip: true;
                 for k in lc.n: Image {
                     x: (lc.k0 + k) * lc.tw;
@@ -1788,17 +1784,12 @@ export component EditorView inherits Rectangle {
                         text: Tr.t(o.label);
                         font-size: T.fs-xs;
                         font-weight: 600;
-                        color: T.text;
+                        color: white;
                     }
                 }
-                if o.sel: Rectangle { x: 0; width: 10px; background: T.hi; }
-                if o.sel: Rectangle { x: parent.width - 10px; width: 10px; background: T.hi; }
             }
-            Rectangle {
-                border-radius: T.r-s;
-                border-width: 2px;
-                border-color: o.sel ? T.hi : T.accent2;
-            }
+            Rectangle { border-radius: T.r-m; border-width: 1phx; border-color: #ffffff30; }
+            if o.sel: Picked { radius: T.r-m; }
         }
         // separated audio (Echo's .eab: striped green, mic blue, muted faded)
         for a in Ed.auds: Rectangle {
@@ -1808,8 +1799,8 @@ export component EditorView inherits Rectangle {
             height: 40px;
             border-radius: T.r-s;
             background: a.mic ? #1f4f7a : #1f6f55;
-            border-width: a.sel ? 2px : 1px;
-            border-color: a.sel ? T.hi : a.mic ? #3b8fd6 : #2fa57d;
+            border-width: 1phx;
+            border-color: a.mic ? #3b8fd6 : #2fa57d;
             opacity: a.mute ? 0.45 : 1;
             clip: true;
             // stripes
@@ -1830,8 +1821,7 @@ export component EditorView inherits Rectangle {
                 vertical-alignment: center;
                 overflow: elide;
             }
-            if a.sel: Rectangle { x: 0; width: 10px; background: T.hi; }
-            if a.sel: Rectangle { x: parent.width - 10px; width: 10px; background: T.hi; }
+            if a.sel: Picked { radius: T.r-s; }
         }
         // texts, captions and boxes, stacked in one set of lanes - Echo's .etb / .etb.cap / .etb.bx
         for x in Ed.texts: Rectangle {
@@ -1842,8 +1832,8 @@ export component EditorView inherits Rectangle {
             height: 32px;
             border-radius: T.r-s;
             background: x.kind == 1 ? #2b2b33 : x.kind == 2 ? #1f4d5c : #4a3b8f;
-            border-width: x.sel ? 2px : 1px;
-            border-color: x.sel ? T.hi : x.kind == 1 ? #55556a : x.kind == 2 ? #2f8fa8 : #6d5bd0;
+            border-width: 1phx;
+            border-color: x.kind == 1 ? #55556a : x.kind == 2 ? #2f8fa8 : #6d5bd0;
             clip: true;
             Text {
                 x: 12px;
@@ -1855,8 +1845,7 @@ export component EditorView inherits Rectangle {
                 vertical-alignment: center;
                 overflow: elide;
             }
-            if x.sel: Rectangle { x: 0; width: 10px; background: T.hi; }
-            if x.sel: Rectangle { x: parent.width - 10px; width: 10px; background: T.hi; }
+            if x.sel: Picked { radius: T.r-s; }
         }
         // highlighted part
         if Ed.rng-on: Rectangle {
@@ -1990,7 +1979,7 @@ export component EditorView inherits Rectangle {
             border-radius: T.r-s;
             background: T.hi;
             opacity: rxa.has-hover ? 1 : 0.85;
-            Text { text: "✕"; font-size: T.fs-xs; font-weight: 700; color: black; horizontal-alignment: center; vertical-alignment: center; }
+            Text { text: "✕"; font-size: T.fs-xs; font-weight: 700; color: T.on-accent; horizontal-alignment: center; vertical-alignment: center; }
             rxa := TouchArea {
                 mouse-cursor: pointer;
                 clicked => { Ed.act("rng-clear"); }

@@ -12,10 +12,13 @@ fn list() -> Vec<(&'static str, &'static AtomicBool)> {
     use echo_core::recorder as r;
     #[allow(unused_mut)]
     let mut l: Vec<(&'static str, &'static AtomicBool)> = vec![
+        ("loose_keys", &echo_core::hotmatch::LOOSE_OFF), // a save key with Shift held for sprinting doesn't count (hotmatch.rs)
+        ("key_backup", &echo_core::hotmatch::BACKUP_OFF), // presses Windows' keyboard hook never got are lost (hotkey.rs)
         ("mic_voice", &r::MIC_VOICE_OFF),               // the second mic stream when the first gives only zeros
         ("game_desktop", &r::GAME_DESKTOP_OFF),         // GitHub #7 (gamevoice.rs)
         ("exact_cfr", &r::EXACT_CFR_OFF),               // saves keep the captured picture times (save.rs)
         ("side_write", &r::sidewrite::OFF),             // a clip ffmpeg may not write isn't tried beside the buffer (sidewrite.rs)
+        ("keep_refused", &r::keptclips::OFF),           // a clip for a folder Echo may not write into is lost (keptclips.rs)
         ("own_sound_out", &r::ownsound::OFF),           // Echo's own sounds stay in clips
         ("popup_mark", &echo_core::popupmark::OFF),     // the popup is marked once and not looked for in the picture
         ("after_game", &r::aftergame::OFF),             // no clip after the game closed

@@ -525,6 +525,9 @@ fn snap_hook(app: &AppWindow) {
                 win.dispatch_event(slint::platform::WindowEvent::PointerMoved { position: slint::LogicalPosition::new(x, y) });
             } else if m.trim() == "leave" {
                 win.dispatch_event(slint::platform::WindowEvent::PointerExited);
+            } else if let "hide" | "show" = m.trim() {
+                // the window goes and comes back, on Wayland with all of its OpenGL
+                let _ = if m.trim() == "hide" { a.hide() } else { a.show() };
             }
             return; // draw on the next tick (the hover lift / preview have started)
         }

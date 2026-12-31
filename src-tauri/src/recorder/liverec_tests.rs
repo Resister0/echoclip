@@ -41,7 +41,7 @@ fn made(name: &str, enc: &[&str], tracks: usize, size: &str, n: usize) -> Option
 }
 const H264: &[&str] = &["-c:v", "libx264", "-preset", "ultrafast", "-bf", "0"];
 const HEVC: &[&str] = &["-c:v", "libx265", "-preset", "ultrafast", "-x265-params", "bframes=0:log-level=none"];
-const AV1: &[&str] = &["-c:v", "libsvtav1", "-preset", "12", "-svtav1-params", "scd=0"];
+const AV1: &[&str] = &["-c:v", "libsvtav1", "-preset", "12", "-svtav1-params", "scd=0:lp=2"];
 
 /// a Record of `pieces` up to Stop, `between` is called after each piece
 fn run(m: &Made, name: &str, pieces: &[PathBuf], between: &mut dyn FnMut(usize, &mut Rec)) -> (PathBuf, Box<Rec>) {
@@ -215,6 +215,31 @@ fn another_size_starts_a_second_recording() {
         assert_eq!(ask(&f, &["-select_streams", "v", "-show_entries", "stream=width"]), wide);
         fs::rename(&f, m.dir.join(format!("{wide}.mp4"))).unwrap();
     }
+}
+
+/// Pictures half a step apart are fine, broken ones aren't
+#[test]
+fn a_few_lost_frames_are_no_fault_of_the_file() {
+    let d = std::env::temp_dir().join(format!("echo-liverec-steps-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&d);
+    fs::create_dir_all(&d).unwrap();
+    let f = d.join("a.mp4");
+    let ok = Command::new(ff()).args(["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=160x90:r=60:d=4"])
+        .args(["-vf", "setpts='(PTS*1500+if(gte(N,60),760,0)+if(gte(N,100),760,0)-if(eq(mod(N,20),0),760,0))'/1500", "-fps_mode", "passthrough", "-enc_time_base:v", "1:90000"])
+        .args(["-video_track_timescale", "90000", "-c:v", "libx264", "-preset", "ultrafast", "-bf", "0"]).arg(&f).output().is_ok_and(|o| o.status.success());
+    if !ok {
+        eprintln!("no ffmpeg here that can make the file - skipped");
+        return;
+    }
+    let on_the_grid = Command::new(ff()).args(["-v", "error", "-i"]).arg(&f).args(["-f", "null", "-"]).output().unwrap();
+    assert!(String::from_utf8_lossy(&on_the_grid.stderr).contains("monoton"), "the file has to be one ffmpeg complains about");
+    assert_eq!(decodes(&f, 0.0), Ok(()));
+    let mut b = fs::read(&f).unwrap();
+    let at = b.windows(4).position(|w| w == b"mdat").unwrap() + 20_000;
+    b[at..at + 6000].fill(0);
+    fs::write(&f, b).unwrap();
+    assert!(decodes(&f, 0.0).is_err());
+    fs::remove_dir_all(&d).unwrap();
 }
 
 /// A trial that fails, and a finished file that isn't right: the recording comes out the other way

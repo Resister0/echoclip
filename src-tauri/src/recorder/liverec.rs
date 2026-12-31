@@ -1212,10 +1212,12 @@ fn twice(f: &Path, make: &dyn Fn() -> Res<()>) -> Res<()> {
 
 // ---- is it right? ----
 
-/// One second from `at` on goes through ffmpeg's decoders without a word
+/// One second from `at` on goes through ffmpeg's decoders without a word. On the pictures' own times: ffmpeg counts them in steps of 1/60 s
+/// else, two of them fell on one step after a few lost frames, and a good recording was written once more (an RTX 3070, 29 Dec 2026).
+/// A number and not -1 ("the file's own"): ffmpeg 9, which Echo brings along on Windows, refuses that.
 fn decodes(f: &Path, at: f64) -> Res<()> {
     let o = save::ffmpeg_save().args(["-hide_banner", "-loglevel", "error", "-threads", "2", "-ss", &format!("{:.3}", at.max(0.0)), "-i"]).arg(f)
-        .args(["-map", "0", "-t", "1", "-f", "null", "-"]).stdout(Stdio::null()).stderr(Stdio::piped()).output().map_err(err)?;
+        .args(["-map", "0", "-t", "1", "-enc_time_base:v", "1:90000", "-f", "null", "-"]).stdout(Stdio::null()).stderr(Stdio::piped()).output().map_err(err)?;
     let said = String::from_utf8_lossy(&o.stderr).trim().lines().next().unwrap_or_default().to_string();
     if o.status.success() && said.is_empty() { Ok(()) } else { Err(format!("at {at:.0} s: {said}")) } // English for everybody
 }

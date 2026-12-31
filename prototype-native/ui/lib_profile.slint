@@ -411,7 +411,7 @@ component LinkRow inherits TouchArea {
                 Btn {
                     small: true;
                     text: Tr.t("Copy link");
-                    clicked => { Pf.act("copy", root.c.url); }
+                    clicked => { Pf.act("copy", root.c.id); }
                 }
             }
         }
@@ -526,7 +526,7 @@ component LinkOpen inherits Rectangle {
                     small: true;
                     primary: true;
                     text: Tr.t("Copy link");
-                    clicked => { Pf.act("copy", root.c.url); }
+                    clicked => { Pf.act("copy", root.c.id); }
                 }
                 if root.c.idx >= 0: Btn {
                     small: true;

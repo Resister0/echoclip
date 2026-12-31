@@ -20,6 +20,32 @@ pub(super) static TESTING: AtomicBool = AtomicBool::new(false);
 /// incremented at each test start: utterances carry their test's generation so an earlier answer can't count
 pub(super) static GEN: AtomicU32 = AtomicU32::new(0);
 
+/// Start test ... Stop: several listening windows after each other. Between two of them the mic stays open and no clip is saved.
+pub(super) static SESSION: AtomicBool = AtomicBool::new(false);
+/// how loud the mic is right now, for the bars next to the test (f32 bits, 0..1)
+static LEVEL: AtomicU32 = AtomicU32::new(0);
+
+pub fn test_session(on: bool) {
+    SESSION.store(on, Ordering::SeqCst);
+    LEVEL.store(0, Ordering::Relaxed);
+    if !on {
+        test_cancel();
+    }
+}
+
+/// one 20 ms frame's loudness: -60 dB is an empty row of bars, -12 dB a full one (speech into a headset is about -35 to -15).
+/// Up at once, down over about half a second, so a word can be seen.
+pub(super) fn note_level(db: f32) {
+    if SESSION.load(Ordering::Relaxed) {
+        let was = f32::from_bits(LEVEL.load(Ordering::Relaxed));
+        LEVEL.store(((db + 60.0) / 48.0).clamp(0.0, 1.0).max(was - 0.04).to_bits(), Ordering::Relaxed);
+    }
+}
+
+pub fn level() -> f32 {
+    f32::from_bits(LEVEL.load(Ordering::Relaxed))
+}
+
 /// the test's listening time ran out before anything was said
 pub(super) fn test_tick() {
     if !TESTING.load(Ordering::Relaxed) {
@@ -115,6 +141,21 @@ pub fn test_cancel() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_test_shows_how_loud_the_mic_is_only_while_it_runs() {
+        let _one = crate::voicecmd::ONE_TEST.lock().unwrap_or_else(|e| e.into_inner());
+        note_level(-10.0);
+        assert_eq!(level(), 0.0, "no test, no level");
+        test_session(true);
+        assert!(active(), "the mic stays open between two tries");
+        note_level(-10.0);
+        assert_eq!(level(), 1.0);
+        note_level(-120.0);
+        assert!(level() > 0.9 && level() < 1.0, "falls slowly");
+        test_session(false);
+        assert!(level() == 0.0 && !TESTING.load(Ordering::SeqCst));
+    }
 
     #[test]
     fn test_mode_hears_one_utterance_and_reports_it() {

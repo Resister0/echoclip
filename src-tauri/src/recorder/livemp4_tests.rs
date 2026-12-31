@@ -104,7 +104,7 @@ const KINDS: [(&str, &[&str]); 5] = [
     ("h264", &["-c:v", "libx264", "-preset", "ultrafast", "-bf", "0"]),
     ("h264-b", &["-c:v", "libx264", "-preset", "veryfast", "-bf", "2", "-flags", "+cgop"]),
     ("hevc", &["-c:v", "libx265", "-preset", "ultrafast", "-bf", "0", "-x265-params", "log-level=none", "-tag:v", "hvc1"]),
-    ("av1", &["-c:v", "libsvtav1", "-preset", "12"]),
+    ("av1", &["-c:v", "libsvtav1", "-preset", "12", "-svtav1-params", "lp=2"]),
     ("av1-aom", &["-c:v", "libaom-av1", "-cpu-used", "8", "-usage", "realtime"]),
 ];
 

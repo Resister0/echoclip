@@ -358,11 +358,13 @@ pub mod shown {
             (None, Place::Peek) => a.global::<EdPeek>().set_tick(turn(p)),
         });
     }
-    /// the window's OpenGL context goes: nothing may show a texture of it any more
+    /// The window's OpenGL context goes: nothing may show a texture of it any more. The window itself is told a moment later: Slint 1.18 holds
+    /// it while it puts it away, and a changed picture asks for a drawing, which ended Echo (29 Dec 2026: Wayland, closed to the tray with a
+    /// Community clip on screen; Slint 1.19.1 lets go first). Nothing is drawn in between, a window that comes back draws in a later turn
     pub fn lost(a: Option<AppWindow>) {
         onscreen::lost();
         if let Some(a) = a {
-            PLACES.into_iter().for_each(|p| show(&a, p, Image::default()));
+            let _ = a.as_weak().upgrade_in_event_loop(|a| PLACES.into_iter().for_each(|p| show(&a, p, Image::default())));
         }
     }
 }
@@ -399,6 +401,33 @@ mod tick_tests {
         let me = include_str!("hover_vid.rs");
         let draw = me.split("pub fn draw(").nth(1).and_then(|s| s.split("pub fn lost(").next()).unwrap();
         assert!(draw.contains("set_tick(turn(p))") && !draw.contains("get_"), "nothing is read from the window while it draws");
+    }
+}
+
+#[cfg(test)]
+mod lost_tests {
+    use i_slint_core::properties::{Property, PropertyTracker};
+    use std::{cell::RefCell, pin::pin, rc::Rc};
+
+    /// Slint's window with a picture on it: it is locked while it is put away, and a changed picture asks it for a drawing
+    #[test]
+    fn the_picture_goes_after_the_window_is_put_away() {
+        let window = Rc::new(RefCell::new(()));
+        let w = window.clone();
+        let drawing = pin!(PropertyTracker::<false, _>::new_with_dirty_handler(move || drop(w.try_borrow().expect("asked for a drawing while locked"))));
+        let picture = pin!(Property::new(7));
+        drawing.as_ref().evaluate_as_dependency_root(|| picture.as_ref().get());
+        let locked = window.borrow_mut();
+        let at_once = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| picture.as_ref().set(0)));
+        assert!(at_once.is_err(), "the crash itself");
+        drop(locked);
+        let me = include_str!("hover_vid.rs");
+        let lost = me.split("pub fn lost(").nth(1).and_then(|s| s.split("\n    }\n").next()).unwrap();
+        assert!(lost.contains("upgrade_in_event_loop(|a| PLACES"), "{lost}");
+        // nothing else in the hook's last call touches the window either
+        let main = include_str!("main.rs");
+        let hook = main.split("RenderingState::RenderingTeardown => {").nth(1).and_then(|s| s.split("_ => {}").next()).unwrap();
+        assert!(!hook.contains(".set_") && !hook.contains("request_redraw"), "{hook}");
     }
 }
 

@@ -55,6 +55,8 @@ pub mod framesteps; // how evenly a clip's frames come, for the log after save /
 pub mod oldpic; // leaves out a screen picture older than the one before (gpucap); tests run everywhere
 #[path = "../../../src-tauri/src/hdrwatch.rs"]
 pub mod hdrwatch; // when to ask Windows whether HDR was switched while it records (gpucap); tests run everywhere
+#[path = "../../../src-tauri/src/hotmatch.rs"]
+pub mod hotmatch; // which hotkeys a press runs, and presses Windows' hook never got; tests run everywhere
 #[path = "../../../src-tauri/src/pttwatch.rs"]
 pub mod pttwatch; // push-to-talk whose key-up Windows kept (hotkey.rs); tests run everywhere
 #[path = "../../../src-tauri/src/vsynclock.rs"]

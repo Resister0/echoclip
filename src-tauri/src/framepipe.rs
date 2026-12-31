@@ -216,7 +216,7 @@ mod tests {
         for (codec, enc, raw) in [("h264", "libx264", "h264"), ("hevc", "libx265", "hevc"), ("av1", "libsvtav1", "obu")] {
             let es = dir.join(format!("a.{codec}"));
             let ok = Command::new("ffmpeg").args(["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=320x180:r=60:d=1", "-c:v", enc, "-bf", "0"])
-                .args(if codec == "hevc" { vec!["-x265-params", "log-level=none:bframes=0"] } else { vec![] })
+                .args(if codec == "hevc" { vec!["-x265-params", "log-level=none:bframes=0"] } else if codec == "av1" { vec!["-svtav1-params", "lp=2"] } else { vec![] })
                 .args(["-f", raw]).arg(&es).stderr(std::process::Stdio::null()).status().is_ok_and(|s| s.success());
             if !ok {
                 continue; // this ffmpeg has no such encoder

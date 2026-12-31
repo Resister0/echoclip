@@ -522,6 +522,7 @@ impl Recorder {
         // first start, and nothing tried again all session. A save makes the folder (and says so when it can't)
         if let Err(e) = fs::create_dir_all(&cfg.clips_dir) {
             log_line(&format!("start: the clips folder isn't there yet ({e}) - recording anyway, saves make it"));
+            super::keptclips::at_start(&cfg.clips_dir, &e);
         }
         // keep the previous session's log for troubleshooting - only on the first start of this Echo run:
         // recorder restarts (device changed, unhealthy, settings) keep writing to the same log, so the reason
@@ -827,7 +828,7 @@ impl Recorder {
                 next -= 1;
                 continue;
             }
-            // a beta or dev build asks NVIDIA's encoder for less effort (enclight.rs): not a word against the graphics card until it failed without that too
+            // NVIDIA's encoder is asked for less effort (enclight.rs): not a word against the graphics card until it failed without that too
             if mode == "gpu" && FIRST_PICTURE.lock().is_ok_and(|p| p.is_none()) && crate::enclight::again() {
                 log_line("--- gpu: no picture with less encoder effort - the same mode again with the encoder's own ---");
                 next -= 1;
@@ -1124,6 +1125,9 @@ impl Recorder {
             r.push(("Save a clip".into(), false, e));
             return r;
         }
+        // the test clip goes into the temp folder: whether real ones get into the clips folder is asked by itself
+        let no = super::sidewrite::echo_can(Path::new(&cfg.clips_dir)).err().map(|e| joinwhy::no_clips(&cfg.clips_dir, &e).text);
+        r.push(("Clips folder".into(), no.is_none(), no.unwrap_or_else(|| "Echo can write there".into())));
         r.push(("Save a clip".into(), true, format!("{:.1} MB for ~5 s", fs::metadata(&out).map(|m| m.len()).unwrap_or(0) as f64 / 1e6)));
         // video
         let probe = hidden("ffprobe")
@@ -1455,7 +1459,7 @@ mod buffer_tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let es = dir.join("frames.ivf");
-        if !ok(ff().args(["-f", "lavfi", "-i", "testsrc2=s=320x240:r=60:d=6", "-c:v", "libsvtav1", "-preset", "12",
+        if !ok(ff().args(["-f", "lavfi", "-i", "testsrc2=s=320x240:r=60:d=6", "-c:v", "libsvtav1", "-preset", "12", "-svtav1-params", "lp=2",
             "-g", "120", "-f", "ivf"]).arg(&es)) {
             eprintln!("this ffmpeg can't encode AV1 - skipped");
             let _ = std::fs::remove_dir_all(&dir);
@@ -1493,7 +1497,7 @@ mod buffer_tests {
         let made = Command::new(&ff)
             .args(["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=320x240:r=144:d=6",
                 "-f", "lavfi", "-i", "sine=r=48000:d=6", "-map", "0:v", "-map", "1:a", "-map", "1:a",
-                "-c:v", "libsvtav1", "-preset", "12", "-g", "288", "-c:a", acodec, "-strict", "-2", "-ac", "2",
+                "-c:v", "libsvtav1", "-preset", "12", "-svtav1-params", "lp=2", "-g", "288", "-c:a", acodec, "-strict", "-2", "-ac", "2",
                 "-f", "segment", "-segment_time", "2", "-reset_timestamps", "1", "-segment_format", container,
                 "-segment_list_type", "csv", "-segment_list"])
             .arg(dir.join(super::super::save::PIECE_LIST)).arg(dir.join("seg_%04d.ts")).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success());

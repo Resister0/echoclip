@@ -1,6 +1,7 @@
 //! Which clips folders Settings refuses (a whole drive, the home folder itself, system folders) - and, since 17 Dec
 //! 2026, which it allows: a folder on a second drive under /run/media/<user>/<drive> and a folder picked in the
-//! Flatpak (/run/user/<uid>/doc/<id>/...), both refused as "a system folder" before.
+//! Flatpak (/run/user/<uid>/doc/<id>/...), both refused as "a system folder" before. A folder Echo may not write into is refused too:
+//! it was taken without a word, and every clip after it couldn't be saved.
 
 /// Echo's clips-folder rule - refuse a drive root, the home folder itself and system folders
 pub fn bad_clips_dir(p: &str) -> Option<String> {
@@ -45,8 +46,36 @@ pub fn bad_clips_dir(p: &str) -> Option<String> {
     None
 }
 
+/// The folder is there: may Echo write into it? A drive that belongs to another account or is mounted read-only opens fine and refuses every clip
+/// (29 Dec 2026, an error report from Bazzite), and Windows' ransomware protection does the same to Videos. Only the system's own no counts,
+/// a full drive isn't one
+pub fn no_writing(p: &str) -> Option<String> {
+    let dir = std::path::Path::new(p);
+    let e = echo_core::recorder::sidewrite::echo_can(dir).err()?;
+    let no = e.kind() == std::io::ErrorKind::ReadOnlyFilesystem || echo_core::recorder::keptclips::refused(&e, dir);
+    no.then(|| CLOSED.into())
+}
+
+pub const CLOSED: &str = "Echo can't write into that folder. Pick another one.";
+
 #[cfg(all(test, target_os = "linux"))]
 mod clips_dir_tests {
+    #[test]
+    fn a_folder_echo_may_not_write_into_is_refused() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let dir = std::env::temp_dir().join(format!("echo-nowrite-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.to_string_lossy().into_owned();
+        assert_eq!(super::no_writing(&p), None);
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0, "nothing stays behind");
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o555)).unwrap();
+        let said = super::no_writing(&p);
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(said.is_some());
+        assert_eq!(super::no_writing("/nowhere/at/all"), None, "a folder that isn't there has its own message");
+        assert!(include_str!("settings.rs").contains("clipsdir::no_writing(&p)"));
+    }
     #[test]
     fn second_drives_and_flatpak_folders_are_allowed() {
         use super::bad_clips_dir as bad;

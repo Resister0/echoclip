@@ -344,6 +344,8 @@ impl Geo {
 pub struct Editor {
     pub clip: PathBuf,
     pub name: String,
+    /// the export whose project this is, by its file name (ed_session.rs `export_stem`)
+    pub opened_as: Option<String>,
     pub dur: f64,
     pub w: u32,
     pub h: u32,
@@ -712,6 +714,7 @@ impl Editor {
         Editor {
             clip,
             name,
+            opened_as: None,
             dur,
             w,
             h,
@@ -767,6 +770,7 @@ impl Editor {
     pub fn with_proj(&self, p: Proj) -> Editor {
         let mut e = Editor::new(self.clip.clone(), self.name.clone(), self.dur, self.w, self.h);
         e.p = p;
+        e.opened_as = self.opened_as.clone();
         e.cap_style = self.cap_style.clone();
         e.cap_hl = self.cap_hl;
         e.cap_hl_color = self.cap_hl_color.clone();

@@ -131,7 +131,7 @@ fn an_hevc_trim_is_joined() {
 }
 #[test]
 fn an_av1_trim_is_joined() {
-    one_format("av1", &["-c:v", "libsvtav1", "-preset", "12", "-g", "100", "-svtav1-params", "scd=0"]);
+    one_format("av1", &["-c:v", "libsvtav1", "-preset", "12", "-svtav1-params", "lp=2", "-g", "100", "-svtav1-params", "scd=0"]);
 }
 
 /// The same with the PC's own card (Linux, VAAPI): its settings look different from a program's. By hand: cargo test the_cards -- --ignored

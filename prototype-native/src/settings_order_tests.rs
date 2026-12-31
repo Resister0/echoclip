@@ -47,7 +47,7 @@ fn nothing_got_lost_and_nothing_is_there_twice() {
     s.v.insert("auto_clips".into(), json!(true));
     s.v.insert("auto_cs2".into(), json!(true));
     let here: [(&str, &[&str]); 11] = [
-        ("hotkeys", &["hk:0", "hk_secs:0", "hkdel:0", "hkadd", "shot", "mark", "long", "mute", "show", "privacy", "voice_clip", "voicetest", "pad", "pad_seconds", "keys_on_clips", "keys_look"]),
+        ("hotkeys", &["hk:0", "hk_secs:0", "hkdel:0", "hkadd", "shot", "mark", "long", "mute", "show", "privacy", "voice_clip", "voice_on:0", "voice_secs:0", "voice_edit:0", "voice_add", "voicetest", "pad", "pad_seconds", "keys_on_clips", "keys_look"]),
         ("audio", &["desktop_volume", "desktop_audio", "desktop_device", "mic_volume", "mic", "mic_device", "mic_denoise", "mic_mono", "app_tracks", "mix_mode", "vol_game", "mix_game", "vol_discord", "mix_discord", "vol_browser", "mix_browser", "vol_music", "mix_music", "voice_device", "appadd"]),
         ("games", &["rec_when", "idle_pause_min", "clear_after_clip", "fullscreen_games", "gameadd", "Minecraft", "gameremove:Minecraft"]),
         ("auto", &["auto_clips", "auto_do", "auto_before", "auto_after", "auto_gap", "auto_pause", "auto_max", "auto_skip_own", "auto_tag", "auto_cs2", "auto_cs2_do"]),

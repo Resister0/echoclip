@@ -11,8 +11,9 @@ async function ensure(env) {
   await env.DB.batch(CACHE_TABLES.map((q) => env.DB.prepare(q)));
   made.add(env.DB);
 }
-// one remake at a time per Worker and key
-const running = new Map();
+// one remake at a time per Worker and key. One that began over a minute ago is taken for dead: the server stops what a visitor
+// left behind after half a minute, and it would never say so
+const running = new Map(), DEAD = 60e3;
 
 /// the kept copy as it is, { v, age }, or null
 export async function peek(env, k, nowS = Math.floor(Date.now() / 1000)) {
@@ -22,7 +23,8 @@ export async function peek(env, k, nowS = Math.floor(Date.now() / 1000)) {
 }
 
 export async function remake(env, k, compute, nowS) {
-  if (running.has(k)) return running.get(k);
+  const had = running.get(k);
+  if (had && Date.now() - had.since < DEAD) return had.p;
   const p = (async () => {
     const v = await compute();
     // nothing came back (the question took too long): the copy from before is still the best there is
@@ -30,8 +32,9 @@ export async function remake(env, k, compute, nowS) {
     await env.DB.prepare("INSERT INTO statcache (k, at, v) VALUES (?, ?, ?) ON CONFLICT(k) DO UPDATE SET at = excluded.at, v = excluded.v")
       .bind(k, nowS, JSON.stringify(v)).run();
     return v;
-  })().finally(() => running.delete(k));
-  running.set(k, p);
+  })().finally(() => { if (running.get(k) === mine) running.delete(k); });
+  const mine = { p, since: Date.now() };
+  running.set(k, mine);
   return p;
 }
 

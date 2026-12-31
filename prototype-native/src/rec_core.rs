@@ -487,6 +487,7 @@ fn handle(a: &AppWindow, e: Ev) {
                     crate::linux::clip_saved(a); // one-time KDE Do Not Disturb tip
                 }
                 Ok(_) => {}
+                Err(e) if crate::shutout::note(&e) => {}
                 Err(e) => crate::toast(a, e),
             }
         }
@@ -780,12 +781,17 @@ fn draw_status(a: &AppWindow) {
     }.into());
     // 4 Dec 2026: a full drive stops the recorder without a word - the card says it while there's too little room
     let disk = crate::diskwatch::current();
-    if !disk.is_empty() && paused.is_empty() {
-        a.set_rec_state("Drive almost full".into());
-        a.set_rail_state("Drive almost full".into());
-        a.set_rail_sub(crate::diskwatch::headline(&disk).into());
-        a.set_rail_mode(disk.clone().into());
-        a.set_rec_tip(disk.into());
+    let card = match disk.is_empty() {
+        false => Some(("Drive almost full", crate::diskwatch::headline(&disk), disk)),
+        true if on => crate::shutout::card(a.global::<crate::Su>().get_open()), // not over a recorder that doesn't run: that comes first
+        true => None,
+    };
+    if let Some((name, sub, why)) = card.filter(|_| paused.is_empty()) {
+        a.set_rec_state(name.into());
+        a.set_rail_state(name.into());
+        a.set_rail_sub(sub.into());
+        a.set_rail_mode(why.clone().into());
+        a.set_rec_tip(why.into());
     }
     // 10 Nov: each connected cloud on its own in the hover panel (they were added together)
     match crate::cloud::usages_for_sidebar(a).filter(|v| !v.is_empty()) {
@@ -955,11 +961,13 @@ fn register_hotkeys(cfg: &Settings) {
     // "Echo Clip It" (18 Dec 2026): listens (with its own raw mic capture, voicecmd/) while the switch is on, even
     // if the mic isn't recorded in clips (muted, push-to-talk, 0 volume or off under Audio); downloads the model when
     // first needed
-    echo_core::voicecmd::configure(cfg.voice_clip, &cfg.mic_device, &crate::i18n::current());
+    echo_core::voicecmd::configure(cfg.voice_clip, &cfg.mic_device, &crate::i18n::current(), &cfg.voice_phrases);
 }
 fn start_hotkeys() {
-    // 18 Dec 2026: "Echo clip it" / "Echo clip that" saves a clip like the first clip key (voicecmd/)
-    echo_core::voicecmd::on_command(Box::new(|| { std::thread::spawn(|| { let _ = do_save(None); }); }));
+    #[cfg(target_os = "linux")]
+    let _ = echo_core::hotmatch::LOOK.set(crate::keys::game_in_front);
+    // a phrase in the mic saves a clip: its own length, or 0 = as much as the first clip key (voicecmd/)
+    echo_core::voicecmd::on_command(Box::new(|secs| { std::thread::spawn(move || { let _ = do_save((secs > 0).then_some(secs)); }); }));
     #[cfg(any(windows, target_os = "linux"))]
     echo_core::hotkey::start(Box::new(|secs| match secs {
         0 => { let _ = do_screenshot(); }
@@ -989,7 +997,7 @@ pub fn own_clip() -> (f64, f64) { *OWN.lock().unwrap_or_else(|e| e.into_inner())
 pub fn buffer_secs() -> f64 { rec_for_recording().map_or(60.0, |r| r.settings().buffer_seconds() as f64) }
 
 pub fn do_save(seconds: Option<u32>) -> Result<String, String> {
-    let Some(rec) = rec_for_recording() else { return Err("The recorder isn't running".into()) };
+    let Some(rec) = rec_for_recording() else { return Err("The recorder isn't running".into()).inspect_err(|e: &String| toast("Not recording", e, false)) };
     let pressed = now_secs() - rec.since_game_end().map_or(0.0, |d| d.as_secs_f64()); // where the clip ends
     let cfg = rec.settings();
     if let Some(e) = crate::whynot::no_save(rec, &cfg) {
@@ -1032,7 +1040,7 @@ pub fn do_save(seconds: Option<u32>) -> Result<String, String> {
         }
         Err(e) => {
             recorder::play_sound(Sound::Failed, &cfg, false);
-            toast("Couldn't save clip", e, false);
+            toast(crate::shutout::headline(e), e, false);
             crate::errsend::save_failed(rec, e);
         }
     }
@@ -1281,7 +1289,9 @@ fn settings_changed(rec: &Recorder) -> bool {
     echo_core::pad::set_combo(new.pad_buttons);
     autostart(new.start_with_windows && !admin_task(&new));
     SYNC_SOON.store(true, Ordering::Relaxed);
+    let folder = rec.settings().clips_dir != new.clips_dir;
     let restart = rec.apply_now(new);
+    if folder { recorder::keptclips::new_folder(rec.clips_dir()); }
     if restart {
         rec.until_switched(); // a Record that ends still reads its last pieces
         recorder::log_line("settings changed - restarting the recorder");
@@ -1380,6 +1390,7 @@ fn watch_loop() {
             if game.is_none() || (game_hwnd != 0 && !winutil::window_alive(game_hwnd)) {
                 game_hwnd = 0;
             }
+            echo_core::hotmatch::GAME_WIN.store(game_hwnd, Ordering::Relaxed);
         }
         #[cfg(target_os = "linux")]
         {
@@ -1614,6 +1625,7 @@ fn background_loops() {
     std::thread::spawn(|| loop {
         std::thread::sleep(Duration::from_secs(60));
         let Some(rec) = rec() else { return };
+        rec.bring_kept(); // before the clean-up
         rec.remove_stale_tmp();
         let days = rec.settings().cleanup_days;
         if days > 0 {

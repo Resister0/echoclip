@@ -65,14 +65,14 @@ pub fn parse(s: &str) -> Option<u64> {
 
 /// S.set("hk_secs:N", "custom") - the list's "Custom…": ask, then set it like a picked length. true = handled.
 pub fn custom(a: &AppWindow, key: &str, val: &str) -> bool {
-    if val != "custom" || !key.starts_with("hk_secs:") {
+    if val != "custom" || !(key.starts_with("hk_secs:") || key.starts_with("voice_secs:")) {
         return false;
     }
     let key = key.to_string();
     crate::ask(
         a,
         "Custom clip length",
-        "How much of what you just played this hotkey saves. Type 90, 1:30 or 1m 30s, for example. It can be from 10 seconds to 30 minutes.",
+        "How much of what you just played this saves. Type 90, 1:30 or 1m 30s, for example. It can be from 10 seconds to 30 minutes.",
         &[("Cancel", "", ""), ("Save", "ok", "primary")],
         Some("1m 30s"),
         "ok",

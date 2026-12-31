@@ -11,9 +11,15 @@ use super::*;
 pub static OFF: AtomicBool = AtomicBool::new(false);
 
 /// Can Echo itself write into `dir`?
-pub(super) fn echo_can(dir: &Path) -> std::io::Result<()> {
-    let test = dir.join(format!(".echo-{}.saving.tmp", std::process::id())); // left behind, it goes with the other leftovers
-    fs::File::create_new(&test).and_then(|mut f| f.write_all(b"echo")).and_then(|_| fs::remove_file(&test))
+pub fn echo_can(dir: &Path) -> std::io::Result<()> {
+    // a name of its own each time: one left behind (it goes with the other leftovers), or a second look at the same moment, said no
+    static N: AtomicU32 = AtomicU32::new(0);
+    let test = dir.join(format!(".echo-{}-{}.saving.tmp", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
+    let mut f = fs::File::create_new(&test)?; // a no ends it: nothing is there to delete, and that would be a second knock
+    let r = f.write_all(b"echo");
+    drop(f);
+    let _ = fs::remove_file(&test);
+    r
 }
 
 /// Where ffmpeg writes instead. In the buffer's folder: the recorder writes there with the same ffmpeg. Each file gets its own name,
@@ -27,7 +33,13 @@ fn beside(buf: &Path, out: &Path) -> PathBuf {
 /// `make` writes a file to the place it gets. Refused at `out`, it writes beside and the file is brought over.
 pub(super) fn or_beside(buf: &Path, out: &Path, make: impl Fn(&Path) -> Result<Join, String>) -> Result<Join, String> {
     let first = make(out)?;
-    if first != Join::Refused || OFF.load(Ordering::Relaxed) || !out.parent().is_some_and(|d| echo_can(d).is_ok()) {
+    let Some(dir) = out.parent().filter(|_| first == Join::Refused) else { return Ok(first) };
+    if let Err(e) = echo_can(dir) {
+        let shut = super::keptclips::refused(&e, dir);
+        log_line(&format!("save: ffmpeg couldn't write there, and neither can Echo (error {})", e.raw_os_error().unwrap_or(0)));
+        return Ok(if shut { Join::Shut } else { first });
+    }
+    if OFF.load(Ordering::Relaxed) {
         return Ok(first);
     }
     let side = beside(buf, out);

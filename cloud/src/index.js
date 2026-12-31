@@ -54,7 +54,7 @@ import { TIP_TABLES, tipRoutes, tipsDaily } from "./tip.js";
 import { finishParts, oldEcho, startParts } from "./upkeep.js";
 import { flagsFor, isOff, switchRoutes } from "./switches.js";
 import { KIND_TABLES, adminScript, badgePic, badgeRoutes, book } from "./badgebook.js";
-import { FACT_COLUMNS, factsFrom, recChips } from "./clipfacts.js";
+import { FACT_COLUMNS, factsFrom, logoFrom, logoInside, recChips } from "./clipfacts.js";
 import { channelFor, devCode, devCodeRoutes, sameSecret } from "./devcode.js";
 import { ticketRoutes } from "./tickets.js";
 import { countCrash, runAlerts } from "./alerts.js";
@@ -66,6 +66,7 @@ import { mailWatch, nightRun, noRoom } from "./nightly.js";
 import { dropClips, expiredLinks, strayCopies, tonight } from "./nightclean.js";
 import { adminStatsRoutes } from "./adminstats.js";
 import { apart } from "./statcache.js";
+import { perfMonth } from "./perfdays.js";
 import { asked, keepBuilds, withBuilds } from "./skipped.js";
 import { relNotes, syncReleasesIn } from "./relsync.js";
 import { polarSigOk } from "./polarsig.js";
@@ -73,7 +74,7 @@ import { SWAP_STALE_COLUMN, endStale, hiddenPlays, oldContentGoes } from "./stal
 import { fixedFlag, ownAnswer, ownFolder, ownFolders, updateUrl } from "./updurl.js"; // 16 Dec 2026: updates download the fixed copy
 import { changelogPage, noteParts } from "./changelog.js";
 import { clipVideoData } from "./clipdata.js";
-import { discordCard, STRIP } from "./linkcard.js";
+import { discordCard, STRIP, twitterTags } from "./linkcard.js";
 import { cardButton } from "./cardbutton.js";
 import { glowFile } from "./glow.js";
 import { lassoStrip, lassoTag } from "./lassocard.js";
@@ -1445,77 +1446,32 @@ async function installStats(env) {
 // 18 Nov 2026: split by encoder: path "gpu" = the graphics card's own encoder
 // (zero-copy, plus minutes with no recording), "cpu" = the recorder's CPU fallbacks (ffmpeg's CPU copy into a vendor
 // encoder, or the software x264 encoder) - both have "(CPU copy)" in enc (specs.rs).
-// 21 Nov 2026: the CPU parts of rows from newer Echo (x_<state>), averaged over only those rows: all, Echo's own process,
-// its window thread, capture + encoder thread, audio mixer, recorder helpers, other jobs (admin.js "parts" line)
-const PARTS = [["p_all", "c"], ["p_own", "ce"], ["p_ui", "xu"], ["p_cap", "xc"], ["p_aud", "xa"], ["p_rec", "xr"], ["p_job", "xj"]];
+// The sums themselves: perfdays.js, a finished day is added up once (30 Dec 2026).
 // Graphics cards with no video encoder at all (made without one): Echo can only use the CPU there, so the admin alert
 // skips them. AMD Navi 24 (RX 6300 / 6400 / 6500 XT), NVIDIA GT 1030. Only cards that are sure; laptop chips (MX ...)
 // usually sit next to Intel / AMD graphics that do have one, so those stay in the alert.
 const NO_ENCODER_GPUS = ["RX 6300", "RX 6400", "RX 6500", "GT 1030"];
-async function perfStats(env, path = "gpu") {
-  try {
-    await migrate(env);
-    const from = utcDay(now() - 29 * 86400);
-    const agg = `COUNT(DISTINCT day || h) AS pcs, SUM(n) AS mins, SUM(rn) AS rmins,
-      ROUND(SUM(c * n) * 1.0 / NULLIF(SUM(n), 0) / 10, 2) AS cpu, ROUND(SUM(m * n) * 1.0 / NULLIF(SUM(n), 0)) AS mem,
-      ROUND(SUM(rc * rn) * 1.0 / NULLIF(SUM(rn), 0) / 10, 2) AS rcpu, ROUND(SUM(rm * rn) * 1.0 / NULLIF(SUM(rn), 0)) AS rmem,
-      ROUND(MAX(cp) / 10.0, 1) AS cpu_peak, MAX(mp) AS mem_peak,
-      ROUND(SUM(g * n) * 1.0 / NULLIF(SUM(CASE WHEN g IS NOT NULL THEN n END), 0)) AS vram, MAX(gp) AS vram_peak,
-      ROUND(SUM(ce * n) * 1.0 / NULLIF(SUM(CASE WHEN ce IS NOT NULL THEN n END), 0) / 10, 2) AS cpu_self,
-      ROUND(SUM(CASE WHEN ce IS NOT NULL THEN c * n END) * 1.0 / NULLIF(SUM(CASE WHEN ce IS NOT NULL THEN n END), 0) / 10, 2) AS cpu_split,
-      ROUND(SUM(rce * rn) * 1.0 / NULLIF(SUM(CASE WHEN rce IS NOT NULL THEN rn END), 0) / 10, 2) AS rcpu_self,
-      ROUND(SUM(CASE WHEN rce IS NOT NULL THEN rc * rn END) * 1.0 / NULLIF(SUM(CASE WHEN rce IS NOT NULL THEN rn END), 0) / 10, 2) AS rcpu_split,
-      ${PARTS.map(([k, col]) => `ROUND(SUM(CASE WHEN xr IS NOT NULL THEN ${col} * n END) * 1.0 / NULLIF(SUM(CASE WHEN xr IS NOT NULL THEN n END), 0) / 10, 2) AS ${k}`).join(", ")}`;
-    const ramBucket = "CASE WHEN ram IS NULL THEN NULL WHEN ram < 12 THEN 'under 12 GB' WHEN ram < 24 THEN '16 GB' WHEN ram < 48 THEN '32 GB' ELSE '64 GB+' END";
-    const cols = { gpu: "gpu", cpu: "cpu", enc: "enc", os: "osname", ver: "ver", ram: ramBucket, res: "res || ' @ ' || fps" };
-    // 17 Nov 2026: PCs whose recorder fell back to ffmpeg's CPU copy (specs.rs adds "(CPU copy)" to the encoder name)
-    // cost far more CPU - kept apart from the zero-copy numbers; the "Capture path" table shows both side by side.
-    const GPU = (path === "cpu" ? "AND enc LIKE '%(CPU copy)%'" : "AND (enc IS NULL OR enc NOT LIKE '%(CPU copy)%')");
-    const pathCol = "CASE WHEN enc LIKE '%(CPU copy)%' THEN 'CPU copy fallback' WHEN enc IS NULL OR enc = '' THEN 'Not recording / unknown' ELSE 'Zero-copy GPU' END";
-    // per table the all-states rows + the per-state rows, then the totals
-    const qs = [];
-    for (const col of Object.values(cols)) {
-      qs.push(env.DB.prepare(`SELECT ${col} AS k, ${agg} FROM perf WHERE day >= ? ${GPU} GROUP BY ${col} ORDER BY pcs DESC, mins DESC LIMIT 20`).bind(from));
-      qs.push(env.DB.prepare(`SELECT state AS st, ${col} AS k, ${agg} FROM perf WHERE day >= ? ${GPU} GROUP BY state, ${col}`).bind(from));
-    }
-    qs.push(env.DB.prepare(`SELECT ${agg} FROM perf WHERE day >= ? ${GPU}`).bind(from));
-    qs.push(env.DB.prepare(`SELECT state AS st, ${agg} FROM perf WHERE day >= ? ${GPU} GROUP BY state`).bind(from));
-    qs.push(env.DB.prepare(`SELECT at, os, ver, cpu, gpu, ram, cores, osname, res, fps, enc, m, mp, c, cp, rm, rc, n, rn, g, gp, cc, state, ce, rce, encn, xr, xj, xu, xc, xa, pdec, aud FROM perf WHERE 1 ${GPU} ORDER BY at DESC, rowid LIMIT 40`));
-    // then the capture paths side by side (every 2.0.11+ row), then each PC-day's CPU (this path) for the typical-PC median
-    qs.push(env.DB.prepare(`SELECT ${pathCol} AS k, ${agg} FROM perf WHERE day >= ? GROUP BY k ORDER BY pcs DESC`).bind(from));
-    qs.push(env.DB.prepare(`SELECT SUM(rc * rn) * 1.0 / NULLIF(SUM(rn), 0) / 10 AS rcpu FROM perf WHERE day >= ? ${GPU} GROUP BY day || h`).bind(from));
-    // the admin Overview's "software encoder" alert (26 Nov 2026): only PC-days that could have had a graphics
-    // encoder - cards that have none at all (NO_ENCODER_GPUS) are left out, nothing can be done for them
-    qs.push(env.DB.prepare(`SELECT ver, COUNT(DISTINCT day || h) AS pcs FROM perf WHERE day >= ? AND enc LIKE '%x264%'
-      AND NOT (${NO_ENCODER_GPUS.map(() => "COALESCE(gpu, '') LIKE ?").join(" OR ")}) GROUP BY ver`).bind(from, ...NO_ENCODER_GPUS.map((g) => `%${g}%`)));
+const PERF_ROW = "at, os, ver, cpu, gpu, ram, cores, osname, res, fps, enc, m, mp, c, cp, rm, rc, n, rn, g, gp, cc, state, ce, rce, encn, xr, xj, xu, xc, xa, pdec, aud";
+/// {gpu, cpu}: both tables in one go. Throws when the database doesn't answer: the page keeps the copy from before
+async function perfStats(env) {
+  await migrate(env);
+  const days = [...Array(30)].map((_, i) => utcDay(now() - (29 - i) * 86400)), from = days[0];
+  const { gpu, cpu } = await perfMonth(env, days, NO_ENCODER_GPUS);
+  const list = (sql, ...v) => env.DB.prepare(sql).bind(...v);
+  const last = (only) => list(`SELECT ${PERF_ROW} FROM perf WHERE day >= ? ${only} ORDER BY at DESC, rowid LIMIT 40`, days[26]);
+  // reports of the last 14 days with a minute over 2 GB of memory (admin "High memory")
+  const high = (only) => list(`SELECT ${PERF_ROW} FROM perf WHERE day >= ? AND mp >= 2000 ${only} ORDER BY at DESC LIMIT 40`, days[16]);
+  const GPU = "AND (enc IS NULL OR enc NOT LIKE '%(CPU copy)%')", CPU = "AND enc LIKE '%(CPU copy)%'";
+  const [fails, tray, g1, c1, g2, c2] = await apart([
     // 28 Nov 2026: why the graphics encoder failed (Echo 2.0.28+), the same text on several PCs counted together
-    qs.push(env.DB.prepare(`SELECT gpu, cpu, enc, err, COUNT(DISTINCT day || h) AS pcs, MAX(at) AS at, MAX(ver) AS ver, MAX(osname) AS osname
-      FROM encfail WHERE day >= ? GROUP BY gpu, err ORDER BY at DESC LIMIT 40`).bind(from));
+    list(`SELECT gpu, cpu, enc, err, COUNT(DISTINCT day || h) AS pcs, MAX(at) AS at, MAX(ver) AS ver, MAX(osname) AS osname
+      FROM encfail WHERE day >= ? GROUP BY gpu, err ORDER BY at DESC LIMIT 40`, from),
     // 7 Dec 2026: PCs that use over 1 % CPU in the tray (an hour measured at least), the heaviest first - every number
     // of the report, so a heavy setup shows why without the player sending a log (admin "Heavy in the tray")
-    qs.push(env.DB.prepare(`SELECT at, os, ver, cpu, gpu, ram, cores, osname, res, fps, enc, m, mp, c, cp, rm, rc, n, rn, g, gp, cc, state, ce, rce, encn, xr, xj, xu, xc, xa, pdec, aud
-      FROM perf WHERE day >= ? AND state = 'tray' AND c >= 10 AND n >= 60 ORDER BY c DESC LIMIT 40`).bind(from));
-    // reports of the last 14 days with a minute over 2 GB of memory (admin "High memory")
-    qs.push(env.DB.prepare(`SELECT at, os, ver, cpu, gpu, ram, cores, osname, res, fps, enc, m, mp, c, cp, rm, rc, n, rn, g, gp, cc, state, ce, rce, encn, xr, xj, xu, xc, xa, pdec, aud
-      FROM perf WHERE day >= ? AND mp >= 2000 ${GPU} ORDER BY at DESC LIMIT 40`).bind(utcDay(now() - 13 * 86400)));
-    const res = await apart(qs);
-    const median = (xs) => { const v = xs.filter((x) => x != null).sort((a, b) => a - b); if (!v.length) return null;
-      const m = v.length >> 1; return Math.round((v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2) * 100) / 100; };
-    const b = Object.keys(cols).length * 2; // the totals etc. come after the per-column tables
-    const out = { total: res[b][0] || {}, from, min_ver: PERF_MIN_VER, states: ["tray", "idle", "active", "player", "mixed"], by_state: {}, recent: res[b + 2],
-      path: res[b + 3], median_rcpu: median(res[b + 4].map((r) => r.rcpu)),
-      soft_vers: Object.fromEntries(res[b + 5].map((r) => [r.ver || "", r.pcs])), enc_fails: res[b + 6], tray_heavy: res[b + 7], mem_high: res[b + 8] };
-    for (const t of res[b + 1]) out.by_state[t.st || "mixed"] = { total: t };
-    Object.keys(cols).forEach((name, i) => {
-      out[name] = res[i * 2];
-      for (const r of res[i * 2 + 1]) {
-        const s = out.by_state[r.st || "mixed"] || (out.by_state[r.st || "mixed"] = { total: {} });
-        (s[name] = s[name] || []).push(r);
-      }
-      for (const s of Object.values(out.by_state)) if (s[name]) s[name] = s[name].sort((a, b) => b.pcs - a.pcs || b.mins - a.mins).slice(0, 20);
-    });
-    return out;
-  } catch (e) { console.log("perf stats error", e && e.message); return null; }
+    list(`SELECT ${PERF_ROW} FROM perf WHERE day >= ? AND state = 'tray' AND c >= 10 AND n >= 60 ORDER BY c DESC LIMIT 40`, from),
+    last(GPU), last(CPU), high(GPU), high(CPU)]);
+  const both = { from, min_ver: PERF_MIN_VER, states: ["tray", "idle", "active", "player", "mixed"], enc_fails: fails, tray_heavy: tray };
+  return { gpu: { ...both, ...gpu, recent: g1, mem_high: g2 }, cpu: { ...both, ...cpu, recent: c1, mem_high: c2 } };
 }
 // what the update check answered, once per computer per day and answer: upd:offered (got an update offer) or
 // upd:<reason> for "no update" although they're not on the newest (stale = the server's GitHub lookup was behind,
@@ -1862,6 +1818,13 @@ function migrate(env) {
   if (!migrating) migrating = onceThisVersion(env, setUpTables).catch((e) => { migrating = null; throw setupError(e); });
   return migrating;
 }
+/// The setup belongs to everybody waiting for it: it goes on when the one who started it leaves. Every way in from outside waits with this one.
+/// (30 Dec 2026: sonela.app's calls didn't, and a refresh at the wrong moment left the next ones waiting for something that never came)
+function setUp(env, ctx) {
+  const ready = migrate(env);
+  if (ctx && ctx.waitUntil) ctx.waitUntil(ready.catch(() => { /* said by the one who waits for it */ }));
+  return ready;
+}
 async function setUpTables(env) {
   await env.DB.batch([
     env.DB.prepare("CREATE TABLE IF NOT EXISTS shares (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, key TEXT NOT NULL, created INTEGER NOT NULL, expires INTEGER NOT NULL DEFAULT 0)"),
@@ -2039,7 +2002,8 @@ async function share(req, user, env, origin) {
     } catch { /* bad base64: no thumbnail */ }
   }
   // Echo watermark the page lays over the video ("link" / "echo"; none = no logo; "kimbo" = the first one, Echo before 30 Nov 2026). The clip itself stays as uploaded.
-  const wm = b.wm === "kimbo" ? "link" : b.wm === "echo" || b.wm === "link" ? b.wm : null, wms = [50, 75, 125, 150].includes(b.wm_size) ? b.wm_size : 0;   // 0 = the usual size
+  if (b.wm && b.wm_seen !== true && logoInside(title)) await oldEcho(req, env, bump, "edit-logo");   // OLD-ECHO before 2.0.70
+  const wm = logoFrom(b), wms = [50, 75, 125, 150].includes(b.wm_size) ? b.wm_size : 0;   // 0 = the usual size
   // fps / kbps: an update that doesn't know them (a new thumbnail for an older link) keeps the ones there
   const { fps, kbps } = factsFrom(b);
   await env.DB.prepare("UPDATE shares SET title = CASE WHEN named > 0 THEN title ELSE ? END, w = ?, h = ?, dur = ?, thumb = MAX(thumb, ?), wm = ?, wms = ?, fps = COALESCE(NULLIF(?, 0), fps), kbps = COALESCE(NULLIF(?, 0), kbps) WHERE id = ?")
@@ -2211,12 +2175,7 @@ ${size > SHARE_EMBED_MAX ? `<meta property="og:type" content="website">
 <meta property="og:video:type" content="video/mp4">
 <meta property="og:video:width" content="${w}">
 <meta property="og:video:height" content="${h}">
-<meta name="twitter:card" content="player">
-<meta name="twitter:title" content="${esc(name)}">
-<meta name="twitter:image" content="${img}">
-<meta name="twitter:player" content="${vid}">
-<meta name="twitter:player:width" content="${w}">
-<meta name="twitter:player:height" content="${h}">`}
+${twitterTags(req.headers.get("user-agent"), esc(name), img, vid, w, h)}`}
 <link rel="icon" href="/favicon.svg?v=3" type="image/svg+xml">
 <link rel="alternate" type="application/json+oembed" href="${u.origin}/oembed/${id}" title="${esc(name)}">
 ${clipVideoData(row, { name, link, video: `${base}.mp4`, picture: img, desc, game })}${card}
@@ -3269,7 +3228,7 @@ const AUTHED = new Set([...Object.keys(SIGNED_ROUTES), "POST /auth/hand", "POST 
 export class HubStats extends WorkerEntrypoint {
   async isAdmin(token) {
     if (!/^adm_[0-9a-f]{64}$/.test(String(token || ""))) return false;
-    await migrate(this.env);
+    await setUp(this.env, this.ctx);
     const u = await userFromToken(new Request("https://echoclip.link/", { headers: { authorization: `Bearer ${token}` } }), this.env);
     return !!u && isAdminEmail(this.env, u.email);
   }
@@ -3284,11 +3243,11 @@ export class HubStats extends WorkerEntrypoint {
 /// The Echo bot (Worker echo-discord-bot) calls these through its CLOUD service binding; no web address, so only Workers
 /// in this Cloudflare account can. Linking, badges from Discord roles and the Echo Premium role (discord.js).
 export class BotLink extends WorkerEntrypoint {
-  async link(code, discordId, name, roles) { await migrate(this.env); return botLink(this.env, code, discordId, name, roles, (u) => premium(this.env, u)); }
-  async roles(discordId, roles) { await migrate(this.env); return botRoles(this.env, discordId, roles); }
-  async rolesDue() { await migrate(this.env); return rolesDue(this.env, (u) => premium(this.env, u)); }
-  async roleDone(discordId, role, on) { await migrate(this.env); return roleDone(this.env, discordId, role, on); }
-  async weekBest() { await migrate(this.env); return weekBest(this.env); }
+  async link(code, discordId, name, roles) { await setUp(this.env, this.ctx); return botLink(this.env, code, discordId, name, roles, (u) => premium(this.env, u)); }
+  async roles(discordId, roles) { await setUp(this.env, this.ctx); return botRoles(this.env, discordId, roles); }
+  async rolesDue() { await setUp(this.env, this.ctx); return rolesDue(this.env, (u) => premium(this.env, u)); }
+  async roleDone(discordId, role, on) { await setUp(this.env, this.ctx); return roleDone(this.env, discordId, role, on); }
+  async weekBest() { await setUp(this.env, this.ctx); return weekBest(this.env); }
 }
 
 const app = {
@@ -3303,10 +3262,7 @@ const app = {
           { headers: { "content-type": "text/html; charset=utf-8" } });
       // /health and /health/db answer before the table setup (schema.js)
       if (EARLY_ROUTES[route]) return await EARLY_ROUTES[route](req, env, ctx);
-      // the setup belongs to every visitor waiting for it: it goes on when the one who started it leaves
-      const ready = migrate(env);
-      if (ctx && ctx.waitUntil) ctx.waitUntil(ready.catch(() => { /* said by the one who waits for it */ }));
-      await ready;
+      await setUp(env, ctx);
       if (ROUTES[route]) return await ROUTES[route](req, env, url, ctx);
       const sm = url.pathname.match(new RegExp(`^/s/(${SHARE_NAME})(\\.mp4|\\.jpg|\\.jpeg|\\.png|\\.webp)?/?$`, "i"));
       if (sm && (req.method === "GET" || req.method === "HEAD")) return await serveShare(req, env, sm[1].toLowerCase(), (sm[2] || "").toLowerCase(), ctx);

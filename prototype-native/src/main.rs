@@ -55,6 +55,7 @@ mod ed_session; // 15 Dec 2026: one editor export at a time; its end closes only
 mod ed_snap; // 6 Dec 2026: editor stage - snap guides and the Centre buttons
 mod ed_tracks; // 7 Dec 2026: editor export keeps the separate sound tracks; MP4 sound-track count
 mod ed_play; // 6 Dec 2026: editor play head - Space no longer jumps to the end, drags seek without lag
+mod ed_logo; // no logo over the one an edited clip has already
 mod ed_lanes; // 6 Dec 2026: editor lanes - empty video lanes, drop a piece in any lane, boxes in the text lanes
 mod ed_clipboard; // editor Ctrl+C / Ctrl+V of texts, captions, boxes and layers
 mod ed_capmove; // 3 Dec 2026: captions list - drag a caption to another place in the order
@@ -72,6 +73,7 @@ mod lib_del; // Echo's delete dialogs + progress
 mod lib_prefs; // remembered sort / view / filters, "Longest" probes lengths
 mod lib_thumbs; // 10 Nov: card pictures that were never made (black card)
 mod lib_merge; // folder right-click "Merge into …"
+mod shutout; // Echo may not write into the clips folder: the status card and the message
 mod diskwatch; // room on the buffer / clips drive (warning on the status card)
 mod drop; // drag and drop files onto the window (import / editor)
 mod pcstart; // Start with your PC, on for new installs

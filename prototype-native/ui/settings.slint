@@ -11,7 +11,7 @@ import { FxLayer } from "lib_fx.slint"; // 11 Nov 2026: the background effect be
 import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
 import { EdgeLight } from "edgelight.slint"; // the soft light on a menu's top edge
 import { CardBox } from "cardlook.slint"; import { Inv, InviteBadges, InviteHide, InviteLink } from "invite.slint"; // the share link's card, the invite badges and link
-import { SegBox, SegPart } from "segs.slint"; // choice rows as one box cut into flat parts
+import { VoiceName, VoiceMeter } from "voice_rows.slint"; import { SegBox, SegPart } from "segs.slint"; // choice rows as one box cut into flat parts
 
 export struct SOpt {
     value: string,
@@ -608,7 +608,8 @@ export component RowView inherits TouchArea {
                     Text { text: root.r.label; font-size: T.fs-m; font-weight: 600 + T.fw; color: T.text; }
                     InviteHide { over: root.has-hover; }
                 }
-                if root.r.label != "" && root.r.key != "invites": Text {
+                if root.r.kind == "voice": VoiceName { say: root.r.label; edit => { S.act(root.r.act); } }
+                if root.r.label != "" && root.r.key != "invites" && root.r.kind != "voice": Text {
                     text: root.r.label;
                     font-size: T.fs-m;
                     font-weight: 600 + T.fw;
@@ -742,7 +743,7 @@ export component RowView inherits TouchArea {
                 toggled(v) => { S.set(root.r.key2, v ? "true" : "false"); }
             }
             // a sound: which one, hear it, on or off
-            if root.r.kind == "sound": SSelect {
+            if root.r.kind == "sound" || (root.r.kind == "voice" && root.r.key != ""): SSelect {
                 y: (parent.height - self.height) / 2;
                 opts: root.r.opts;
                 value: root.r.value;
@@ -755,7 +756,7 @@ export component RowView inherits TouchArea {
                 tip: Tr.t("Preview");
                 clicked => { S.act(root.r.act); }
             }
-            if root.r.kind == "sound": SSwitch {
+            if root.r.kind == "sound" || (root.r.kind == "voice" && root.r.key != ""): SSwitch {
                 y: (parent.height - self.height) / 2;
                 on: root.r.on;
                 toggled(v) => { S.set(root.r.key, v ? "true" : "false"); }
@@ -898,6 +899,7 @@ export component RowView inherits TouchArea {
             }
         }
         }
+        if root.r.key == "voice_meter": VoiceMeter { mic: root.r.value; audio => { S.pick("audio"); } }
         if root.r.key == "invites" && Inv.link-room: Rectangle { height: 54px; InviteLink { x: 0; y: 12px; width: min(parent.width, 460px); } }
         // Echo's #megarow - the login fields + Connect under the title / help (was one dialog per field)
         if root.r.kind == "login": HorizontalLayout {

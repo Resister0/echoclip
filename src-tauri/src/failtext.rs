@@ -24,6 +24,8 @@ const BAD: &[&str] = &[
 const AFTER: &[&str] = &[
     r"ffmpeg quit with exit code", r"ffmpeg stopped reading", r"Error opening output", r"Error while opening encoder",
     r"Could not open encoder", r"Conversion failed", r"Task finished with error", r"Terminating thread", r"Nothing was written",
+    // Echo's own capture ended, so the pipe ffmpeg reads was gone (an RX 7900 XT, 30 Dec 2026)
+    r"Error opening input",
 ];
 
 fn bad(line: &str) -> bool {
@@ -142,6 +144,9 @@ mod tests {
             "cpu: [h264_amf] CreateComponent(AMFVideoEncoderVCE_AVC) failed with error 30");
         assert_eq!(one_reason("gpu: pipe:: Invalid data found when processing input / ffmpeg quit with exit code -1094995529 / gpu: ffmpeg stopped reading after 3 frames (41 KB sent)"),
             "gpu: pipe:: Invalid data found when processing input");
+        // the capture found no monitor, and ffmpeg then misses its pipe
+        assert_eq!(one_reason("gpu: gpu: failed: No monitor found / [in#1] Error opening input: No such file or directory / Error opening input file <path>"), "gpu: failed: No monitor found");
+        assert_eq!(one_reason("gpu: Error opening input file <path>"), "gpu: Error opening input file <path>", "all there is");
         // nothing better
         assert_eq!(one_reason("cpu-qsv: ffmpeg quit with exit code -1073741819"), "cpu-qsv: ffmpeg quit with exit code -1073741819");
         assert_eq!(one_reason("cpu: no error text"), "cpu: no error text");

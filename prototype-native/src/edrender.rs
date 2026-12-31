@@ -1215,7 +1215,8 @@ impl Editor {
         }
         // 9 Nov: the Echo watermark (Settings > Watermark; off = none) like Echo's render_edit - same
         // filter from Echo's own recorder.rs, sized to the output height, after texts / scaling, before the colour fix. Not in a clip that keeps its place in the library
-        if let Some(wm) = crate::rec_core::rec().filter(|_| preset != "over").and_then(|r| r.watermark_graph(&last, "vwm", out_h.filter(|&oh| oh >= 240).unwrap_or(h))) {
+        // Nor over the one that is in the videos already (ed_logo.rs)
+        if let Some(wm) = crate::rec_core::rec().filter(|_| preset != "over" && !self.logo_inside(preset, w, h).enough).and_then(|r| r.watermark_graph(&last, "vwm", out_h.filter(|&oh| oh >= 240).unwrap_or(h))) {
             g.push(wm);
             last = "vwm".into();
         }
@@ -1431,6 +1432,8 @@ pub fn probe_fps(ff: &Path, clip: &Path) -> u32 {
 pub struct ExportPlan {
     pub ff: PathBuf,
     pub src: PathBuf,
+    /// the clip's own logo can still be seen (ed_logo.rs)
+    pub logo: bool,
     /// other files the edit uses (Media, then stickers) - ffmpeg inputs 1.., with their own input options
     pub inputs: Vec<(Vec<String>, PathBuf)>,
     pub out: PathBuf,
@@ -1584,7 +1587,7 @@ impl Editor {
             gp += &format!(";[{lp}]nullsink");
         }
         let dir = self.clip.parent().map(|d| d.to_path_buf()).unwrap_or_default();
-        let stem = self.clip.file_stem().unwrap_or_default().to_string_lossy().to_string();
+        let stem = crate::ed_session::export_stem(&self.clip, self.opened_as.as_deref());
         let out = (1..).map(|n| dir.join(if n == 1 { format!("{stem} (edit).mp4") } else { format!("{stem} (edit {n}).mp4") })).find(|p| !p.exists()).unwrap();
         let mut inputs: Vec<(Vec<String>, PathBuf)> = self.other_files().into_iter().map(|f| (vec![], PathBuf::from(f))).collect();
         if let Some(miss) = inputs.iter().find(|p| !p.1.exists()) {
@@ -1608,7 +1611,7 @@ impl Editor {
         for r in self.export_reads(1 + inputs.len()).again {
             inputs.push((crate::ed_inputs::Reads::args(&r), r.src.map_or_else(|| self.clip.clone(), PathBuf::from)));
         }
-        Ok(ExportPlan { ff: ff.to_path_buf(), src: self.clip.clone(), inputs, out, graph_ass, graph_plain: (gp, lp), ass_file, ass_text, audio, total, kbps, sized, revs, sound, seek: self.export_seek(), tracks: self.kept_tracks(preset, has_audio) })
+        Ok(ExportPlan { ff: ff.to_path_buf(), src: self.clip.clone(), logo: self.logo_inside(preset, w, h).some, inputs, out, graph_ass, graph_plain: (gp, lp), ass_file, ass_text, audio, total, kbps, sized, revs, sound, seek: self.export_seek(), tracks: self.kept_tracks(preset, has_audio) })
     }
 }
 
@@ -1649,6 +1652,7 @@ pub fn run_export(plan: &ExportPlan, progress: &dyn Fn(f64), log: &dyn Fn(String
             }
         }
         c.args(venc).args(["-color_range", "tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"]);
+        c.args(echo_core::recorder::wmark::note(plan.logo || graph.contains("[vwm]")));
         c.args(["-movflags", "+faststart", "-progress", "pipe:1", "-nostats", "-f", "mp4"]).arg(&tmp_out);
         }
         c.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());

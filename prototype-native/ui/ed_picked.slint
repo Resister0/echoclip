@@ -1,0 +1,24 @@
+// What a selected thing on the editor's timeline looks like: a white line all round and a white end on each side, like the trim ends in the
+// player (30 Dec 2026; it had the theme's colour before). A light theme gets its dark text colour, white can't be seen on it.
+import { T } from "theme.slint";
+
+component End inherits Rectangle {
+    in property <color> c;
+    width: 10px;
+    background: root.c;
+    // the short line to hold on to
+    Rectangle { width: 2px; height: min(16px, parent.height * 0.4); border-radius: self.width / 2; background: T.bg.with-alpha(0.45); }
+}
+
+export component Picked inherits Rectangle {
+    in property <bool> ends: true;      // off where a piece can't be made longer (a freeze frame, played backwards)
+    in property <length> radius;
+    property <color> c: T.text.to-hsv().value > 0.6 ? white : T.text;
+    Rectangle {
+        border-radius: root.radius;
+        clip: true;
+        if root.ends: End { x: 0; c: root.c; }
+        if root.ends: End { x: parent.width - self.width; c: root.c; }
+    }
+    Rectangle { border-radius: root.radius; border-width: 2px; border-color: root.c; }
+}

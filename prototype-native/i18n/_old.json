@@ -882,5 +882,11 @@
  "Exact",
  "Frame-exact start (re-encodes, a bit slower)",
  "Best this week",
- "Best this month"
+ "Best this month",
+ "The clip couldn't be written - Windows' ransomware protection (Controlled folder access) may be blocking Echo. Allow EchoClip.exe and ffmpeg.exe in Windows Security, or pick another clips folder",
+ "Say \"Echo clip it\" or \"Echo clip that\" to save a clip, also in VR. Works even if your voice isn't in your clips. The first time, Echo downloads a small speech model (~45 MB).",
+ "How much of what you just played this hotkey saves. Type 90, 1:30 or 1m 30s, for example. It can be from 10 seconds to 30 minutes.",
+ "✓ Heard \"{}\". Echo Clip It works.",
+ "× Heard \"{}\", which isn't the command. Try \"Echo clip it\".",
+ "Listening… say \"Echo clip it\" or \"Echo clip that\""
 ]

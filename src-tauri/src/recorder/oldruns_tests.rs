@@ -64,6 +64,7 @@ fn record(dir: &Path, k: &Kind, secs: u32) -> bool {
     let mut c = Command::new("ffmpeg");
     c.args(["-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", &v, "-f", "lavfi", "-i", &a, "-map", "0:v", "-map", "1:a", "-map", "1:a", "-map", "1:a"]);
     c.args(["-c:v", k.codec, "-g", "120", "-pix_fmt", "yuv420p", "-preset", if av1 { "12" } else { "ultrafast" }]);
+    if av1 { c.args(["-svtav1-params", "lp=2"]); }
     if !av1 {
         c.args(["-bf", "0", "-keyint_min", "120", "-sc_threshold", "0"]);
     }
@@ -110,7 +111,7 @@ fn again(c: &Command) -> Command {
 fn look(clip: &Path) -> (usize, String, Vec<f64>) {
     let run = |args: &[&str]| Command::new("ffmpeg").args(["-nostdin", "-v", "error", "-i"]).arg(clip).args(args).arg("-").output().unwrap();
     // counted on the clip's own times: on a grid of 1/60 s ffmpeg complains about a clip whose second recording begins half a picture later
-    let all = run(&["-map", "0:v", "-vf", "scale=1:1,format=gray", "-fps_mode", "passthrough", "-enc_time_base", "-1", "-f", "rawvideo"]);
+    let all = run(&["-map", "0:v", "-vf", "scale=1:1,format=gray", "-fps_mode", "passthrough", "-enc_time_base", "1:90000", "-f", "rawvideo"]);
     // the picture a thousand times a second, the sound 8000 times
     let v = run(&["-map", "0:v", "-vf", "scale=1:1,format=gray,fps=1000", "-f", "rawvideo"]).stdout;
     let a: Vec<i32> = run(&["-map", "0:a:0", "-ac", "1", "-ar", "8000", "-af", "aresample=async=1:first_pts=0", "-f", "s16le"]).stdout

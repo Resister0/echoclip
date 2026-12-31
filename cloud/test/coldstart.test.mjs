@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { existsSync, readFileSync } from "node:fs";
-import { d1 } from "./testsite.mjs";
+import { d1, testSite } from "./testsite.mjs";
 
 const LOST = "D1_ERROR: Network connection lost.", PATHS = ["/me", "/games", "/app/community", "/update/linux/x86_64/2.0.62", "/clips", "/u/nobody"];
 let copy = 0;
@@ -49,3 +49,11 @@ test("a database that doesn't answer isn't a missing table: the setup doesn't st
   assert.ok((await s.get("/games")).status < 500); await s.settle();
   assert.deepEqual(seen.filter((q) => /PRAGMA|CREATE TABLE/.test(q)), []);
 }));
+
+// 30 Dec 2026: the visitor who starts the setup may leave (a refresh). Then the server drops what they were waiting for, unless it was told to go on
+test("sonela.app's and the bot's calls keep the setup going when the caller leaves, like every page here", async () => {
+  const s = await testSite(), { HubStats } = await import("../src/index.js"), kept = [];
+  assert.equal(await new HubStats({ waitUntil: (p) => kept.push(p) }, s.env).isAdmin("adm_" + "0".repeat(64)), false);
+  assert.equal(kept.length, 1);
+  assert.doesNotMatch(readFileSync(new URL("../src/index.js", import.meta.url), "utf8"), /migrate\(this\.env\)/);
+});

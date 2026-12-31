@@ -128,7 +128,7 @@ pub fn fit_to_size(ff: &dyn Fn() -> Command, src: &Path, tmp: &Path, out: &Path,
             let up = if vaapi { ",format=nv12,hwupload" } else { "" };
             match wm(th) {
                 // the watermark graph ends in its named pad: the upload to the graphics card goes after it
-                Some(w) => { c.args(["-vf", &format!("[in]{}[v0];{w}{}", vf.join(","), if vaapi { ";[out]format=nv12,hwupload" } else { "" })]); }
+                Some(w) => { c.args(["-vf", &format!("[in]{}[v0];{w}{}", vf.join(","), if vaapi { ";[out]format=nv12,hwupload" } else { "" })]).args(super::wmark::note(true)); }
                 None => { c.args(["-vf", &format!("{}{up}", vf.join(","))]); }
             }
             // every picture keeps its own time, as in the Echo Cloud copy (copyguess.rs): ffmpeg put them on even steps, up to 6 ms off. A
@@ -500,7 +500,8 @@ impl Recorder {
         let fit = super::fitshape::Fit::new(st.fit_res, st.fit_fps);
         let sig = super::fitshape::sig_with(shrink_sig(&src, &src_meta), fit);
         // and one with another watermark (22 Dec 2026: after switching it off, the copy with the logo was handed out)
-        let sig = super::wmark::sig_with(sig, &super::wmark::tag(&st.watermark_style, st.watermark_size));
+        let marked = super::wmark::in_picture(&src);
+        let sig = super::wmark::sig_with(sig, &if marked { "off".into() } else { super::wmark::tag(&st.watermark_style, st.watermark_size) });
         let sig_file = PathBuf::from(format!("{}.sig", out.to_string_lossy()));
         if let (Ok(m), Ok(sm)) = (fs::metadata(&out), src_meta.modified()) {
             // older copies could have broken (too dark) colours: only reuse ones tagged BT.709
@@ -520,7 +521,7 @@ impl Recorder {
             return Err("could not read the clip length".into());
         }
         let (_w, h, audio) = self.probe(&src);
-        let wm = |th: u32| self.watermark_graph("v0", "out", th);
+        let wm = |th: u32| (!marked).then(|| self.watermark_graph("v0", "out", th)).flatten();
         fit_to_size(&super::save::ffmpeg_copy, &src, &shrink_tmp(&out), &out, limit, dur, h, audio, &FIT_ENCS, &wm, fit, progress)?;
         let _ = fs::write(&sig_file, &sig);
         Ok(out.to_string_lossy().into())

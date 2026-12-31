@@ -90,6 +90,18 @@ pub fn may_replace(clip: &Path, other_files: &[String]) -> bool {
     other_files.is_empty() && clip.extension().is_some_and(|e| e.eq_ignore_ascii_case("mp4"))
 }
 
+/// What an export is named after: the export whose project was opened ("Jennings" gives "Jennings (edit)"), else the clip itself. It took the
+/// recording's name every time, and an export renamed by hand looked like it had never been made again (31 Dec 2026)
+pub fn export_stem(clip: &Path, opened: Option<&str>) -> String {
+    opened.map(base).filter(|n| !n.is_empty()).map_or_else(|| clip.file_stem().unwrap_or_default().to_string_lossy().into_owned(), String::from)
+}
+
+/// "x (edit)" and "x (edit 2)" are one more export of x: a single ending comes off
+pub fn base(stem: &str) -> &str {
+    let end = stem.strip_suffix(')').and_then(|s| s.rsplit_once(" (edit"));
+    end.filter(|(_, n)| n.is_empty() || n.strip_prefix(' ').is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))).map_or(stem, |(x, _)| x)
+}
+
 /// the export is done but the editor stays: the note that says where it went (Discord: put on the clipboard now)
 pub fn kept_open_note(out: &Path, dc: bool) -> String {
     let name = out.file_stem().unwrap_or_default().to_string_lossy().into_owned();
@@ -105,6 +117,18 @@ pub fn kept_open_note(out: &Path, dc: bool) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_export_is_named_after_the_one_that_was_opened() {
+        let clip = Path::new("/c/FiveM 2026-12-30.mp4");
+        assert_eq!(export_stem(clip, None), "FiveM 2026-12-30", "the clip itself was opened");
+        assert_eq!(export_stem(clip, Some("Jennings")), "Jennings", "an export with a name of its own");
+        assert_eq!(export_stem(clip, Some("FiveM 2026-12-30 (edit 12)")), "FiveM 2026-12-30", "as before: the next number, no second ending");
+        assert_eq!(["a (edit)", "a (edit) (edit)", "a (edit 2b)", "a (edited)", "a (trim)", "(edit)"].map(base), ["a", "a (edit)", "a (edit 2b)", "a (edited)", "a (trim)", "(edit)"]);
+        let mut e = crate::editor::Editor::new(clip.into(), "x".into(), 10.0, 64, 64);
+        e.opened_as = Some("Jennings".into());
+        assert_eq!(e.with_proj(e.p.clone()).opened_as, e.opened_as, "the highlighted part has the same name");
+    }
 
     #[test]
     fn only_an_edit_of_one_mp4_may_take_its_place() {

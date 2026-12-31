@@ -52,7 +52,7 @@ fn pictures(root: &Path, c: &Case) -> Option<Vec<Vec<u8>>> {
     cmd.args(["-v", "error", "-y", "-f", "lavfi", "-i", &src, "-pix_fmt", "yuv420p", "-c:v", enc, "-bf", "0", "-g", &g, "-keyint_min", &g]);
     match c.codec {
         "hevc" => cmd.args(["-preset", "ultrafast", "-x265-params", "log-level=none:bframes=0:repeat-headers=1"]),
-        "av1" => cmd.args(["-preset", "12"]),
+        "av1" => cmd.args(["-preset", "12", "-svtav1-params", "lp=2"]),
         _ => cmd.args(["-preset", "ultrafast", "-x264-params", "repeat-headers=1"]),
     };
     if !cmd.args(["-f", raw]).arg(&es).stderr(Stdio::null()).status().is_ok_and(|s| s.success()) {

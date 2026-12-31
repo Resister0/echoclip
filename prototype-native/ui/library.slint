@@ -1063,7 +1063,8 @@ component CardButtons inherits HorizontalLayout {
                 width: 0px;
                 height: 0px;
                 focus-changed-event => {
-                    if (!self.has-focus) {
+                    // (typing a name for the link takes the keys too, the menu stays)
+                    if (!self.has-focus && !Cm.typing) {
                         Lib.menu-closing = true;
                     }
                 }
