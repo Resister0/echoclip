@@ -84,3 +84,15 @@ test("the logo moves again each time the clip plays from its start, and only the
   v.paused = false; v.say("playing");
   assert.equal(moved, 2, "now it plays");
 });
+
+// The site enlarges itself on big screens (--z). A second fullscreen rule with a plain 100vh came last and won: the video was up to 1.6 times as
+// tall as the screen, and a 5:4 or 4:3 clip lost its top and bottom (31 Dec 2026)
+test("fullscreen divides the screen's height by the page's zoom, in every rule", async () => {
+  const { PLAYER_CSS } = await import("../src/playercss.js");
+  const rules = [...PLAYER_CSS.matchAll(/([^{}]*full-?screen[^{}]*)\{([^}]*)\}/g)].filter((m) => /video/.test(m[1]));
+  assert.ok(rules.length >= 1);
+  for (const [, , body] of rules) {
+    assert.match(body, /object-fit:contain/);
+    for (const h of body.matchAll(/(?:^|;)height:([^;]*)/g)) assert.match(h[1], /var\(--z/);
+  }
+});

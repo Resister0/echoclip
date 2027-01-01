@@ -118,6 +118,8 @@ pub struct Settings {
     /// "Echo Clip It" (18 Dec 2026): saying "Echo clip it" / "Echo clip that" in the mic saves a clip like a key
     /// (voicecmd/)
     pub voice_clip: bool,
+    /// what to say for it, each with its length; empty = the phrases Echo comes with (voicecmd/phrases.rs)
+    pub voice_phrases: Vec<crate::voicecmd::VoicePhrase>,
     /// screenshot hotkey ("" = off)
     pub screenshot_key: String,
     /// hotkey that drops a bookmark into the buffer ("" = off)
@@ -204,6 +206,8 @@ pub struct Settings {
     pub codec: String,
     /// where the replay buffer is kept: "drive" or "memory" (membuf.rs)
     pub buffer_in: String,
+    /// a folder on another drive for it, "" = Echo's usual one (bufplace.rs)
+    pub buffer_dir: String,
     /// cloud library: "" (off), "pcloud" or "mega" (login lives in %APPDATA%\\Clipper\\rclone\\echo.conf)
     pub cloud: String,
     /// cloud accounts (rclone remotes acc_<id> in echo.conf); "echo" is an alias (1) or union (2+) over them
@@ -380,6 +384,7 @@ impl Default for Settings {
             caption_model: "base".into(),
             caption_lang: "auto".into(),
             voice_clip: false,
+            voice_phrases: vec![],
             // Linux: Shift+F10 opens context menus in GTK/KDE apps and clashed with the developer's screenshot tool
             screenshot_key: if cfg!(target_os = "linux") { "Alt+F12" } else { "Shift+F10" }.into(),
             shot_key_v: 1,
@@ -483,6 +488,7 @@ impl Default for Settings {
             capture: "screen".into(),
             codec: "h264".into(),
             buffer_in: "drive".into(),
+            buffer_dir: String::new(),
             update_channel: String::new(),
             channel_pass: String::new(),
             rec_resolution: String::new(),
@@ -793,7 +799,8 @@ impl Settings {
 
     /// Longest clip any hotkey can ask for = how much the buffer must hold.
     pub fn buffer_seconds(&self) -> u32 {
-        self.hotkeys.iter().map(|h| h.seconds).max().unwrap_or(30).clamp(10, 1800)
+        let said = self.voice_phrases.iter().filter(|p| self.voice_clip && p.on).map(|p| p.seconds);
+        self.hotkeys.iter().map(|h| h.seconds).chain(said).max().unwrap_or(30).clamp(10, 1800)
     }
 
     /// The replay buffer while Record runs with its own settings: clips still work, but the buffer takes no more space
@@ -875,6 +882,7 @@ impl Settings {
             || self.capture != new.capture
             || self.codec != new.codec
             || self.buffer_in != new.buffer_in
+            || (self.buffer_dir != new.buffer_dir && new.buffer_in != "memory")
             || self.buffer_seconds() != new.buffer_seconds()
     }
 
@@ -1221,6 +1229,19 @@ mod recording_tests {
         assert_eq!(s.rec_buffer_seconds(), 150);
         s.hotkeys[0].seconds = 20;
         assert_eq!(s.rec_buffer_seconds(), 20, "never longer than the clip buffer");
+    }
+
+    #[test]
+    fn a_phrase_longer_than_the_keys_has_room_in_the_buffer() {
+        let mut s = Settings { voice_clip: true, ..Default::default() };
+        let keys = s.buffer_seconds();
+        s.voice_phrases = vec![crate::voicecmd::VoicePhrase { say: "save the round".into(), seconds: 600, on: true }];
+        assert_eq!(s.buffer_seconds(), 600);
+        s.voice_phrases[0].on = false;
+        assert_eq!(s.buffer_seconds(), keys, "a phrase that is off");
+        s.voice_phrases[0].on = true;
+        s.voice_clip = false;
+        assert_eq!(s.buffer_seconds(), keys, "Echo doesn't listen");
     }
 
     #[test]

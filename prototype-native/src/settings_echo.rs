@@ -29,7 +29,7 @@ impl Store {
             sub: "Pauses while another window is in front. Not in the player and the editor.".into(),
             value: fx,
             on2: still,
-            opts: vec![opt("", "Off"), opt("snow", "Snow"), opt("stars", "Stars"), opt("fireflies", "Fireflies"), opt("embers", "Embers"), opt("leaves", "Leaves"), opt("rain", "Rain")],
+            opts: vec![opt("", "Off"), opt("snow", "Snow"), opt("stars", "Stars"), opt("fireflies", "Fireflies"), opt("embers", "Embers"), opt("leaves", "Leaves"), opt("rain", "Rain"), opt("confetti", "Confetti")],
             ..Default::default()
         };
         let moves = R { kind: "seg", key: "motion".into(), label: "Animations".into(), sub: crate::motion::hint(), value: crate::motion::pick(), opts: crate::motion::PICKS.iter().map(|(v, l)| opt(v, l)).collect(), col: true, ..Default::default() };

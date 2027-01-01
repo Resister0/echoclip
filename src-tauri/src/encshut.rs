@@ -45,15 +45,15 @@ fn clock() -> u64 {
 /// program that is going down can ask too.
 #[cfg(windows)]
 pub fn moment() -> Option<&'static str> {
-    said(ENDING.load(SeqCst), clock().saturating_sub(ENDED.load(SeqCst)), ALIVE.load(SeqCst))
+    said(ENDING.load(SeqCst), clock().saturating_sub(ENDED.load(SeqCst)), ALIVE.load(SeqCst), crate::encsteps::doing())
 }
 
 #[cfg_attr(not(windows), allow(dead_code))]
-fn said(ending: usize, since: u64, alive: usize) -> Option<&'static str> {
+fn said(ending: usize, since: u64, alive: usize, doing: &'static str) -> Option<&'static str> {
     match () {
         _ if ending > 0 => Some("while an encoder was shut down"), // English for everybody
         _ if since < SOON => Some("right after an encoder ended"), // English for everybody
-        _ if alive > 0 => Some("while an encoder ran"), // English for everybody
+        _ if alive > 0 => Some(doing),
         _ => None,
     }
 }
@@ -226,6 +226,7 @@ mod win {
     impl Ender {
         pub fn new(mft: IMFTransform, nvidia: bool, log: fn(&str)) -> Self {
             ALIVE.fetch_add(1, SeqCst);
+            crate::encsteps::setup();
             Ender { mft, nvidia, fed: AtomicBool::new(false), log }
         }
 
@@ -356,10 +357,10 @@ mod tests {
 
     #[test]
     fn a_crash_says_what_the_encoder_was_doing() {
-        assert_eq!(said(1, u64::MAX, 1), Some("while an encoder was shut down"), "the next one may run already");
-        assert_eq!(said(0, 40, 1), Some("right after an encoder ended"));
-        assert_eq!(said(0, SOON, 1), Some("while an encoder ran"));
-        assert_eq!(said(0, u64::MAX, 0), None, "none in this run");
+        assert_eq!(said(1, u64::MAX, 1, "x"), Some("while an encoder was shut down"), "the next one may run already");
+        assert_eq!(said(0, 40, 1, "x"), Some("right after an encoder ended"));
+        assert_eq!(said(0, SOON, 1, "while an encoder ran (frame in)"), Some("while an encoder ran (frame in)"));
+        assert_eq!(said(0, u64::MAX, 0, "x"), None, "none in this run");
     }
 
     /// the encoder is held by its Ender before anything can fail, and the Ender goes before the rest of the encoder

@@ -1,4 +1,4 @@
-//! Rows of the Settings page that have a file of their own: Echo with administrator rights (Windows), Echo Clip It.
+//! Rows of the Settings page that have a file of their own: Echo with administrator rights (Windows), the replay buffer.
 use super::*;
 
 impl Store {
@@ -58,7 +58,7 @@ impl Store {
     /// The size goes by the average on Windows (smart bitrate) and by the full bitrate on Linux, like the size of a clip; the
     /// memory has to be enough for the highest bitrate.
     fn buffer_size(&self) -> (u32, String, bool) {
-        let secs = self.hotkeys().iter().filter_map(|h| h["seconds"].as_u64()).max().unwrap_or(30).clamp(10, 1800) as u32;
+        let secs = self.longest() as u32;
         let (mbps, tracks, codec) = (self.n("bitrate_mbps"), if self.b("app_tracks") { 7 } else { 3 }, self.s("codec"));
         let need = echo_core::diskcheck::buffer_need(secs, mbps as u32, tracks, &codec);
         let room = echo_core::recorder::membuf::ram().is_some_and(|(total, _)| echo_core::recorder::membuf::fits(need, total));
@@ -85,18 +85,24 @@ impl Store {
         r
     }
 
-    /// Settings > Hotkeys, Echo Clip It: the switch with its test (voicetest.rs), which says here what Echo heard
-    pub(super) fn voice_row(&self) -> R {
-        let mut r = self.sw(
-            "voice_clip",
-            "Echo Clip It",
-            "Say \"Echo clip it\" or \"Echo clip that\" to save a clip, also in VR. Works even if your voice isn't in your clips. The first time, Echo downloads a small speech model (~45 MB).",
-        );
-        (r.btn, r.act) = ("Test".into(), "voicetest".into());
-        if !self.voice_test.is_empty() {
-            r.sub = self.voice_test.clone();
+    /// Under it: which drive. Not with Memory
+    pub(super) fn buffer_drive_row(&self) -> Option<R> {
+        if self.s("buffer_in") == "memory" && self.buffer_size().2 {
+            return None;
         }
-        r
+        let dir = self.s("buffer_dir");
+        let sub = if dir.is_empty() {
+            crate::i18n::tr("On your system drive. Choose a folder on another drive to spare it the writing.")
+        } else if echo_core::bufplace::missed().is_some() {
+            crate::i18n::tr_all(&[dir.clone(), " · ".into(), "Can't be used right now, so the buffer is in its usual folder.".into()])
+        } else {
+            dir.clone()
+        };
+        let mut r = self.button("Drive for the replay buffer", &sub, "Choose…", "pickbuffer");
+        if !dir.is_empty() {
+            (r.btn2, r.act2) = ("Reset".into(), "bufferreset".into());
+        }
+        Some(r)
     }
 
     /// The setup's Auto-clips step: a switch per game (autopick.rs)
@@ -148,6 +154,18 @@ mod tests {
         assert_eq!((s.buffer_row().sub.contains(&said), all(&s).contains("drive")), (room, false));
     }
 
+    #[test]
+    fn the_drive_stands_under_the_choice_and_only_for_a_drive() {
+        let mut s = store();
+        let r = s.buffer_drive_row().unwrap();
+        assert!(r.sub.starts_with("On your system drive") && r.btn2.is_empty());
+        s.v.insert("buffer_dir".into(), Value::String("/mnt/games".into()));
+        let r = s.buffer_drive_row().unwrap();
+        assert_eq!((r.sub.as_str(), r.act2.as_str()), ("/mnt/games", "bufferreset"));
+        s.v.insert("buffer_in".into(), Value::String("memory".into()));
+        assert_eq!(s.buffer_drive_row().is_none(), s.buffer_size().2);
+    }
+
     fn store() -> Store {
         let file = std::env::temp_dir().join(format!("echo-rows-test-{}.json", std::process::id()));
         let _ = std::fs::remove_file(&file);
@@ -163,13 +181,5 @@ mod tests {
         s.v.insert("run_as_admin".into(), Value::Bool(true));
         let r = s.admin_rows();
         assert!(r[0].on && r[1].dep && !r[1].why.is_empty(), "nothing to restart for when Echo always has the rights");
-    }
-
-    #[test]
-    fn echo_clip_it_is_off_and_the_test_says_what_it_heard() {
-        let mut s = store();
-        assert!(!s.voice_row().on);
-        s.voice_test = "× Heard nothing".into();
-        assert_eq!(s.voice_row().sub.as_str(), "× Heard nothing");
     }
 }

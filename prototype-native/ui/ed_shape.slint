@@ -1,0 +1,156 @@
+// The "Crop" menu in the editor's top bar: the shapes a video can be cut to, and two boxes for a shape of one's own
+// (src/editor/ed_shape.rs). What's picked goes to Rust as "shape:4:5", "shape:" is the whole picture.
+import { T, MenuIn, Ic, Icon } from "theme.slint";
+import { EdgeLight } from "edgelight.slint";
+import { Over } from "over.slint";
+import { Focus } from "focus.slint";
+import { Tr } from "i18n.slint";
+
+export global EdShape {
+    in property <string> name;      // "9:16", "" = the whole picture
+    in property <float> own: 1.778; // the clip's own width / height, for the little drawing
+    in property <bool> tiktok;      // TikTok's 9:16 is cut where the frame stands, else in the middle
+    in-out property <bool> open;
+}
+
+// a shape as a small outline, 16 px at its longer side
+component Mini inherits Rectangle {
+    in property <float> ratio;
+    width: 18px;
+    Rectangle {
+        width: max(5px, root.ratio >= 1 ? 16px : 16px * root.ratio);
+        height: max(5px, root.ratio >= 1 ? 16px / root.ratio : 16px);
+        border-radius: 2px;
+        border-width: 1.5px;
+        border-color: T.muted;
+    }
+}
+
+component Row inherits Rectangle {
+    in property <string> name;
+    in property <string> note;
+    in property <float> ratio;
+    in property <bool> on;
+    callback clicked;
+    height: 34px;
+    border-radius: T.r-m;
+    background: ta.has-hover ? T.panel2 : transparent;
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 10px;
+        Mini { ratio: root.ratio; }
+        Text { text: root.name; font-size: T.fs-m; font-weight: 600 + T.fw; color: T.text; vertical-alignment: center; }
+        Text { text: root.note; font-size: T.fs-xs; color: T.muted; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+        if root.on: VerticalLayout { alignment: center; Icon { commands: Ic.check; stroke: T.text; width: 15px; height: 15px; } }
+    }
+}
+
+// one side of a shape of one's own
+component Side inherits Rectangle {
+    out property <string> text <=> ti.text;
+    callback done;
+    callback next;
+    public function take() { ti.focus(); ti.select-all(); }
+    width: 52px;
+    height: 30px;
+    border-radius: T.r-m;
+    border-width: 1phx;
+    border-color: ti.has-focus ? T.accent : T.line;
+    background: T.bg;
+    clip: true;
+    ti := TextInput {
+        x: 6px;
+        width: parent.width - 12px;
+        height: parent.height;
+        single-line: true;
+        font-size: T.fs-s;
+        color: T.text;
+        selection-background-color: T.pick;
+        selection-foreground-color: T.on-pick;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        accepted => { root.done(); }
+        key-pressed(e) => {
+            if (e.text == Key.Escape) { EdShape.open = false; Focus.back(); return accept; }
+            if (e.text == Key.Tab || e.text == Key.Backtab || e.text == ":") { root.next(); return accept; }
+            reject
+        }
+    }
+}
+
+export component ShapeMenu inherits Rectangle {
+    in property <length> bx;        // the button, in the window
+    in property <length> by;
+    in property <length> bw;
+    in property <length> bh;
+    in property <length> edge;      // as far right as the menu may go
+    callback pick(string);
+    property <bool> full: a.text != "" && b.text != "";
+    function take(s: string) { EdShape.open = false; root.pick(s); }
+    function custom() { if (root.full) { root.take(a.text + ":" + b.text); } else if (a.text != "") { b.take(); } }
+    // any press outside closes it and goes on to what's under it; on the button it only closes (the button toggles)
+    TouchArea {
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down) {
+                EdShape.open = false;
+                Focus.back(); // one of the boxes may have the keys
+                if (!(self.mouse-x + self.absolute-position.x >= root.bx && self.mouse-x + self.absolute-position.x < root.bx + root.bw
+                    && self.mouse-y + self.absolute-position.y >= root.by && self.mouse-y + self.absolute-position.y < root.by + root.bh)) {
+                    Over.pass(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y, Over.btn-no(e.button));
+                }
+            }
+        }
+    }
+    MenuIn {
+        x: min(root.bx - root.absolute-position.x, root.edge - self.width);
+        y: 54px + self.dy;
+        width: 290px;
+        height: col.preferred-height;
+        background: T.panel;
+        border-radius: T.r-l;
+        border-width: 1phx;
+        border-color: T.line;
+        drop-shadow-blur: 30px;
+        drop-shadow-offset-y: 10px;
+        drop-shadow-color: #000000b0;
+        EdgeLight { radius: parent.border-radius; panel: T.panel; accent: T.accent; }
+        TouchArea { }
+        col := VerticalLayout {
+            padding: 6px;
+            spacing: 2px;
+            Row { name: Tr.t("Original"); ratio: EdShape.own; on: EdShape.name == ""; clicked => { root.take(""); } }
+            for s in [
+                { k: "9:16", r: 0.5625, n: "TikTok, Shorts, Reels" },
+                { k: "4:5", r: 0.8, n: "Instagram" },
+                { k: "1:1", r: 1, n: Tr.t("Square") },
+                { k: "4:3", r: 1.333, n: "" },
+                { k: "16:9", r: 1.778, n: "YouTube" },
+                { k: "21:9", r: 2.333, n: "" },
+            ]: Row { name: s.k; note: s.n; ratio: s.r; on: EdShape.name == s.k; clicked => { root.take(s.k); } }
+            Rectangle {
+                height: 46px;
+                Rectangle { y: 3px; height: 1phx; background: T.line; }
+                HorizontalLayout {
+                    y: 10px;
+                    height: 30px;
+                    padding-left: 10px;
+                    padding-right: 4px;
+                    spacing: 6px;
+                    Text { text: Tr.t("Custom"); font-size: T.fs-m; font-weight: 600 + T.fw; color: T.text; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+                    a := Side { next => { b.take(); } done => { root.custom(); } }
+                    Text { text: ":"; font-size: T.fs-m; color: T.muted; vertical-alignment: center; }
+                    b := Side { next => { a.take(); } done => { root.custom(); } }
+                    Rectangle {
+                        width: 30px;
+                        border-radius: T.r-m;
+                        background: root.full && ok.has-hover ? T.panel2 : transparent;
+                        ok := TouchArea { mouse-cursor: root.full ? pointer : default; clicked => { root.custom(); } }
+                        Icon { commands: Ic.check; stroke: root.full ? T.text : T.dim; width: 16px; height: 16px; }
+                    }
+                }
+            }
+        }
+    }
+}

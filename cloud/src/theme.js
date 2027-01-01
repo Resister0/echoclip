@@ -172,7 +172,9 @@ export function themeCss(t, d) {
   if (p.bg) css += `body{background:${p.bg}}`;
   if (d.bg) {
     const fade = (p.dim / 100).toFixed(2);
-    if (p.full || p.fixed) css += `body{position:relative}.bgclip{${p.fixed ? "position:fixed;inset:0;height:auto" : "bottom:0;height:auto"}}.bgclip:after{background:${withA(p.bg || "#0a0a0a", p.dim / 100)}}`;
+    // behind the whole page = as big as the window and standing still, like in Echo. As high as the page, a wide picture was
+    // blown up until only its middle was left (1 Jan 2027). full and fixed were two switches once and mean the same now
+    if (p.full || p.fixed) css += `body{position:relative}.bgclip{position:fixed;inset:0;height:auto}.bgclip:after{background:${withA(p.bg || "#0a0a0a", p.dim / 100)}}`;
     css += `.bgclip video,.bgclip img{opacity:${(1 - fade * 0.6).toFixed(2)}${p.blur ? `;filter:blur(${p.blur}px);transform:scale(1.04)` : ""}}`;
   }
   const col = t.col;
@@ -278,7 +280,8 @@ export function pageColours(p, pro) {
   const t = themeOf(p), own = COLOR.test(String(p.color || "").toLowerCase()) ? String(p.color).toLowerCase() : "#7c5cff";
   const own2 = pro && COLOR.test(String(p.color2 || "").toLowerCase()) ? String(p.color2).toLowerCase() : "", h = t.head;
   const main = tooDark(h.c1) ? tintOf(t, own) : h.c1;
-  return { main, second: h.c2 || (main === own ? own2 : "") };
+  // the header draws the profile's second colour whenever the look has none, next to a colour of the look too
+  return { main, second: h.c2 || own2 };
 }
 
 /// the ring round the picture and the border of the boxes, with their light, for the strip on that card. The ring and both glows only

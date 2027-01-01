@@ -73,6 +73,9 @@ fn shut(a: &AppWindow) -> bool {
         a.global::<SDrop>().set_open(false);
     } else if a.global::<Cm>().get_open() {
         a.global::<Cm>().set_open(false);
+    } else if a.global::<crate::EdShape>().get_open() {
+        a.global::<crate::EdShape>().set_open(false);
+        back(a);
     } else if a.global::<Ch>().get_open() || a.global::<Su>().get_pick_open() || a.global::<Tour>().get_step() >= 0 {
         // a question, or the tour: nothing to go back to
     } else if a.global::<Su>().get_open() {

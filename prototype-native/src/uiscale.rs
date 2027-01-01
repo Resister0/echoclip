@@ -321,13 +321,37 @@ struct Screen {
     fixed: bool,
 }
 
+/// Where a monitor is and its size, None = it's gone. winit's own `size()` ends Echo on Windows when the monitor went away in the moment
+/// before (error 1461, an RTX 5070 with Windows 11, 31 Dec 2026), and a monitor that goes is exactly when Echo asks
+pub fn rect_of(m: &slint::winit_030::winit::monitor::MonitorHandle) -> Option<(i32, i32, u32, u32)> {
+    #[cfg(windows)]
+    {
+        use slint::winit_030::winit::platform::windows::MonitorHandleExtWindows as _;
+        rect_by_id(m.hmonitor())
+    }
+    #[cfg(not(windows))]
+    Some((m.position().x, m.position().y, m.size().width, m.size().height))
+}
+
+#[cfg(windows)]
+fn rect_by_id(id: isize) -> Option<(i32, i32, u32, u32)> {
+    use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITORINFO};
+    // SAFETY: Windows checks the handle, one that is gone gives 0; the struct is mine and says its size.
+    let r = unsafe {
+        let mut mi: MONITORINFO = std::mem::zeroed();
+        mi.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
+        (GetMonitorInfoW(id as _, &mut mi) != 0).then_some(mi.rcMonitor)?
+    };
+    Some((r.left, r.top, (r.right - r.left) as u32, (r.bottom - r.top) as u32))
+}
+
 fn screen_of(win: &slint::Window) -> Option<Screen> {
     win.with_winit_window(|w| {
-        let m = w.current_monitor();
+        let r = w.current_monitor().and_then(|m| rect_of(&m));
         Screen {
             os: w.scale_factor(),
-            mon: m.as_ref().map(|m| (m.size().width, m.size().height)),
-            rect: m.as_ref().map(|m| (m.position().x, m.position().y, m.size().width, m.size().height)),
+            mon: r.map(|(_, _, w, h)| (w, h)),
+            rect: r,
             pos: w.outer_position().ok().map(|p| (p.x, p.y)),
             fixed: w.is_maximized() || w.fullscreen().is_some(),
         }
@@ -665,5 +689,13 @@ mod tests {
         assert_eq!(capped(1.33, (2560, 1392), 1.0), 1.33); // 1440p maximized
         assert_eq!(capped(0.9, (800, 600), 1.0), 0.9); // 90 % stays
         assert_eq!(capped(1.33, (2000, 1200), 1.25), 1.25); // system 125 %: room counted in its own scale
+    }
+}
+
+#[cfg(all(test, windows))]
+mod gone_monitor {
+    #[test]
+    fn a_monitor_that_is_gone_has_no_size() {
+        assert_eq!(super::rect_by_id(0x7fff_1234), None);
     }
 }

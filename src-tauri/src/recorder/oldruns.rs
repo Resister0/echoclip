@@ -215,6 +215,13 @@ pub(super) fn empty(dir: &Path) {
     }
 }
 
+/// The buffer goes to another folder: nothing of it stays in this one (bufplace.rs)
+pub(crate) fn leave(dir: &Path) {
+    membuf::close(dir);
+    clear(dir);
+    empty(dir);
+}
+
 /// The old pieces go now ("Start fresh after each clip", the privacy key)
 pub(super) fn clear(dir: &Path) {
     let gone = with(dir, |k| k.runs.drain(..).collect::<Vec<_>>());

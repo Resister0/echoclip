@@ -128,7 +128,7 @@ mod tests {
         let ff = || { let mut c = std::process::Command::new("ffmpeg"); c.args(["-hide_banner", "-loglevel", "error", "-y"]).stdout(Stdio::null()).stderr(Stdio::null()); c };
         let ok = |c: &mut std::process::Command| c.status().is_ok_and(|s| s.success());
         let ivf = dir.join("in.ivf");
-        if !ok(ff().args(["-f", "lavfi", "-i", "testsrc2=s=320x240:r=60:d=6", "-c:v", "libsvtav1", "-preset", "12", "-g", "120", "-f", "ivf"]).arg(&ivf)) {
+        if !ok(ff().args(["-f", "lavfi", "-i", "testsrc2=s=320x240:r=60:d=6", "-c:v", "libsvtav1", "-preset", "10", "-svtav1-params", "lp=2", "-g", "120", "-f", "ivf"]).arg(&ivf)) {
             eprintln!("this ffmpeg can't encode AV1 - skipped");
             let _ = fs::remove_dir_all(&dir);
             return;

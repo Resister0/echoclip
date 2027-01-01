@@ -417,7 +417,13 @@ fn a_stretched_clip_fills_16_by_9() {
     let out = export(&e, &dir);
     assert_eq!(size(&out), (270, 480));
     assert!(y(&out, 1.0, 2) > dark + 60.0 && y(&out, 1.0, 250) > dark + 60.0);
-    e.p.vertical = None;
+    // a square at its left side: 480 of 854 wide, dark up to 214
+    e.choose_shape("1:1");
+    e.set_place(0.0);
+    let out = export(&e, &dir);
+    assert_eq!(size(&out), (480, 480));
+    assert!((y(&out, 1.0, 190) - dark).abs() < 6.0 && y(&out, 1.0, 220) > dark + 60.0);
+    e.choose_shape("");
     // another file's piece (upright, white): black beside it, not stretched
     let Some(o) = plain(&dir, "tall.mp4", "white", "240x480", 30, 2, false) else { return };
     let mut g = e.p.segs[0].clone();
@@ -428,5 +434,75 @@ fn a_stretched_clip_fills_16_by_9() {
     let out = export(&e, &dir);
     assert_eq!(size(&out), (854, 480));
     assert!(y(&out, 5.0, 100) < 24.0 && y(&out, 5.0, 420) > 200.0 && y(&out, 5.0, 580) < 24.0, "its own shape");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// 1 Jan 2027: a square, a shape taller and one wider than the clip: the right size, and the part where the frame stands
+#[test]
+fn every_shape_comes_out_with_the_right_part() {
+    let dir = std::env::temp_dir().join(format!("echo-edshape-{}", std::process::id()));
+    let _ = std::fs::create_dir_all(&dir);
+    let c = dir.join("clip.mp4");
+    // brighter to the right and to the bottom: the middle of an export says where the frame stood
+    let ok = Command::new(ff()).args(["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "nullsrc=s=640x360:r=30:d=2,geq=lum='30+X*100/640+Y*100/360':cb=128:cr=128", "-c:v", "libx264", "-qp", "8"])
+        .arg(&c).status().is_ok_and(|s| s.success());
+    if !ok { return; } // no ffmpeg here
+    let mut e = Editor::new(c, "clip".into(), 2.0, 640, 360);
+    e.tracks = 0;
+    // the shape, the frame's place, the preset, the size, and the middle of the part (shares of the picture)
+    for (shape, place, preset, size, (x, y)) in [
+        ("1:1", 0.5, "", (360, 360), (0.5, 0.5)), ("1:1", 1.0, "", (360, 360), (0.71875, 0.5)), ("4:5", 0.0, "", (288, 360), (0.225, 0.5)),
+        ("21:9", 0.0, "", (640, 274), (0.5, 0.3806)), ("21:9", 1.0, "", (640, 274), (0.5, 0.6194)), ("1:1", 0.5, "yt", (1080, 1080), (0.5, 0.5)),
+        ("21:9", 0.5, "yt", (1920, 822), (0.5, 0.5)), ("21:9", 0.0, "tt", (1080, 1920), (0.5, 0.5)),
+    ] {
+        e.p.vertical = None;
+        e.choose_shape(shape);
+        e.set_place(place);
+        let mut plan = e.export_plan(&ff(), preset).expect("plan");
+        plan.out = dir.join("out.mp4");
+        let out = crate::edrender::run_export(&plan, &|_| {}, &|l| eprintln!("{l}")).expect("export");
+        let p = crate::edrender::probe(&ff(), &out);
+        // an upscale keeps the shape to two pixels
+        assert!((p.0 as i64 - size.0).abs() <= 4 && (p.1 as i64 - size.1).abs() <= 2, "{shape} {preset}: {}x{}", p.0, p.1);
+        let got = colour(&out, 1.0, (p.0 / 2 - 10, p.1 / 2 - 10, 20, 20))[0];
+        let want = 30.0 + x * 100.0 + y * 100.0;
+        assert!((got - want).abs() < 3.0, "{shape} at {place} {preset}: {got}, want {want}");
+    }
+    // the same clip standing up: 16:9 out of it is as big for YouTube as any other 16:9
+    let up = dir.join("up.mp4");
+    assert!(Command::new(ff()).args(["-v", "error", "-y", "-i"]).arg(dir.join("clip.mp4")).args(["-vf", "transpose=1", "-c:v", "libx264", "-qp", "8"]).arg(&up).status().is_ok_and(|s| s.success()));
+    let mut e = Editor::new(up, "up".into(), 2.0, 360, 640);
+    e.tracks = 0;
+    e.choose_shape("16:9");
+    let mut plan = e.export_plan(&ff(), "yt").expect("plan");
+    plan.out = dir.join("out.mp4");
+    let p = crate::edrender::probe(&ff(), &crate::edrender::run_export(&plan, &|_| {}, &|l| eprintln!("{l}")).expect("export"));
+    assert!((p.0 as i64 - 1920).abs() <= 8 && p.1 == 1080, "{}x{}", p.0, p.1);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// how often the sound of a file swings in the second from `t` on
+fn hertz(f: &Path, t: f64) -> usize {
+    let o = Command::new(ff()).args(["-v", "error", "-ss", &format!("{t}"), "-t", "1", "-i"]).arg(f).args(["-map", "0:a:0", "-ac", "1", "-ar", "48000", "-f", "s16le", "-"]).output().unwrap();
+    let v: Vec<i16> = o.stdout.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect();
+    v.windows(2).filter(|w| w[0] < 0 && w[1] >= 0).count()
+}
+
+/// 1 Jan 2027: "Pitch follows the speed" makes a fast piece high and a slow one deep; off it stays. As long either way.
+#[test]
+fn the_pitch_follows_the_speed_only_when_asked() {
+    let dir = std::env::temp_dir().join(format!("echo-edpitch-{}", std::process::id()));
+    let Some(c) = clip(&dir) else { return }; // 440 Hz
+    for (speed, follow, want) in [(2.0, false, 440), (2.0, true, 880), (0.5, true, 220), (0.5, false, 440)] {
+        let mut e = Editor::new(c.clone(), "clip".into(), 20.0, 64, 64);
+        e.p.segs[0].end = 6.0;
+        e.sel = Some(crate::editor::Sel::Seg(0));
+        e.set_speed(0, speed);
+        e.set_pitch(follow);
+        let out = export(&e, &dir);
+        let hz = hertz(&out, 1.0) as i64;
+        assert!((hz - want).abs() <= 6, "{speed}x, {follow}: {hz} Hz, want {want}");
+        assert!((length(&out) - 6.0 / speed).abs() < 0.15, "{}", length(&out));
+    }
     let _ = std::fs::remove_dir_all(&dir);
 }

@@ -146,7 +146,7 @@ export component ModLayer inherits Rectangle {
                                 text <=> f.text;
                                 font-size: T.fs-m;
                                 color: T.text;
-                                selection-background-color: T.accent.with-alpha(0.45);
+                                selection-background-color: T.pick.with-alpha(0.45);
                                 selection-foreground-color: T.text;
                                 key-pressed(e) => {
                                     if (e.text == Key.Escape) { Md.act("back", ""); fs.focus(); return accept; }

@@ -127,21 +127,21 @@ const LAYER_KEY: usize = 1_000_000;
 /// called ~60x a second by the editor: sound clips from other files play while the playhead is over them, and so
 /// does the sound of every layer with "Include its sound" (the main mpv plays only the main track)
 pub fn sync_sounds(e: &crate::editor::Editor) {
-    let mut wanted: Vec<(usize, PathBuf, f64, f64, f64)> = e.p.audio.iter().enumerate().filter_map(|(i, a)| {
+    let mut wanted: Vec<(usize, PathBuf, f64, f64, f64, bool)> = e.p.audio.iter().enumerate().filter_map(|(i, a)| {
         let src = a.extra.get("src").and_then(|x| x.as_str()).filter(|x| !x.is_empty())?;
         if a.mute || e.p.mute || !e.playing || e.t < a.at || e.t >= a.at + a.len() {
             return None;
         }
         let pos = a.start + (e.t - a.at) * a.speed;
         let g = crate::edrender::fade_gain(a.at, a.len(), a.fi, a.fo, e.t);
-        Some((i, PathBuf::from(src), pos, (a.vol * e.p.volume * g * 100.0).clamp(0.0, 400.0), a.speed))
+        Some((i, PathBuf::from(src), pos, (a.vol * e.p.volume * g * 100.0).clamp(0.0, 400.0), a.speed, crate::ed_speed::follows(&a.extra)))
     }).collect();
     wanted.extend(e.p.over.iter().enumerate().filter_map(|(i, o)| {
         if !o.sound || e.p.mute || !e.playing || e.t < o.at || e.t >= o.at + o.len() {
             return None;
         }
         let f = o.src().map(PathBuf::from).unwrap_or_else(|| e.clip.clone());
-        Some((LAYER_KEY + i, f, o.start + (e.t - o.at) * o.speed, (e.p.volume * 100.0).clamp(0.0, 400.0), o.speed))
+        Some((LAYER_KEY + i, f, o.start + (e.t - o.at) * o.speed, (e.p.volume * 100.0).clamp(0.0, 400.0), o.speed, crate::ed_speed::follows(&o.extra)))
     }));
     // the file a key plays (None = that clip / layer is gone)
     let file_of = |i: usize| -> Option<PathBuf> {
@@ -162,7 +162,7 @@ pub fn sync_sounds(e: &crate::editor::Editor) {
             }
             keep
         });
-        for (i, p, pos, vol, sp) in wanted {
+        for (i, p, pos, vol, sp, follow) in wanted {
             let key = (i, p.clone());
             if !s.contains_key(&key) {
                 let Ok(m) = crate::mpv::Mpv::new("no", None) else { continue };
@@ -174,7 +174,7 @@ pub fn sync_sounds(e: &crate::editor::Editor) {
             let m = &s[&key];
             m.drain_events();
             m.set("volume", &format!("{vol:.0}"));
-            m.set("speed", &format!("{sp:.3}"));
+            crate::ed_speed::to_mpv(m, sp, follow);
             // asked, not the copy: right after its own seek the copy can be ~50 ms old (no picture, so no wait here)
             let cur = m.get_f64("time-pos");
             if cur.is_some_and(|c| (c - pos).abs() > 0.25) {

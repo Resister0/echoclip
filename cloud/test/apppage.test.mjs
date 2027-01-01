@@ -168,3 +168,37 @@ test("questions asked together: each gets its own answer, and a bad one only fai
   assert.deepEqual([a.n, none, col, all.results.map((r) => r.n)], [1, null, 3, [4, 5]]);
   assert.match(bad, /no such table/);
 });
+
+// the arrows next to "Featured clip" on /customize did nothing: the page put it on top whatever the order said (1 Jan 2027)
+test("boxes put above the featured clip stand above it, on the site and in Echo", async () => {
+  const who = handleOf("everything"), row = () => site.db.prepare("SELECT cases, featured FROM profiles WHERE handle = ?").get(who), was = row();
+  const parts = async () => JSON.parse(await (await site.get(`/app/page?u=${who}`)).text()).parts.map((p) => p.k);
+  const html = async () => { const t = await (await site.get(`/u/${who}`)).text(), at = (x) => t.indexOf(x); return { feat: at('class="feat'), numbers: at('data-k="numbers"'), note: at('data-k="note"'), clips: at('id="clips"'), none: at("No clips here yet") }; };
+  const save = (c, f = was.featured) => site.db.prepare("UPDATE profiles SET cases = ?, featured = ? WHERE handle = ?").run(JSON.stringify(c), f, who);
+  try {
+    const c = JSON.parse(was.cases), rest = ["numbers", "note", "moments", "setup", "favgame", "toplike"];
+    save({ ...c, off: [], order: ["featured", ...rest] });
+    const first = await parts();
+    assert.deepEqual(first.slice(0, 2), ["head", "featured"]);
+    save({ ...c, off: [], order: ["numbers", "note", "featured", ...rest.slice(2)] });
+    const l = await parts(), h = await html();
+    assert.deepEqual(l.slice(0, 4), ["head", "numbers", "note", "featured"]);
+    assert.deepEqual([...l].sort(), [...first].sort(), "nothing lost, nothing twice");
+    assert.ok(h.numbers > 0 && h.numbers < h.feat && h.note < h.feat && h.feat < h.clips, JSON.stringify(h));
+    // without a featured clip there is nothing to stand above: the boxes stay under the clips
+    save({ ...c, off: ["featured"], order: ["numbers", "note", "featured", ...rest.slice(2)] });
+    const none = await parts();
+    assert.ok(none.indexOf("clips") < none.indexOf("numbers"), none.join());
+  } finally { save(JSON.parse(was.cases)); }
+});
+
+test("'No clips here yet' doesn't stand under a featured clip", async () => {
+  const who = handleOf("empty"), u = site.db.prepare("SELECT user_id AS id FROM profiles WHERE handle = ?").get(who).id, page = async () => (await site.get(`/u/${who}`)).text();
+  assert.match(await page(), /No clips here yet/);
+  site.db.prepare("INSERT INTO shares (id, user_id, key, created, expires, kind, mime, public) VALUES ('onlylink1', ?, 'u/x/Echo/a.mp4', 1, 0, 'video', 'video/mp4', 0)").run(u);
+  site.db.prepare("UPDATE profiles SET featured = 'onlylink1' WHERE user_id = ?").run(u);
+  const t = await page();
+  site.db.exec("DELETE FROM shares WHERE id = 'onlylink1'"); site.db.prepare("UPDATE profiles SET featured = NULL WHERE user_id = ?").run(u);
+  assert.match(t, /onlylink1/);
+  assert.doesNotMatch(t, /No clips here yet/);
+});

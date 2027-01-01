@@ -294,6 +294,8 @@ fn open_lib() -> Result<libloading::Library, (String, Vec<String>)> {
     // shown as "Can't play: ..." in the player; Linux: say which package brings it
     #[cfg(target_os = "linux")]
     let hint = linux_hint(echo_core::linuxutil::immutable_os(), &echo_core::linuxutil::install_cmd("mpv"));
+    #[cfg(target_os = "linux")]
+    let hint = if tried.iter().any(|t| crate::moretls::is_it(t)) && crate::moretls::remember() { " - restart Echo once, then it works".to_string() } else { hint };
     #[cfg(not(target_os = "linux"))]
     let hint = " - updating the graphics driver usually fixes this";
     let what = if tried.iter().any(|t| t.ends_with("crashes with this graphics driver")) {

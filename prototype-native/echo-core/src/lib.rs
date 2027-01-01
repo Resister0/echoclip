@@ -55,6 +55,8 @@ pub mod framesteps; // how evenly a clip's frames come, for the log after save /
 pub mod oldpic; // leaves out a screen picture older than the one before (gpucap); tests run everywhere
 #[path = "../../../src-tauri/src/hdrwatch.rs"]
 pub mod hdrwatch; // when to ask Windows whether HDR was switched while it records (gpucap); tests run everywhere
+#[path = "../../../src-tauri/src/hotmatch.rs"]
+pub mod hotmatch; // which hotkeys a press runs, and presses Windows' hook never got; tests run everywhere
 #[path = "../../../src-tauri/src/pttwatch.rs"]
 pub mod pttwatch; // push-to-talk whose key-up Windows kept (hotkey.rs); tests run everywhere
 #[path = "../../../src-tauri/src/vsynclock.rs"]
@@ -63,6 +65,8 @@ pub mod vsynclock; // keeps the Windows screen capture between the monitor's ref
 pub mod failtext; // why an encoder try failed, for the admin page
 #[path = "../../../src-tauri/src/diskcheck.rs"]
 pub mod diskcheck; // room for the replay buffer and the next clip
+#[path = "../../../src-tauri/src/bufplace.rs"]
+pub mod bufplace; // the replay buffer on a drive the person picked
 #[path = "../../../src-tauri/src/logprivacy.rs"]
 pub mod logprivacy; // Send log leaves out the home folder and the account name in paths
 #[path = "../../../src-tauri/src/storagecap.rs"]

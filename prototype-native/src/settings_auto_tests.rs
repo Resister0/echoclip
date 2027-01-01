@@ -68,3 +68,28 @@ fn the_setup_has_nine_steps_at_most() {
     assert!(!s.b("auto_cs2") && !s.b("auto_clips"));
     let _ = std::fs::remove_file(&s.file);
 }
+
+/// neither card is marked before somebody clicks one, and Next waits for it
+#[test]
+fn the_community_step_has_nothing_picked_beforehand() {
+    let mut s = store();
+    s.file.set_extension("pick.json");
+    assert!(!s.community_pair().on2);
+    assert_eq!(s.set("community", "false"), None);
+    let no = s.community_pair();
+    assert!(no.on2 && !no.on, "No is an answer too");
+    assert_eq!(s.set("community", "true"), None);
+    let yes = s.community_pair();
+    assert!(yes.on2 && yes.on);
+    let _ = std::fs::remove_file(&s.file);
+}
+
+/// New Year took Halloween's place: a new user doesn't see the old one, who has it keeps it
+#[test]
+fn halloween_shows_only_where_it_is_picked() {
+    use slint::Model;
+    let ids = |cur: &str| theme_cards(cur, "", "", "").iter().map(|c| (c.id.to_string(), c.on)).collect::<Vec<_>>();
+    assert!(!ids("").iter().any(|c| c.0 == "halloween") && ids("").iter().any(|c| c.0 == "newyear"));
+    assert!(ids("halloween").contains(&("halloween".into(), true)));
+    assert_eq!(theme_vars("halloween", "", "", "").accent_hex, "#f08a1a");
+}

@@ -389,12 +389,12 @@ pub fn bands(parts: &Value, l: &Value, pics: &mut Pics, icons: &Icons) -> (Vec<P
         };
         let k = s(&p["k"]);
         let boxed = BOXES.contains(&k);
-        if boxed || k == "numbers" {
-            if !any_box {
-                x.tag = "first".into();
-            }
-            any_box = true;
+        // boxes can stand above the big clip and under the clips: the first of each group keeps its room
+        let box_row = boxed || k == "numbers";
+        if box_row && !any_box {
+            x.tag = "first".into();
         }
+        any_box = box_row;
         if boxed && half {
             if let Some(b) = out.last_mut() {
                 b.b = x;
@@ -407,10 +407,10 @@ pub fn bands(parts: &Value, l: &Value, pics: &mut Pics, icons: &Icons) -> (Vec<P
         out.push(PgBand { k: if boxed { "boxes" } else { k }.into(), a: x, ..Default::default() });
     }
     let has = |k: &str| all.iter().any(|p| s(&p["k"]) == k);
-    let none = !has("pinned") && !all.iter().any(|p| s(&p["k"]) == "clips" && !list(&p["clips"]).is_empty());
+    let none = !has("featured") && !has("pinned") && !all.iter().any(|p| s(&p["k"]) == "clips" && !list(&p["clips"]).is_empty());
     if none {
         // after the head and the clips row, before the boxes
-        let at = out.iter().rposition(|b| b.k == "head" || b.k == "featured" || b.k == "clips").map_or(0, |i| i + 1);
+        let at = out.iter().rposition(|b| b.k == "head" || b.k == "clips").map_or(0, |i| i + 1);
         out.insert(at, PgBand { k: "empty".into(), ..Default::default() });
     }
     (out, newer)

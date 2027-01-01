@@ -52,6 +52,7 @@ pub fn any_menu(a: &AppWindow) -> bool {
         || a.global::<crate::SDrop>().get_open()
         || a.global::<crate::Cp>().get_open()
         || a.global::<crate::Cm>().get_open()
+        || a.global::<crate::EdShape>().get_open()
 }
 
 /// The window's size for the screens. When it changed, every open menu closes: each hangs at the place its button had, and that
@@ -73,6 +74,12 @@ pub fn win_size(a: &AppWindow) {
         a.global::<crate::Cp>().set_open(false);
         a.global::<crate::Cm>().set_open(false);
         a.global::<crate::Ed>().set_menu_open(false);
+        // its boxes have the keys
+        let shape = a.global::<crate::EdShape>();
+        if shape.get_open() {
+            shape.set_open(false);
+            crate::focus::back(a);
+        }
         o.set_sized(o.get_sized().wrapping_add(1));
     }
 }
@@ -87,7 +94,7 @@ pub fn menu_open(a: &AppWindow) -> bool {
     // plain rectangles: those still park the video.
     let popups = crate::menuwin::broken() && WindowInner::from_pub(a.window()).active_popups().iter().any(|p| !matches!(p.window_kind, WindowKind::ToolTip));
     let ed = a.global::<crate::Ed>();
-    popups || a.global::<crate::Cm>().get_open() || (ed.get_open() && (ed.get_sticker_menu() || ed.get_export_menu() || ed.get_menu_open()))
+    popups || a.global::<crate::Cm>().get_open() || (ed.get_open() && (ed.get_sticker_menu() || ed.get_export_menu() || ed.get_menu_open() || a.global::<crate::EdShape>().get_open()))
 }
 
 #[cfg(windows)]

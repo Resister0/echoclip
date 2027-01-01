@@ -9,7 +9,7 @@ use slint::ComponentHandle;
 /// what a fullscreen window covers here
 pub fn screen_size(a: &crate::AppWindow) -> Option<(u32, u32)> {
     use slint::winit_030::WinitWindowAccessor;
-    a.window().with_winit_window(|w| w.current_monitor().map(|m| (m.size().width, m.size().height + fs_extra()))).flatten()
+    a.window().with_winit_window(|w| w.current_monitor().and_then(|m| crate::uiscale::rect_of(&m)).map(|(_, _, w, h)| (w, h + fs_extra()))).flatten()
 }
 
 /// Windows: a frameless window keeps its invisible 8 px resize border, so MAXIMIZED it hangs 8 px past every screen

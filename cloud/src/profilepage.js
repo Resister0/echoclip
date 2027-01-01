@@ -121,7 +121,9 @@ export async function profilePage(req, env, handle, L) {
   if (!got) return L.notFound(req, env);
   const { look, parts } = got, part = (k) => parts.find((b) => b.k === k), clips = part("clips");
   if (ask.part) { const x = clipParts(clips, p.handle); return clipsOnly(x.cards, x.more); }
-  const h = part("head"), lead = part("featured"), pinned = part("pinned"), wall = part("wall"), boxes = parts.filter((b) => DRAW[b.k]).map((b) => DRAW[b.k](b)).join("");
+  const h = part("head"), lead = part("featured"), pinned = part("pinned"), wall = part("wall");
+  // the boxes above the big clip and the ones under the clips, as the list has them
+  const at = lead ? parts.indexOf(lead) : 0, drawn = (l) => l.filter((b) => DRAW[b.k]).map((b) => DRAW[b.k](b)).join(""), above = drawn(parts.slice(0, at)), boxes = drawn(parts.slice(at));
   const badges = h.badges.map((m) => badgeHtml(m, h.premiumSince, h.since)).join(""), song = songHtml(h.song, h.song ? h.song.file : "", esc);
   const desc = h.bio || `${h.name} clips with Echo, the lightweight, ad-free game clipper.`;
   // Discord's big card: the strip of the share links, what the page says on top, and three of its clips
@@ -153,10 +155,11 @@ ${background(look)}
 <div class="head">${picture(h)}<div class="who"><div class="nm${lowName(h.name)}"><h1 data-raw>${esc(h.name)}</h1>${badges ? `<div class="bds">${badges}</div>` : ""}</div><div class="handle"><span class="atc" title="Copy">@${esc(h.handle)}</span> · <span>here since ${dayOf(h.since, "long")}</span></div></div>
 <div class="meta">${!h.counts ? "" : `${counted(h.counts.views, "view")}${h.counts.clips ? counted(h.counts.clips, "clip") : ""}<button type="button" class="count fl" id="fl" aria-haspopup="dialog"><b>${short(h.counts.followers)}</b>follower${s1(h.counts.followers)}</button>`}<button class="fbtn" id="fbtn" data-h="${esc(h.handle)}"><span class="fofx-t"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M3.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6 M19 8v6 M16 11h6"/></svg>Follow</span></button><button id="more" type="button" aria-label="More"></button></div></div>
 ${h.bio ? `<p class="bio" data-raw>${esc(h.bio)}</p>` : ""}${linkRow(h.links)}${song}</div>
+${above ? `<div class="cases">${above}</div>` : ""}
 ${lead ? featured(lead) : ""}
 ${pinned ? pinnedRow(pinned) : ""}
 ${clips ? clipsRow(clips, h.handle) : ""}
-${pinned || (clips && clips.clips.length) ? "" : `<p class="empty">No clips here yet.</p>`}
+${lead || pinned || (clips && clips.clips.length) ? "" : `<p class="empty">No clips here yet.</p>`}
 ${boxes ? `<div class="cases">${boxes}</div>` : ""}
 ${wall ? `<section class="talk wall" id="wall" data-h="${esc(h.handle)}" aria-label="Wall"><h2>Wall</h2></section>` : ""}
 <p class="xp-foot">Echo profile · <a href="/terms">Terms</a></p>

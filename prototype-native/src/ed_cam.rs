@@ -131,7 +131,7 @@ pub fn stack(g: &mut Vec<String>, last: &mut String, from: Option<String>, p: &P
     };
     let (cx, cy, cw, ch) = p.cam;
     g.push(format!("[{cam}]{},scale={ow}:{th}:flags=lanczos,setsar=1[ctop]", cut(cx, cy, cw, ch)));
-    g.push(format!("[{last}]{},scale={ow}:{}:flags=lanczos,setsar=1[clow]", way.crop(w, h, even(p.game.1 * w as f64).min(w / 2 * 2)), oh - th));
+    g.push(format!("[{last}]{},scale={ow}:{}:flags=lanczos,setsar=1[clow]", way.crop((w, h), (even(p.game.1 * w as f64).min(w / 2 * 2), h)), oh - th));
     g.push("[ctop][clow]vstack=inputs=2[vcam]".into());
     *last = "vcam".into();
 }
@@ -192,7 +192,7 @@ impl Editor {
 
     /// 9:16 with the webcam on top is on (a clip that is upright itself has no room for it)
     pub fn cam(&self) -> Option<Cam> {
-        self.cam_box().filter(|c| c.on && self.p.vertical.is_some())
+        self.cam_box().filter(|c| c.on && self.tall())
     }
 
     /// the edit's box, also while it's switched off
@@ -222,14 +222,10 @@ impl Editor {
         match self.cam_parts(place).filter(|_| self.geo.out.is_some()) { Some(p) => shader(&p, self.shape(), zoom), None => String::new() }
     }
 
-    /// the game's part of the clip in the preview: left edge and width (window pixels), full height
-    pub fn crop_px(&self) -> Option<(f64, f64)> {
-        let place = self.place()?;
-        let g = self.geo;
-        Some(match self.cam_parts(place) {
-            Some(p) => (g.cx + p.game.0 * g.cw, p.game.1 * g.cw),
-            None => { let f = g.frame(Some(place)); (f.0, f.1) }
-        })
+    /// the part of the clip that stays, in the preview (window pixels): the frame, with the webcam on top the game's part
+    pub fn crop_px(&self) -> Option<R> {
+        let (place, g) = (self.place()?, self.geo);
+        Some(self.cam_parts(place).map_or_else(|| self.frame(), |p| (g.cx + p.game.0 * g.cw, g.cy, p.game.1 * g.cw, g.ch)))
     }
 
     /// the box in the preview
@@ -294,14 +290,14 @@ impl Editor {
         true
     }
 
-    /// what 9:16 draws over the clip: everything that won't be in the video darker, the game's frame, the box
+    /// what a cut shape draws over the clip: everything that won't be in the video darker, the frame, the webcam's box
     pub fn frame_events(&self, accent: &str) -> Vec<String> {
-        let (Some((fx, fw)), g) = (self.crop_px(), self.geo) else { return vec![] };
-        let mut dark = vec![(g.cx, g.cy, fx - g.cx, g.ch), (fx + fw, g.cy, g.cx + g.cw - fx - fw, g.ch)];
+        let (Some(f), g) = (self.crop_px(), self.geo) else { return vec![] };
+        let mut dark = without((g.cx, g.cy, g.cw, g.ch), f);
         let cam = self.cam_px();
         if let Some(c) = cam { dark = dark.into_iter().flat_map(|d| without(d, c)).collect(); }
         let mut ev: Vec<String> = dark.into_iter().filter(|d| d.2 > 0.5 && d.3 > 0.5).map(|d| crate::edrender::rect(d.0, d.1, d.2, d.3, "&H000000&", 0x60)).collect();
-        ev.push(crate::edrender::outline(fx, g.cy, fw, g.ch, accent, 2.0 * g.sf));
+        ev.push(crate::edrender::outline(f.0, f.1, f.2, f.3, accent, 2.0 * g.sf));
         if let Some((x, y, w, h)) = cam {
             ev.push(crate::edrender::outline(x, y, w, h, "&HFFFFFF&", 1.5 * g.sf));
             let hs = 8.0 * g.sf;
@@ -416,7 +412,7 @@ mod tests {
     fn the_box_is_kept_in_the_edit_and_an_old_edit_has_none() {
         let mut e = ed();
         assert_eq!(e.cam(), None);
-        assert_eq!(e.crop_px(), Some((1600.0 * 0.5 - 900.0 * 9.0 / 32.0, 900.0 * 9.0 / 16.0)), "9:16 as it was");
+        assert_eq!(e.crop_px(), Some((1600.0 * 0.5 - 900.0 * 9.0 / 32.0, 0.0, 900.0 * 9.0 / 16.0, 900.0)), "9:16 as it was");
         e.set_cam(Cam { on: true, x: 0.9, y: 0.0, w: 0.25, h: 0.25 });
         let c = e.cam().expect("on");
         assert_eq!((c.x, c.w), (0.75, 0.25), "pushed back into the picture");
@@ -449,8 +445,8 @@ mod tests {
         let o = g.out.expect("the finished picture");
         assert!((o.2 / o.3 - 9.0 / 16.0).abs() < 1e-6 && o.3 == 900.0 && (o.0 + o.2 - 1600.0).abs() < 1e-6);
         assert!((g.cw / g.ch - HD).abs() < 1e-6 && g.cx + g.cw < o.0, "the clip keeps its shape and ends before it");
-        assert_eq!(g.frame(Some(0.5)), (o.0, o.2, o.3), "the texts go on the finished picture");
-        assert_eq!(g.frame(None).1, g.cw);
+        e.geo = g;
+        assert_eq!(e.frame(), o, "the texts go on the finished picture");
     }
 
     #[test]

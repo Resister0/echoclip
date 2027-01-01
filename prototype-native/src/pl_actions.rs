@@ -259,22 +259,8 @@ fn seek_cuts_ok(ff: &Path) -> bool {
     static OK: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *OK.get_or_init(|| {
         let v = crate::edrender::hidden_cmd(ff).arg("-version").stderr(Stdio::null()).output().map(|o| String::from_utf8_lossy(&o.stdout).to_string()).unwrap_or_default();
-        ff_version(&v) >= (8, 1)
+        echo_core::recorder::version_in(&v) >= (8, 1)
     })
-}
-
-/// "ffmpeg version 8.0.1-3ubuntu2 ..." -> (8, 0); "n7.1" -> (7, 1); a git build ("N-112345-g...") counts as new;
-/// unreadable = (0, 0)
-fn ff_version(version: &str) -> (u32, u32) {
-    let v = version.lines().next().unwrap_or("").split_whitespace().nth(2).unwrap_or("");
-    if v.starts_with("N-") {
-        return (99, 0);
-    }
-    let mut n = v.trim_start_matches('n').split(|c: char| !c.is_ascii_digit()).map(|d| d.parse::<u32>().ok());
-    match n.next().flatten() {
-        Some(major) => (major, n.next().flatten().unwrap_or(0)),
-        None => (0, 0),
-    }
 }
 
 /// the GIF on the clipboard + Echo's toast
@@ -999,10 +985,15 @@ pub fn keys_panel(a: &AppWindow, e: &crate::editor::Editor) {
     }
 }
 
-/// what belongs to 9:16 in the editor's side panel (ed_vertical.rs): the webcam on top, a piece's own place
+/// the shape the video is cut to (ed_shape.rs): the Crop button and its menu. And what belongs to it in the editor's side panel
+/// (ed_vertical.rs): the webcam on top of a 9:16, a piece's own place
 pub fn vertical_panel(a: &AppWindow, e: &crate::editor::Editor) {
     let g = a.global::<crate::EdVert>();
-    g.set_cam_can(e.w > e.h);
+    let s = a.global::<crate::EdShape>();
+    s.set_name(e.cut_shape().map(|s| s.name()).unwrap_or_default().into());
+    s.set_tiktok(e.tiktok_goes_along());
+    s.set_own(e.own_ratio() as f32);
+    g.set_cam_can(e.w > e.h && e.tall());
     g.set_cam(e.cam().is_some());
     let own = e.own_choice();
     g.set_own_can(own.is_some());
@@ -1133,6 +1124,7 @@ mod tests {
 
     #[test]
     fn the_ffmpeg_version_decides_the_seek_before_cuts() {
+        use echo_core::recorder::version_in as ff_version;
         assert_eq!(ff_version("ffmpeg version 8.0.1-3ubuntu2 Copyright (c) 2000-2025"), (8, 0), "CI's: no seek");
         assert_eq!(ff_version("ffmpeg version 8.1.3 Copyright (c) 2000-2026"), (8, 1));
         assert_eq!(ff_version("ffmpeg version 9.0.2-essentials_build-www.gyan.dev"), (9, 0));

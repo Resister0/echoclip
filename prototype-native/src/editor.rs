@@ -4,7 +4,7 @@
 //! the two apps.
 //!
 //! PREVIEW: mpv plays the source clip in the normal video spot (Windows: its own video window - Slint can't draw
-//! over it), and everything drawn OVER the video (texts, captions, the selection box, the caption box, the 9:16
+//! over it), and everything drawn OVER the video (texts, captions, the selection box, the caption box, the crop
 //! frame, black gaps and fades) is ONE ASS overlay handed to mpv (`osd-overlay`, id 63 - the fullscreen controls
 //! and the seek preview use `overlay-add` ids 1 / 2, a separate list). libass draws it, exactly like the export
 //! (which renders the texts with libass too), so the preview matches the file. Mouse input still reaches Slint:
@@ -292,7 +292,7 @@ pub enum Drag {
     TextSize { i: usize, cx: f64, cy: f64, d0: f64, s0: f64, pushed: bool },
     /// the caption box: "" = move all captions, l/r = width, t/b = lines, corners = text size
     CapBox { edge: String, x0: f64, y0: f64, starts: Vec<(usize, f64, f64)>, s0: f64, w0: f64, cx: f64, cy: f64, pushed: bool },
-    /// the 9:16 frame
+    /// the frame the video is cut to (ed_shape.rs): `x0` = where along its way the mouse was
     Frame { v0: f64, x0: f64, pushed: bool },
     /// the webcam's box (ed_cam.rs): (0, 0) = moved, else the edges that follow the mouse
     Cam { edge: (i8, i8), orig: crate::ed_cam::Cam, x0: f64, y0: f64, pushed: bool },
@@ -326,26 +326,11 @@ pub struct Geo {
     pub out: Option<(f64, f64, f64, f64)>,
 }
 
-impl Geo {
-    /// the frame texts are placed in: the picture, or the 9:16 crop of it
-    pub fn frame(&self, vertical: Option<f64>) -> (f64, f64, f64) {
-        match (vertical, self.out) {
-            (Some(_), Some(o)) => (o.0, o.2, o.3),
-            (Some(v), None) => {
-                let fw = (self.ch * 9.0 / 16.0).min(self.cw);
-                let fx = self.cx + (v * self.cw - fw / 2.0).clamp(0.0, (self.cw - fw).max(0.0));
-                (fx, fw, self.ch)
-            }
-            (None, _) => (self.cx, self.cw, self.ch),
-        }
-    }
-    /// that frame's top
-    pub fn fy(&self) -> f64 { self.out.map_or(self.cy, |o| o.1) }
-}
-
 pub struct Editor {
     pub clip: PathBuf,
     pub name: String,
+    /// the export whose project this is, by its file name (ed_session.rs `export_stem`)
+    pub opened_as: Option<String>,
     pub dur: f64,
     pub w: u32,
     pub h: u32,
@@ -716,6 +701,7 @@ impl Editor {
         Editor {
             clip,
             name,
+            opened_as: None,
             dur,
             w,
             h,
@@ -771,6 +757,7 @@ impl Editor {
     pub fn with_proj(&self, p: Proj) -> Editor {
         let mut e = Editor::new(self.clip.clone(), self.name.clone(), self.dur, self.w, self.h);
         e.p = p;
+        e.opened_as = self.opened_as.clone();
         e.cap_style = self.cap_style.clone();
         e.cap_hl = self.cap_hl;
         e.cap_hl_color = self.cap_hl_color.clone();
@@ -799,7 +786,7 @@ impl Editor {
         if self.p.mute || self.tracks == 0 || self.levels.is_empty() || !self.p.over.is_empty() {
             return false;
         }
-        let loud = |t: u32| self.levels.get(t as usize).map_or(true, |&l| l > -70.0);
+        let loud = |t: u32| self.levels.get(t as usize).is_none_or(|&l| l > -70.0);
         let piece = self.p.segs.iter().any(|s| {
             !s.freeze() && s.end - s.start >= 0.05 && s.extra.get("amute").and_then(|x| x.as_bool()) != Some(true) && (s.src().is_some() || loud(0))
         });
@@ -1541,8 +1528,10 @@ impl Editor {
         }
         self.push_hist();
         self.p.segs[i].extra.insert("amute".into(), json!(true));
-        let base = |track: u32, label: &str, mute: bool| Aud { start: s.start, end: s.end, speed: s.speed, at: s.at, vol: 1.0, mute, track, label: label.into(), fi: 0.0, fo: 0.0, extra: Default::default() };
-        let loud = |t: u32| t < tracks && levels.get(t as usize).map_or(true, |&l| l > -70.0);
+        let mut extra = serde_json::Map::new();
+        self.carry(i, &mut extra); // ed_speed.rs
+        let base = |track: u32, label: &str, mute: bool| Aud { start: s.start, end: s.end, speed: s.speed, at: s.at, vol: 1.0, mute, track, label: label.into(), fi: 0.0, fo: 0.0, extra: extra.clone() };
+        let loud = |t: u32| t < tracks && levels.get(t as usize).is_none_or(|&l| l > -70.0);
         let msg;
         if tracks >= 6 {
             let rows = crate::ed_tracks::app_rows(tracks, levels, &self.apps);
@@ -1700,7 +1689,7 @@ impl Editor {
         }
         let mut p = timed.iter().find(|t| !t.own).unwrap_or(&timed[0]).clone();
         p.own = false;
-        let ar = if self.p.vertical.is_some() { 9.0 / 16.0 } else { self.ratio() };
+        let ar = self.out_ratio();
         let owned: Vec<(f64, f64, f64, f64)> = timed.iter().filter(|t| t.own).map(|t| (t.start, t.end, t.x, t.y)).collect();
         let max_em = (self.p.cap_w * ar / p.size).max(2.0);
         let mut words: Vec<Word> = timed.iter().flat_map(|t| t.words.iter().map(|w| Word { nl: false, ..w.clone() })).collect();

@@ -92,7 +92,7 @@ pub fn tick(rec: &'static Recorder) {
         static ONCE: std::sync::Once = std::sync::Once::new();
         // one that ran in this Echo cleans up by itself, after the clips that still read from there
         if REC.get().is_none() {
-            ONCE.call_once(|| { let _ = fs::remove_dir_all(pieces_dir(&rec.buf_dir)); });
+            ONCE.call_once(|| { let _ = fs::remove_dir_all(pieces_dir(&rec.buf_dir())); });
         }
         return;
     }
@@ -181,7 +181,7 @@ fn end(shot: &mut Option<Shot>) {
 
 /// Runs until the setting is off
 fn manage(rec: &'static Recorder) {
-    let dir = pieces_dir(&rec.buf_dir);
+    let mut dir = pieces_dir(&rec.buf_dir());
     let mut shot: Option<Shot> = None;
     let mut now = picked(&rec.settings());
     // how often it broke off, and when the next try is due (None = never)
@@ -199,7 +199,7 @@ fn manage(rec: &'static Recorder) {
         let z = *lock(&ZERO);
         if z != zero && z.is_none_or(|z| secs(SystemTime::now()) - z > 20.0) {
             zero = z;
-            if let Some(w) = z.and_then(|z| measured(&rec.buf_dir, z)) {
+            if let Some(w) = z.and_then(|z| measured(&rec.buf_dir(), z)) {
                 wait = w;
                 lines.push(format!("the recorder's pieces come {:.0} ms after their moment", w * 1000.0)); // English for everybody
             }
@@ -207,6 +207,14 @@ fn manage(rec: &'static Recorder) {
         // a Record can have a frame rate of its own
         let fps = if REC_MODE.load(Ordering::Relaxed) { cfg.for_recording().fps } else { cfg.fps };
         LATE.store((secondcap::late(fps, wait) * 1e6) as i64, Ordering::Relaxed);
+        // the recorder's buffer went to another drive
+        let at = pieces_dir(&rec.buf_dir());
+        if at != dir {
+            end(&mut shot);
+            HAS.store(false, Ordering::Relaxed);
+            send(Job::Wipe(std::mem::replace(&mut dir, at)));
+            (fails, due) = (0, Some(Instant::now()));
+        }
         if picked(&cfg) != now {
             (now, fails, due) = (picked(&cfg), 0, Some(Instant::now()));
             end(&mut shot);
@@ -346,7 +354,7 @@ fn work(rec: &'static Recorder, j: Job) {
         Job::Clip(clip, clock, _quit_waits) => {
             let home = rec.clips_dir().join(liverec::HOME).join(format!("{CLIP}{}.second", now_ms()));
             let _mine = Mine::new(&home);
-            let r = clip_pieces(&pieces_dir(&rec.buf_dir), &clock, &home, &clip);
+            let r = clip_pieces(&pieces_dir(&rec.buf_dir()), &clock, &home, &clip);
             match r {
                 Ok(true) => finish_home(rec, &home),
                 Ok(false) => {}
@@ -473,15 +481,15 @@ pub(super) fn record(dir: &Path, on: bool) {
         return;
     }
     let stop = Arc::new(AtomicBool::new(false));
-    let (d, s, buf) = (dir.to_path_buf(), stop.clone(), pieces_dir(&rec.buf_dir));
-    if let Ok(w) = std::thread::Builder::new().name("second-record".into()).spawn(move || follow(&d, &buf, &s, &LATE)) {
+    let (d, s, buf) = (dir.to_path_buf(), stop.clone(), rec.buf.clone());
+    if let Ok(w) = std::thread::Builder::new().name("second-record".into()).spawn(move || follow(&d, &|| pieces_dir(&buf.dir()), &s, &LATE)) {
         lock(&RECORDS).push(Side { dir: dir.into(), stop, worker: Some(w) });
     }
 }
 
 /// Takes the second monitor's pieces out of its buffer while the Record in `dir` runs. Which ones it has goes by their own times: `late` is
 /// measured anew in between, and a piece whose moved time went up a little was taken twice
-fn follow(dir: &Path, buf: &Path, stop: &AtomicBool, late: &std::sync::atomic::AtomicI64) {
+fn follow(dir: &Path, buf: &dyn Fn() -> PathBuf, stop: &AtomicBool, late: &std::sync::atomic::AtomicI64) {
     let mut side = Second::new(&secondfile::home(dir));
     let none = Default::default();
     let (mut from, mut has) = (None, None);
@@ -500,6 +508,7 @@ fn follow(dir: &Path, buf: &Path, stop: &AtomicBool, late: &std::sync::atomic::A
         };
         // the Record's own list: it goes on when the PC's clock is set back
         let has = has.get_or_insert_with(|| recswitch::Taken::since(SystemTime::UNIX_EPOCH + Duration::from_secs_f64(from)));
+        let buf = &buf();
         let mut segs = membuf::list(buf).unwrap_or_default();
         has.newer(&mut segs);
         if WRITES.load(Ordering::Relaxed) {

@@ -31,7 +31,9 @@ impl Editor {
     /// the switch: one undo step, and the captions' lines are made again for the new width
     pub fn set_stretch(&mut self, on: bool) {
         self.push_hist();
+        let down = self.down();
         self.p.stretch = on;
+        if self.down() != down { self.p.vertical = Some(0.5); } // the frame moves the other way now (ed_shape.rs)
         self.rechunk_caps();
     }
 }
@@ -68,5 +70,34 @@ mod tests {
         let mut w = Editor::new("/c/b.mp4".into(), "b".into(), 20.0, 1920, 1080);
         w.p.stretch = true;
         assert_eq!((w.size(), w.stretched()), ((1920, 1080), false));
+    }
+
+    #[test]
+    fn a_shape_is_cut_out_of_the_stretched_picture() {
+        let mut e = Editor::new("/c/a.mp4".into(), "a".into(), 20.0, 1440, 1080);
+        e.geo = crate::editor::Geo { ow: 1600.0, oh: 900.0, cx: 0.0, cy: 0.0, cw: 1600.0, ch: 900.0, sf: 1.0, out: None };
+        // 3:2 is wider than 4:3 and narrower than 16:9: the frame moves up and down, then across
+        e.choose_shape("3:2");
+        e.set_place(0.0);
+        assert!(e.down());
+        e.set_stretch(true);
+        assert!(!e.down() && e.p.vertical == Some(0.5), "the top isn't the left");
+        assert_eq!(e.frame(), (125.0, 0.0, 1350.0, 900.0));
+        let (w, h) = e.size();
+        assert_eq!(e.cut_for("", w, h).unwrap().filter(w, h), "crop=1620:1080:150:0");
+        // a square moves across either way: it stays where it is
+        e.choose_shape("1:1");
+        e.set_place(1.0);
+        let at = e.p.vertical;
+        e.set_stretch(false);
+        assert_eq!(e.p.vertical, at);
+        // 16:9 is the whole picture of a stretched clip, and a part of one that isn't
+        e.choose_shape("");
+        e.choose_shape("16:9");
+        assert!(e.cut_shape().is_some());
+        e.choose_shape("");
+        e.set_stretch(true);
+        assert_eq!(e.choose_shape("16:9"), Some("The clip has this shape already"));
+        assert_eq!(e.cut_shape(), None);
     }
 }

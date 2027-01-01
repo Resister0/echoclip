@@ -1,10 +1,10 @@
 //! Editor stage: smart guides, snapping and the Centre buttons (6 Dec 2026, asked for by a tester who makes 9:16
 //! Shorts and had to eyeball everything).
 //!
-//! While a text, box, layer or the 9:16 frame is dragged on the video, its left edge, middle or right edge (and top,
+//! While a text, box, layer or the frame (ed_shape.rs) is dragged on the video, its left edge, middle or right edge (and top,
 //! middle, bottom) sticks to the middle and edges of the frame / picture and of the other things on screen when it
 //! comes within a few pixels; a thin magenta line shows what it stuck to. Alt held = placed freely, no snapping (texts
-//! already worked that way). The Centre buttons put the selected thing, or the 9:16 frame, in the middle at once.
+//! already worked that way). The Centre buttons put the selected thing, or the frame, in the middle at once.
 use crate::editor::{Editor, Sel};
 
 /// how close (in screen pixels, before the window's scale) a thing has to come to snap
@@ -63,12 +63,12 @@ impl Editor {
     /// and the edges and middles of everything else on screen now.
     pub fn snap_targets(&self, skip: Option<Sel>, frame: bool) -> (Vec<f64>, Vec<f64>) {
         let g = self.geo;
-        let (fx, fw, fh) = g.frame(self.place());
+        let (fx, fy, fw, fh) = self.frame();
         let mut xs = vec![g.cx, g.cx + g.cw / 2.0, g.cx + g.cw];
         let mut ys = vec![g.cy, g.cy + g.ch / 2.0, g.cy + g.ch];
         if frame && self.p.vertical.is_some() {
             xs.extend([fx, fx + fw / 2.0, fx + fw]);
-            ys.extend([g.fy(), g.fy() + fh / 2.0, g.fy() + fh]);
+            ys.extend([fy, fy + fh / 2.0, fy + fh]);
         }
         let mut add = |(x, y, w, h): (f64, f64, f64, f64)| {
             xs.extend([x, x + w / 2.0, x + w]);
@@ -123,7 +123,7 @@ impl Editor {
         if i >= self.p.texts.len() {
             return;
         }
-        let (_, fw, fh) = self.geo.frame(self.p.vertical);
+        let (_, _, fw, fh) = self.frame();
         let (dx, dy) = self.snap_rect(self.text_box(i), Some(Sel::Txt(i)), true, (true, true));
         let t = &mut self.p.texts[i];
         t.x = (t.x + dx / fw.max(1.0)).clamp(0.0, 1.0);
@@ -150,13 +150,13 @@ impl Editor {
         o.y = (o.y + dy / ch).clamp(0.0, 1.0);
     }
 
-    /// after the 9:16 frame moved: it sticks to the picture's middle and to the things on screen (a crosshair layer...)
+    /// after the frame moved: it sticks to the picture's middle and to the things on screen (a crosshair layer...)
     pub fn snap_frame(&mut self) {
         let Some(v) = self.place() else { return };
-        let g = self.geo;
-        let Some((fx, fw)) = self.crop_px() else { return };
-        let (dx, _) = self.snap_rect((fx, g.cy, fw, g.ch), None, false, (true, false));
-        self.set_place(v + dx / g.cw.max(1.0));
+        let Some(r) = self.crop_px() else { return };
+        let (dx, dy) = self.snap_rect(r, None, false, (!self.down(), self.down()));
+        let (by, all) = self.along(dx, dy);
+        self.set_place(v + by / all);
     }
 
     /// "align:<both|across|updown>" from the Centre buttons: Some(message) when there's nothing to centre
@@ -197,13 +197,14 @@ impl Editor {
         self.guides.iter().map(|&(vert, at)| if vert { line(at - th / 2.0, top, th, tall) } else { line(g.cx, at - th / 2.0, wide, th) }).collect()
     }
 
-    /// The Centre buttons: the selected text / box / layer goes to the middle of the frame (the 9:16 frame when it's
-    /// on); nothing selected = the 9:16 frame to the middle of the picture. false = nothing to centre.
+    /// The Centre buttons: the selected text / box / layer goes to the middle of the frame (the one the video
+    /// is cut to, when there is one); nothing selected = that frame to the middle of the picture. false = nothing to centre.
     pub fn align(&mut self, how: Align) -> bool {
         let g = self.geo;
-        let (fx, fw) = self.crop_px().unwrap_or((g.cx, g.cw));
-        // the frame's middle as a share of the picture's width (boxes and layers are placed on the whole picture)
-        let mid_x = if g.cw > 0.0 { ((fx + fw / 2.0 - g.cx) / g.cw).clamp(0.0, 1.0) } else { 0.5 };
+        let (fx, fy, fw, fh) = self.crop_px().unwrap_or((g.cx, g.cy, g.cw, g.ch));
+        // the frame's middle as a share of the picture (boxes and layers are placed on the whole picture)
+        let mid = |at: f64, all: f64| if all > 0.0 { (at / all).clamp(0.0, 1.0) } else { 0.5 };
+        let (mid_x, mid_y) = (mid(fx + fw / 2.0 - g.cx, g.cw), mid(fy + fh / 2.0 - g.cy, g.ch));
         if let Some(i) = self.sel_txt().filter(|&i| !self.p.texts[i].cap) {
             self.push_hist();
             let t = &mut self.p.texts[i];
@@ -222,7 +223,7 @@ impl Editor {
                 b.x = crate::edmath::safe_clamp(mid_x, b.w / 2.0, 1.0 - b.w / 2.0);
             }
             if how.y() {
-                b.y = 0.5;
+                b.y = crate::edmath::safe_clamp(mid_y, b.h / 2.0, 1.0 - b.h / 2.0);
             }
             return true;
         }
@@ -233,11 +234,11 @@ impl Editor {
                 o.x = mid_x;
             }
             if how.y() {
-                o.y = 0.5;
+                o.y = mid_y;
             }
             return true;
         }
-        if self.p.vertical.is_some() && how.x() {
+        if self.p.vertical.is_some() && if self.down() { how.y() } else { how.x() } {
             self.push_hist();
             self.set_place(0.5);
             return true;
@@ -328,7 +329,7 @@ mod tests {
         e.p.vertical = Some(0.25);
         e.sel = Some(Sel::Ov(i));
         assert!(e.align(Align::Across));
-        let (fx, fw, _) = e.geo.frame(e.p.vertical);
+        let (fx, _, fw, _) = e.frame();
         let (lx, _, lw, _) = e.layer_rect(&e.p.over[i]);
         assert!((lx + lw / 2.0 - (fx + fw / 2.0)).abs() < 1e-6);
         assert_eq!(e.p.over[i].y, 0.9, "across only");
@@ -339,5 +340,23 @@ mod tests {
         assert_eq!(e.p.over[i].y, 0.9);
         assert_eq!(Align::parse("both"), Some(Align::Both));
         assert_eq!(Align::parse("x"), None);
+    }
+
+    #[test]
+    fn a_wide_frame_snaps_and_centres_up_and_down() {
+        let mut e = ed();
+        e.choose_shape("21:9");
+        e.p.vertical = Some(0.5 + 3.0 / 540.0);
+        e.snap_frame();
+        assert!((e.p.vertical.unwrap() - 0.5).abs() < 1e-9 && e.guides == vec![(false, 18.75 + 270.0)]);
+        e.p.vertical = Some(0.3);
+        let i = layer(&mut e, 0.1, 0.9);
+        e.sel = Some(Sel::Ov(i));
+        assert!(e.align(Align::Both));
+        let (r, (_, ly, _, lh)) = (e.frame(), e.layer_rect(&e.p.over[i]));
+        assert!((ly + lh / 2.0 - r.1 - r.3 / 2.0).abs() < 1e-6 && e.p.over[i].x == 0.5);
+        e.sel = None;
+        assert!(!e.align(Align::Across), "it fills the width");
+        assert!(e.align(Align::Both) && e.p.vertical == Some(0.5));
     }
 }

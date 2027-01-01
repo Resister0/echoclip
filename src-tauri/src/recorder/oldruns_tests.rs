@@ -63,7 +63,8 @@ fn record(dir: &Path, k: &Kind, secs: u32) -> bool {
     let a = format!("aevalsrc='0.8*sin(2*PI*1000*t)*{on}':s=48000:c=stereo:d={secs}");
     let mut c = Command::new("ffmpeg");
     c.args(["-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", &v, "-f", "lavfi", "-i", &a, "-map", "0:v", "-map", "1:a", "-map", "1:a", "-map", "1:a"]);
-    c.args(["-c:v", k.codec, "-g", "120", "-pix_fmt", "yuv420p", "-preset", if av1 { "12" } else { "ultrafast" }]);
+    c.args(["-c:v", k.codec, "-g", "120", "-pix_fmt", "yuv420p", "-preset", if av1 { "10" } else { "ultrafast" }]);
+    if av1 { c.args(["-svtav1-params", "lp=2"]); }
     if !av1 {
         c.args(["-bf", "0", "-keyint_min", "120", "-sc_threshold", "0"]);
     }
@@ -135,7 +136,7 @@ fn clips_inside_scratch() {
         let dir = root.join(format!("buf{n}"));
         let clips = root.join("clips").to_string_lossy().to_string();
         let mut rec = Recorder::new(Settings { clips_dir: clips, app_tracks: false, codec: if codec == "libx264" { "h264" } else { "av1" }.into(), ..Default::default() });
-        rec.buf_dir = dir.clone();
+        rec.buf = crate::bufplace::Place::new(dir.clone());
         let begin = |s: &Seen| {
             restart(&dir, s.clone(), 60);
             membuf::close(&dir);
@@ -191,7 +192,7 @@ fn after_the_game(root: &Path) {
     for (codec, memory, pictures) in [("libx264", false, 600), ("libx264", true, 600), ("libsvtav1", true, 480)] {
         let dir = root.join(format!("after_{codec}_{memory}"));
         let mut rec = Recorder::new(Settings { clips_dir: root.join("clips").to_string_lossy().to_string(), app_tracks: false, codec: if codec == "libx264" { "h264" } else { "av1" }.into(), ..Default::default() });
-        rec.buf_dir = dir.clone();
+        rec.buf = crate::bufplace::Place::new(dir.clone());
         std::fs::create_dir_all(&dir).unwrap();
         if memory {
             membuf::open(&dir, 60, 50_000_000);

@@ -46,6 +46,19 @@ pub fn bad_clips_dir(p: &str) -> Option<String> {
     None
 }
 
+/// The same for the replay buffer. A whole drive is fine there: Echo makes a folder of its own in it (bufplace.rs)
+pub fn bad_buffer_dir(p: &str, clips: &str) -> Option<String> {
+    let (dir, clips) = (std::path::Path::new(p), std::path::Path::new(clips));
+    if dir.starts_with(clips) && !clips.as_os_str().is_empty() {
+        return Some("Pick a folder outside your clips folder.".into()); // the library would look at it every two seconds
+    }
+    let drive = bad_clips_dir(p).is_some_and(|w| w.contains("not a whole drive")) && dir != std::path::Path::new("/");
+    if !dir.is_dir() || echo_core::bufplace::wrong_place(dir) || !(drive || bad_clips_dir(p).is_none()) {
+        return Some("The replay buffer can't go there. Pick a folder on a drive in this PC.".into());
+    }
+    no_writing(p)
+}
+
 /// The folder is there: may Echo write into it? A drive that belongs to another account or is mounted read-only opens fine and refuses every clip
 /// (29 Dec 2026, an error report from Bazzite), and Windows' ransomware protection does the same to Videos. Only the system's own no counts,
 /// a full drive isn't one
@@ -75,6 +88,18 @@ mod clips_dir_tests {
         assert!(said.is_some());
         assert_eq!(super::no_writing("/nowhere/at/all"), None, "a folder that isn't there has its own message");
         assert!(include_str!("settings.rs").contains("clipsdir::no_writing(&p)"));
+    }
+    #[test]
+    fn the_buffer_goes_anywhere_on_a_drive_but_not_into_the_clips() {
+        use super::bad_buffer_dir as bad;
+        // the tests' own folder: /tmp is memory, and that is no place either
+        let d = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("target").join(format!("echo-bufdir-{}", std::process::id()));
+        std::fs::create_dir_all(d.join("clips/sub")).unwrap();
+        let p = |s: &str| d.join(s).to_string_lossy().into_owned();
+        assert_eq!(bad(&p(""), &p("clips")), None);
+        assert!(bad(&p("clips"), &p("clips")).unwrap().contains("outside") && bad(&p("clips/sub"), &p("clips")).is_some());
+        assert!(bad(&p("nowhere"), "").is_some() && bad("/", "").is_some() && bad("/usr/share", "").is_some() && bad("/dev/shm", "").is_some());
+        std::fs::remove_dir_all(&d).unwrap();
     }
     #[test]
     fn second_drives_and_flatpak_folders_are_allowed() {

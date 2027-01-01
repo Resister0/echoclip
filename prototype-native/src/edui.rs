@@ -362,6 +362,7 @@ pub fn push(a: &AppWindow, e: &Editor) {
         a.window().request_redraw();
         return;
     }
+    g.set_sel_pitch(e.pitch_on());
     match e.sel {
         Some(Sel::Seg(i)) if i < e.p.segs.len() => {
             let s = &e.p.segs[i];
@@ -557,7 +558,7 @@ pub fn overlay_frame(a: &AppWindow, m: &crate::mpv::Mpv) {
         crate::pl_layer::overlay(e, m); // video layers (PiP) - mpv bitmaps 3..9, under the stickers
         crate::pl_sticker::overlay(e, m);
         crate::ed_textbmp::overlay(e, m); // texts over those pictures, like the export
-        crate::edrender::set_sel_color(a.global::<crate::T>().get_accent());
+        crate::edrender::set_sel_color(a.global::<crate::T>().get_pick());
         let ov = e.overlay(e.pics_on());
         let key = format!("{ow}x{oh}|{ov}");
         if key != e.last_ov {
@@ -582,7 +583,8 @@ pub fn open(a: &AppWindow, p: &Rc<RefCell<Player>>, idx: usize, play: &Rc<dyn Fn
     let straight = crate::ed_session::STRAIGHT.with(|s| s.take());
     // an exported video made in the editor: offer to continue its project (Esc = cancel)
     if ask_project && straight != Some(false) {
-        if let Some(pj) = find_project(&c.path) {
+        if let Some(mut pj) = find_project(&c.path) {
+            pj["opened"] = c.path.file_stem().unwrap_or_default().to_string_lossy().into(); // the next export is named after it
             let orig = pj.get("clip").and_then(|v| v.as_str()).map(PathBuf::from);
             let oidx = orig.as_ref().and_then(|o| lib.index_moved(o));
             if let Some(oi) = oidx.filter(|&oi| oi != idx) {
@@ -818,6 +820,7 @@ fn open_rest(a: &AppWindow, p: &Rc<RefCell<Player>>, idx: usize, pj: Option<serd
     }
     if let Some(pj) = pj.as_ref() {
         e.load_project(pj);
+        e.opened_as = pj["opened"].as_str().map(String::from);
         e.srcs.extend(srcs); // probed on the worker
         toast(a, "Project opened - export again when you're done");
     }
@@ -848,6 +851,7 @@ fn open_rest(a: &AppWindow, p: &Rc<RefCell<Player>>, idx: usize, pj: Option<serd
     g.set_busy(crate::ed_session::exporting()); // an export from an earlier session still runs: Export waits for it
     g.set_listening(false);
     g.set_export_menu(false);
+    a.global::<crate::EdShape>().set_open(false);
     g.set_out_fps(0);
     g.set_fps_opts(ModelRc::default());
     g.set_pick_open(false);
@@ -912,6 +916,7 @@ pub fn close(a: &AppWindow, p: &Rc<RefCell<Player>>, force: bool) {
     let (had_vf, hw_copied) = with_ed(|e| (!e.last_vf.is_empty(), e.hw_copied)).unwrap_or((false, false));
     let had_af = with_ed(|e| !e.last_af.is_empty()).unwrap_or(false);
     let other_loaded = with_ed(|e| e.loaded.is_some().then(|| e.clip.clone())).flatten();
+    a.global::<crate::EdShape>().set_open(false);
     crate::pl_media::stop_sounds();
     crate::ed_session::lets_go(ED.with(|e| e.borrow_mut().take()));
     crate::ed_keys::forget();
@@ -919,7 +924,7 @@ pub fn close(a: &AppWindow, p: &Rc<RefCell<Player>>, force: bool) {
     crate::ed_session::drop_reversed(&crate::ed_session::reverse_dir(), false);
     if let Some(m) = p.borrow().mpv.as_ref() {
         // the player's own speed (the bar's SPEED menu) again - the editor ran at each piece's speed
-        m.set("speed", &format!("{}", a.global::<Play>().get_speed()));
+        crate::ed_speed::to_mpv(m, a.global::<Play>().get_speed() as f64, false);
         m.set("pause", "yes");
         for k in ["brightness", "contrast", "saturation", "gamma", "video-zoom", "video-pan-x", "video-pan-y"] {
             m.set(k, "0");
@@ -1620,13 +1625,8 @@ fn act(a: &AppWindow, p: &Rc<RefCell<Player>>, cmd: &str, root: &Path, play: &Rc
                 zoom(e, if cmd == "zoom-in" { 1.5 } else { 1.0 / 1.5 }, mid);
                 reseek = false;
             }
-            "vertical" => {
-                e.push_hist();
-                e.p.vertical = if e.p.vertical.is_some() { None } else { Some(0.5) };
-                e.rechunk_caps();
-                if e.p.vertical.is_some() {
-                    msg = Some("Vertical 9:16 - drag the frame to choose what stays in view".into());
-                }
+            c if c.starts_with("shape:") => {
+                msg = e.choose_shape(&c[6..]).map(String::from); // the Crop menu (ed_shape.rs)
                 reseek = false;
             }
             "cap-txt" => {
@@ -1777,6 +1777,8 @@ fn act(a: &AppWindow, p: &Rc<RefCell<Player>>, cmd: &str, root: &Path, play: &Rc
         drop(pl);
         if reseek && !e.playing {
             seek(p, e, true);
+        } else if let Some(m) = p.borrow().mpv.as_ref().filter(|_| reseek) {
+            crate::ed_speed::again(m, e);
         }
         push(a, e);
     });
@@ -2165,6 +2167,7 @@ fn set(a: &AppWindow, p: &Rc<RefCell<Player>>, key: &str, val: &str) {
             }
             k if crate::ed_vertical::set(e, k, val) => {}
             "stretch" => e.set_stretch(val == "1"),
+            k if crate::ed_speed::set(e, k, val) => seek(p, e, true),
             "mute" => {
                 e.push_hist();
                 e.p.mute = val == "1";
@@ -2240,8 +2243,9 @@ fn key(a: &AppWindow, p: &Rc<RefCell<Player>>, t: &str, ctrl: bool, shift: bool,
     } else if lower == "x" {
         "rng-cut"
     } else if is(Key::Escape) {
-        if a.global::<Ed>().get_export_menu() {
+        if a.global::<Ed>().get_export_menu() || a.global::<crate::EdShape>().get_open() {
             a.global::<Ed>().set_export_menu(false);
+            a.global::<crate::EdShape>().set_open(false);
             return true;
         }
         if a.global::<Ed>().get_pick_open() {
@@ -2370,7 +2374,8 @@ fn export(a: &AppWindow, p: &Rc<RefCell<Player>>, preset: &str, root: &Path) {
             toast(a, format!("Couldn't make the Audio folder: {x}"));
             return;
         }
-        let stem = plan.src.file_stem().unwrap_or_default().to_string_lossy().to_string();
+        let stem = plan.out.file_stem().unwrap_or_default().to_string_lossy().to_string();
+        let stem = crate::ed_session::base(&stem);
         plan.out = (1..).map(|n| dir.join(if n == 1 { format!("{stem} (edit).{ext}") } else { format!("{stem} (edit {n}).{ext}") })).find(|p| !p.exists()).unwrap();
     }
     a.global::<Ed>().set_busy(true);

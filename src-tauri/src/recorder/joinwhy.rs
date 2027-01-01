@@ -399,7 +399,7 @@ mod tests {
             for i in 0..3u64 {
                 fs::File::options().write(true).open(buf.join(format!("seg_{i:04}.ts"))).unwrap().set_modified(start + Duration::from_secs(2 * i)).unwrap();
             }
-            rec.buf_dir = buf.clone();
+            rec.buf = crate::bufplace::Place::new(buf.clone());
             let clip = root.join(format!("{n}.mp4"));
             let r = rec.save_to(Some(4), Some(clip.clone()));
             assert!(r.is_ok(), "{empty}: {r:?}\n{}", fs::read_to_string(log_path()).unwrap_or_default());

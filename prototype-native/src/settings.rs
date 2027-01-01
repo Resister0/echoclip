@@ -30,7 +30,7 @@ fn defaults() -> Value {
         "max_storage_gb": 0, "start_with_windows": false, "run_as_admin": false, "auto_elevate": false, "start_minimized": true, "min_v": 1, "close_to_tray": true,
         "discord_presence": true, "discord_game_only": false, "discord_details": true,
         "sound_on_save": true, "sound_on_fail": true, "sound_volume": 0.6,
-        "name_by_game": true, "game_folders": true, "caption_model": "base", "caption_lang": "auto", "voice_clip": false,
+        "name_by_game": true, "game_folders": true, "caption_model": "base", "caption_lang": "auto", "voice_clip": false, "voice_phrases": [],
         "screenshot_key": if cfg!(target_os = "linux") { "Alt+F12" } else { "Shift+F10" },
         "bookmark_key": "Shift+F9", "show_overlay": true, "on_this_day": true, "idle_pause_min": 10,
         "copy_default": "full", "fit_res": 0, "fit_fps": 0, "discord_free_mb": 20.0, "discord_basic_mb": 50.0, "discord_nitro_mb": 1000.0, "discord_custom_mb": 100.0,
@@ -43,7 +43,7 @@ fn defaults() -> Value {
         "monitor": "", "second_monitor": "", "encoder_gpu": "", "mix_mode": "all", "vol_game": 1.0, "vol_discord": 1.0, "vol_browser": 1.0, "vol_music": 1.0,
         "mix_game": true, "mix_discord": true, "mix_browser": false, "mix_music": false, "mic_mono": false,
         "cloud_free_after": false, "cloud_max_gb": 0, "link_days": 0, "up_limit": 0, "auto_copy_link": false, "cloud_upload": "favs", "cloud_download": false, "dl_v": 1,
-        "capture": "screen", "codec": "h264", "buffer_in": "drive", "ec_email": "", "cloud_accounts": [], "cloud_target": "",
+        "capture": "screen", "codec": "h264", "buffer_in": "drive", "buffer_dir": "", "ec_email": "", "cloud_accounts": [], "cloud_target": "",
         // Quality > Recording: "" = the same as Clipping; the tab shown last. Without them here set() said "unknown setting".
         "quality_tab": "", "rec_resolution": "", "rec_rc": "", "rec_preset": "very_high",
         // the library grid: clips per row (fewer when the window is narrow), play a clip under the mouse
@@ -265,6 +265,7 @@ impl Store {
                 hk.get_mut(i)?["seconds"] = json!(num(val)? as u64);
                 self.write(&[("hotkeys", Value::Array(hk))])
             }
+            _ if key.starts_with("voice_secs:") || key.starts_with("voice_on:") => self.set_phrase(key, val)?,
             _ if key.starts_with("hk_del:") => {
                 let i: usize = key[7..].parse().ok()?;
                 let mut hk = self.hotkeys();
@@ -308,6 +309,15 @@ impl Store {
                     return Some(e);
                 }
                 self.write(&[("clips_dir", json!(p))])
+            }
+            // "" = back to Echo's usual folder
+            "buffer_dir" => {
+                let p = val.trim();
+                if let Some(e) = Some(p).filter(|p| !p.is_empty()).and_then(|p| crate::clipsdir::bad_buffer_dir(p, &self.s("clips_dir"))) {
+                    return Some(e);
+                }
+                echo_core::bufplace::picked_anew();
+                self.write(&[("buffer_dir", json!(p))])
             }
             "theme" => {
                 let mut k = vec![("theme", json!(val))];
@@ -693,6 +703,11 @@ fn pad_name(bits: u64) -> String {
 }
 
 impl Store {
+    /// the setup's two cards. `on2` = somebody answered: until then neither is marked and Next waits (setup.slint)
+    fn community_pair(&self) -> R {
+        R { kind: "copair", on2: self.v.get("community").is_some_and(Value::is_boolean), ..self.sw("community", "", "") }
+    }
+
     fn sw(&self, key: &str, label: &str, sub: &str) -> R {
         R { kind: "switch", key: key.into(), label: label.into(), sub: sub.into(), on: self.b(key), ..Default::default() }
     }
@@ -1015,7 +1030,7 @@ impl Store {
                 out.insert(at, bx("Old clips", imp));
                 if crate::community::mode::offered() || crate::community::mode::on() {
                     let note = R { kind: "qnote", sub: "You can switch it on or off any time in Settings › Community.".into(), ..Default::default() };
-                    out.insert(at + 1, bx("Community", vec![R { kind: "copair", ..self.sw("community", "", "") }, note]));
+                    out.insert(at + 1, bx("Community", vec![self.community_pair(), note]));
                 }
                 ("Welcome to Echo".into(), String::new(), out, String::new())
             }
@@ -1096,6 +1111,7 @@ impl Store {
                     ],
                 ));
                 cap.push(self.buffer_row());
+                cap.extend(self.buffer_drive_row());
                 cap.push(R { kind: "info", sub: "Editor exports and Discord-size copies are always H.264.".into(), ..Default::default() });
                 // 29 Nov 2026: split like OBS - Clipping (hotkeys + replay buffer) and Recording (Record button)
                 let rec_tab = self.s("quality_tab") == "rec";
@@ -1183,7 +1199,7 @@ fn to_boxes(b: Vec<B>) -> Vec<PBox> {
                         key: r.key.into(),
                         key2: r.key2.into(),
                         // 29 Nov 2026: the texts in the picked language (src/i18n.rs); game rows keep their names
-                        label: if r.kind == "game" { r.label.into() } else { crate::i18n::tr(&r.label).into() },
+                        label: if r.kind == "game" || r.kind == "voice" { r.label.into() } else { crate::i18n::tr(&r.label).into() },
                         sub: crate::i18n::tr(&r.sub).into(),
                         on: r.on,
                         on2: r.on2,
@@ -1266,6 +1282,9 @@ pub struct Palette {
     pub accent: Color,
     pub accent2: Color,
     pub hi: Color,
+    /// what is picked: a highlight somebody chose for their own theme, else the accent; on_pick = the tick on it
+    pub pick: Color,
+    pub on_pick: Color,
     pub grad: [Color; 3],
     /// 11 Nov 2026: text / icons drawn ON the accent or its gradient (Save clip, Done, switches, chips): near-black
     /// on a light accent, white on a dark one
@@ -1324,7 +1343,9 @@ pub fn on_colour(fill: &str) -> &'static str {
     }
 }
 
-pub(crate) const THEMES: [(&str, &str, &str, &str, [&str; 3], &str); 23] = [
+/// 31 Dec 2026: New Year took its place in the list. Whoever has it picked keeps it, with its card, until they pick another
+const RETIRED: &str = "halloween";
+pub(crate) const THEMES: [(&str, &str, &str, &str, [&str; 3], &str); 24] = [
     ("", "Violet", "#7c5cff", "#9d85ff", ["#8b6cff", "#6a4cf5", "#4f7bff"], "#0d0d10"),
     ("ocean", "Ocean", "#2fa8e0", "#7cc9f0", ["#4cc3f0", "#2f8fe0", "#3b5cf0"], "#0b0e12"),
     ("ember", "Ember", "#f07a1a", "#ffa154", ["#ffa154", "#f07a1a", "#e0484a"], "#100d0b"),
@@ -1345,6 +1366,7 @@ pub(crate) const THEMES: [(&str, &str, &str, &str, [&str; 3], &str); 23] = [
     ("mono", "Mono", "#e4e4e7", "#f4f4f5", ["#ffffff", "#e4e4e7", "#a1a1aa"], "#0b0b0c"),
     ("sand", "Sand", "#d2b48c", "#e6d2b4", ["#ecdcc0", "#d2b48c", "#a0805a"], "#14120e"),
     ("christmas", "Christmas", "#e0484a", "#f08a8a", ["#f08a8a", "#e0484a", "#2f9e5a"], "#0a100c"),
+    ("newyear", "New Year", "#f0c75e", "#ffe09a", ["#ffe09a", "#f0c75e", "#5a6bf0"], "#090b16"),
     ("autumn", "Autumn", "#e07a2a", "#f0a868", ["#f5c27a", "#e07a2a", "#a8402a"], "#110d09"),
     ("halloween", "Halloween", "#f08a1a", "#ffb15a", ["#ffb15a", "#f08a1a", "#8a3ae0"], "#0e0a12"),
     ("winter", "Winter", "#7cc4ec", "#b8e2f8", ["#e2f4ff", "#7cc4ec", "#5a86d8"], "#0a0d12"),
@@ -1474,7 +1496,9 @@ pub fn theme_vars(id: &str, accent: &str, bg: &str, hi_c: &str) -> Palette {
     };
     // the highlight: a slightly darker accent (the old fixed yellow looked off next to most accents); a highlight
     // someone picked for their custom theme stays
-    let hi = if id == "custom" && parse_hex(hi_c).is_some() { hi_c.to_string() } else { mix(&a, "#000000", 0.15) };
+    let own_hi = (id == "custom" && parse_hex(hi_c).is_some()).then(|| hi_c.to_string());
+    let pick = own_hi.clone().unwrap_or_else(|| a.clone());
+    let hi = own_hi.unwrap_or_else(|| mix(&a, "#000000", 0.15));
     let light = lum(&b) > 0.5;
     let (rail, panel, panel2, line, hover, text, muted, dim) = if light {
         (mix(&b, "#000000", 0.035), "#ffffff".into(), mix(&b, "#000000", 0.045), mix(&b, "#000000", 0.11), mix(&b, "#000000", 0.18), "#16161c", "#55555f", "#86868f")
@@ -1494,6 +1518,8 @@ pub fn theme_vars(id: &str, accent: &str, bg: &str, hi_c: &str) -> Palette {
         accent: col(&a),
         accent2: col(&a2),
         hi: col(&hi),
+        pick: col(&pick),
+        on_pick: col(on_colour(&pick)),
         grad: [col(&g[0]), col(&g[1]), col(&g[2])],
         on_accent: col(on_colour(&a)),
         hi_text: col(&readable(&hi, &panel, text)),
@@ -1506,7 +1532,7 @@ pub fn theme_vars(id: &str, accent: &str, bg: &str, hi_c: &str) -> Palette {
 
 /// the theme cards (Echo's .themegrid); settings.slint lays them out as many per row as fit (13 Nov 2026)
 pub fn theme_cards(cur: &str, accent: &str, bg: &str, hi: &str) -> ModelRc<ThemeCard> {
-    let mut all: Vec<(&str, &str)> = THEMES.iter().map(|t| (t.0, t.1)).collect();
+    let mut all: Vec<(&str, &str)> = THEMES.iter().filter(|t| t.0 != RETIRED || cur == RETIRED).map(|t| (t.0, t.1)).collect();
     all.push(("custom", "Custom"));
     let cards: Vec<ThemeCard> = all
         .iter()
@@ -1606,7 +1632,9 @@ pub fn monitors() -> Vec<(String, String)> {
 }
 
 #[path = "settings_rows.rs"]
-mod rows; // more rows of the page (admin games, voice command)
+mod rows; // more rows of the page (admin games, the buffer)
+#[path = "voice_phrases.rs"]
+pub mod voice; // Hotkeys > Voice
 #[path = "settings_order.rs"]
 mod order; // the list of pages and the search
 #[path = "settings_rec.rs"]

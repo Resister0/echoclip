@@ -298,8 +298,8 @@ export component NavBtn inherits Rectangle {
         height: parent.height + 18px;
         on: root.on;
         two: root.lit;
-        a: root.lit ? root.lit-a : T.accent;
-        b: root.lit ? root.lit-b : T.accent.mix(#4f7bff, 0.6);
+        a: root.lit ? root.lit-a : T.pick;
+        b: root.lit ? root.lit-b : T.pick.mix(#4f7bff, 0.6);
     }
     ta := TouchArea {
         mouse-cursor: root.dragged ? MouseCursor.grabbing : MouseCursor.pointer;
@@ -401,7 +401,7 @@ export component NavBtn inherits Rectangle {
             background: T.bg;
             property <bool> done;
             rn := TextInput {
-                selection-background-color: T.accent.with-alpha(0.45);
+                selection-background-color: T.pick.with-alpha(0.45);
                 selection-foreground-color: T.text;
                 x: 8px;
                 width: parent.width - 16px;

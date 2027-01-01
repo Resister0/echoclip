@@ -467,10 +467,16 @@ fn act(a: &AppWindow, what: &str, arg: String) {
         }
         "web" => crate::open_url(&arg),
         "at" => crate::lib_net::copy_text(&arg).unwrap_or_else(|e| crate::toast(a, e)),
-        "copy" => match crate::lib_net::copy_text(&arg) {
-            Ok(()) => crate::toast(a, "Link copied"),
-            Err(e) => crate::toast(a, e),
-        },
+        // the clip's id: its name may have changed since the page was loaded
+        "copy" => {
+            let Some(r) = rec() else { return };
+            let w = a.as_weak();
+            crate::lib_net::bg(move || crate::cloud::linkname::copy(r, &format!("{}/s/{arg}", crate::lib_net::ec_api()), None), move |res| {
+                if let Some(a) = w.upgrade() {
+                    crate::toast(&a, res.err().unwrap_or_else(|| "Link copied".into()));
+                }
+            });
+        }
         "pin" | "unpin" => call(a, "POST", "/profile/pin", json!({ "id": arg, "on": what == "pin" }), |_, _| {}),
         "delete" => crate::confirm_box(a, "Delete your profile?", "Your page, picture, pins and follows are removed. Clips and share links stay.", "Delete profile", |a| {
             call(a, "POST", "/profile/delete", json!({}), |a, _| crate::toast(a, "Profile deleted"));

@@ -775,6 +775,7 @@ pub mod clip {
         });
         g.set_speed(speed as f32);
         g.set_talk("".into());
+        g.set_talk_missing(false); // the clip before may have had none to load
         g.set_draft("".into());
         g.set_reply("".into());
         g.set_answer("".into());
@@ -975,6 +976,7 @@ pub mod clip {
             g.set_c(c);
             g.set_icon(crate::community::pics::at(&f.card.icon, 28, 0.0));
             g.set_about(f.about.clone().into());
+            g.set_link_only(!f.public);
             g.set_stats(clip_draw::stats(&f.card).into());
             g.set_fans(if f.fans > 0 { crate::pagelook::counted(f.fans, "{} follower", "{} followers") } else { format!("@{}", f.card.by.h) }.into());
             set(&g.get_facts(), clip::facts(f).into_iter().map(Into::into).collect(), |m| g.set_facts(m));
@@ -1392,7 +1394,7 @@ pub mod choice {
         let now = choice::ask(&mut calm, &l, || crate::lib_fx::once("community_choice"));
         CALM.with(|c| c.set(calm));
         if now {
-            a.global::<Ch>().set_yes(false);
+            a.global::<Ch>().set_picked(false);
             a.global::<Ch>().set_open(true);
         }
     }

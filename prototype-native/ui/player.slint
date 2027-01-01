@@ -372,7 +372,7 @@ component SpeedMenu inherits MenuIn {
                     horizontal-alignment: center;
                     vertical-alignment: center;
                     input-type: InputType.text;
-                    selection-background-color: T.accent.with-alpha(0.45);
+                    selection-background-color: T.pick.with-alpha(0.45);
                     selection-foreground-color: T.text;
                     changed has-focus => {
                         if (self.has-focus) {
@@ -623,7 +623,7 @@ component DinField inherits Rectangle {
         wrap: root.multi ? word-wrap : no-wrap;
         font-size: T.fs-m;
         color: T.text;
-        selection-background-color: T.accent.with-alpha(0.45);
+        selection-background-color: T.pick.with-alpha(0.45);
         selection-foreground-color: T.text;
         vertical-alignment: top;
         accepted => { root.accepted(self.text); }
@@ -1072,8 +1072,8 @@ export component PlayerView inherits Rectangle {
                 clicked => { cm.show(); }
             }
             cm := PopupWindow {
-                x: 0;
-                y: 42px;
+                x: T.on-px(parent.absolute-position.x, 0, 1phx);
+                y: T.on-px(parent.absolute-position.y, 42px, 1phx);
                 // own size: Slint tests clicks against it (none = every click 'outside', fell through)
                 width: cmb.preferred-width;
                 height: cmb.preferred-height;
@@ -1108,8 +1108,8 @@ export component PlayerView inherits Rectangle {
         }
         sharepop := PopupWindow {
             // drops down from the button's left edge, just below it (like the Copy menu)
-            x: sharebtn.x;
-            y: sharebtn.y + sharebtn.height + 6px;
+            x: T.on-px(parent.absolute-position.x, sharebtn.x, 1phx);
+            y: T.on-px(parent.absolute-position.y, sharebtn.y + sharebtn.height + 6px, 1phx);
             // own size: Slint tests clicks against it (none = every click 'outside')
             width: sharepopb.preferred-width;
             height: sharepopb.preferred-height;
@@ -1132,8 +1132,8 @@ export component PlayerView inherits Rectangle {
         }
         cloudpop := PopupWindow {
             // drops down from the button's left edge, just below it (like the Copy menu)
-            x: cloudbtn.x;
-            y: cloudbtn.y + cloudbtn.height + 6px;
+            x: T.on-px(parent.absolute-position.x, cloudbtn.x, 1phx);
+            y: T.on-px(parent.absolute-position.y, cloudbtn.y + cloudbtn.height + 6px, 1phx);
             // own size: Slint tests clicks against it (none = every click 'outside')
             width: cloudpopb.preferred-width;
             height: cloudpopb.preferred-height;
@@ -2122,7 +2122,7 @@ export component PlayerView inherits Rectangle {
                         font-size: T.fs-m;
                         font-weight: 600 + T.fw;
                         color: T.text;
-                        selection-background-color: T.accent.with-alpha(0.45);
+                        selection-background-color: T.pick.with-alpha(0.45);
                         selection-foreground-color: T.text;
                         property <bool> cancel;
                         // typing breaks the `text: Play.title` binding: put the name back for every new clip
@@ -2374,8 +2374,8 @@ export component PlayerView inherits Rectangle {
         property <length> acts-y: acts.absolute-position.y - self.absolute-position.y;
         property <length> tiles-y: tiles.absolute-position.y - self.absolute-position.y;
         cm2 := PopupWindow {
-            x: - self.width - 8px;
-            y: card.acts-y;
+            x: T.on-px(parent.absolute-position.x, - self.width - 8px, 1phx);
+            y: T.on-px(parent.absolute-position.y, card.acts-y, 1phx);
             width: cmb2.preferred-width;
             height: cmb2.preferred-height;
             close-policy: close-on-click-outside;
@@ -2394,8 +2394,8 @@ export component PlayerView inherits Rectangle {
             }
         }
         sharepop2 := PopupWindow {
-            x: - self.width - 8px;
-            y: card.acts-y;
+            x: T.on-px(parent.absolute-position.x, - self.width - 8px, 1phx);
+            y: T.on-px(parent.absolute-position.y, card.acts-y, 1phx);
             width: sharepopb2.preferred-width;
             height: sharepopb2.preferred-height;
             close-policy: close-on-click-outside;
@@ -2404,8 +2404,8 @@ export component PlayerView inherits Rectangle {
             }
         }
         cloudpop2 := PopupWindow {
-            x: - self.width - 8px;
-            y: card.tiles-y;
+            x: T.on-px(parent.absolute-position.x, - self.width - 8px, 1phx);
+            y: T.on-px(parent.absolute-position.y, card.tiles-y, 1phx);
             width: cloudpopb2.preferred-width;
             height: cloudpopb2.preferred-height;
             close-policy: close-on-click-outside;

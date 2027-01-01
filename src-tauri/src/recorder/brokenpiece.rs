@@ -380,7 +380,7 @@ pub(super) mod tests {
 
         let cfg = crate::settings::Settings { clips_dir: root.join("clips").to_string_lossy().into(), app_tracks: false, ..Default::default() };
         let mut rec = super::super::Recorder::new(cfg);
-        rec.buf_dir = buf.clone();
+        rec.buf = crate::bufplace::Place::new(buf.clone());
         let clip = root.join("clip.mp4");
         let r = rec.save_to(Some(8), Some(clip.clone()));
         assert!(r.is_ok(), "save failed: {r:?}");

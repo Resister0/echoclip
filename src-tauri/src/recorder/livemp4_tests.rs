@@ -20,7 +20,7 @@ fn all_of(f: &Path, stream: &str, decoded: bool) -> Vec<String> {
     c.args(["-v", "error", "-i"]).arg(f).args(["-map", stream]);
     if !decoded { c.args(["-c", "copy"]); }
     let o = c.args(["-fps_mode", "passthrough", "-f", "framemd5", "-"]).output().unwrap();
-    assert!(o.status.success() && o.stderr.is_empty(), "{}", String::from_utf8_lossy(&o.stderr));
+    assert!(o.status.success() && o.stderr.is_empty(), "{} {stream}: {}", f.display(), String::from_utf8_lossy(&o.stderr));
     String::from_utf8_lossy(&o.stdout).lines().filter(|l| !l.starts_with('#')).map(|l| l.split(',').map(str::trim).collect::<Vec<_>>().join(",")).collect()
 }
 
@@ -39,6 +39,12 @@ impl Drop for Made {
     }
 }
 
+/// The encoder's own output can be read back whole. Ubuntu 26.04's SVT-AV1 (2.3.0) makes a last picture no decoder takes, now and
+/// then, also in a plain file without Echo.
+fn reads_back(ffmpeg: &str, f: &Path) -> bool {
+    Command::new(ffmpeg).args(["-v", "error", "-i"]).arg(f).args(["-map", "0:v", "-f", "null", "-"]).output().is_ok_and(|o| o.status.success() && o.stderr.is_empty())
+}
+
 /// `n` pieces of 2 s with 3 sound tracks; None = this ffmpeg hasn't got the encoder
 fn made(name: &str, enc: &[&str], n: usize) -> Option<Made> {
     let dir = std::env::temp_dir().join(format!("echo-livemp4-{name}-{}", std::process::id()));
@@ -51,7 +57,7 @@ fn made(name: &str, enc: &[&str], n: usize) -> Option<Made> {
         .arg(dir.join("p%03d.mp4")).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success());
     let mut pieces: Vec<PathBuf> = fs::read_dir(&dir).unwrap().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "mp4")).collect();
     pieces.sort();
-    if !ok || pieces.len() != n {
+    if !ok || pieces.len() != n || !pieces.iter().all(|p| reads_back(&ff(), p)) {
         eprintln!("{name}: this ffmpeg can't make the pieces - skipped");
         let _ = fs::remove_dir_all(&dir);
         return None;
@@ -104,7 +110,7 @@ const KINDS: [(&str, &[&str]); 5] = [
     ("h264", &["-c:v", "libx264", "-preset", "ultrafast", "-bf", "0"]),
     ("h264-b", &["-c:v", "libx264", "-preset", "veryfast", "-bf", "2", "-flags", "+cgop"]),
     ("hevc", &["-c:v", "libx265", "-preset", "ultrafast", "-bf", "0", "-x265-params", "log-level=none", "-tag:v", "hvc1"]),
-    ("av1", &["-c:v", "libsvtav1", "-preset", "12"]),
+    ("av1", &["-c:v", "libsvtav1", "-preset", "10", "-svtav1-params", "lp=2"]),
     ("av1-aom", &["-c:v", "libaom-av1", "-cpu-used", "8", "-usage", "realtime"]),
 ];
 

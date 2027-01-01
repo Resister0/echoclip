@@ -89,7 +89,7 @@
 "3117b8994a": "gpu-screen-recorder",
 "32aeca380a": "<span>© 2026 EchoClip · zkráceně „Echo“ · Open source (GPL-3.0)</span>\n<span>Discord, Medal, Windows a další názvy produktů patří svým vlastníkům. EchoClip s nimi není spojený.</span>",
 "332b9002c5": "Linux a Steam Deck",
-"3363b06774": "Stejné PC (Ryzen 7 9800X3D, Radeon RX 9070 XT, 32 GB), běžící FiveM, každá aplikace se zapnutým replay bufferem, 60 sekund, 9. listopadu 2026. Paměť je soukromá pracovní sada všech procesů aplikace ve Správci úloh, včetně enkodéru; CPU je podíl celého procesoru. Enkodér Medalu běží jako vlastní proces (<a href=\"/medalencoder-exe\">MedalEncoder.exe</a>), takže vlastní řádek Medalu ve Správci úloh může ukazovat 0 %. Tvoje čísla se budou lišit podle PC a nastavení.",
+"ffa208c6da": "Stejné PC (Ryzen 7 9800X3D, Radeon RX 9070 XT, 32 GB), běžící FiveM, každá aplikace se zapnutým replay bufferem, 60 sekund, 9. listopadu 2026. Paměť je soukromá pracovní sada všech procesů aplikace ve Správci úloh, včetně enkodéru; CPU je podíl celého procesoru. Enkodér Medalu běží jako vlastní proces (<a href=\"/medalencoder-exe\">MedalEncoder.exe</a>), takže vlastní řádek Medalu ve Správci úloh může ukazovat 0 %. Tvoje čísla se můžou lišit podle PC a nastavení.",
 "336bea00f4": "<span class=\"t-label\">Sdílej</span><a href=\"/#share\">Kopírovat pro Discord</a><a href=\"/features#sharing\">Odkazy ke sdílení</a>",
 "34460dab1a": "<a href=\"/features\">Funkce</a>",
 "349cb548df": "<img alt=\"\" height=\"20\" loading=\"lazy\" src=\"/img/app/game-cs.webp\" width=\"20\"/>Counter-Strike 2<em>2</em>",
@@ -378,7 +378,7 @@
 "d52345c45b": "Pořídit 250 GB",
 "d52799ed20": "<span role=\"rowheader\">CPU při nahrávání (stejné testovací PC)</span><span role=\"cell\">~0.6 %</span><span role=\"cell\">~1.2 %</span>",
 "d628c09b4a": "Stáhni EchoClip - nahrávání herních klipů zdarma pro Windows a Linux",
-"d6caa244d7": "Stejné PC (Ryzen 7 9800X3D, Radeon RX 9070 XT, 32 GB), běžící FiveM, každá aplikace se zapnutým replay bufferem, 60 sekund, 9. listopadu 2026. Paměť je soukromá pracovní sada všech procesů aplikace ve Správci úloh, včetně enkodéru. Tvoje čísla se budou lišit.",
+"2d3b1e2793": "Stejné PC (Ryzen 7 9800X3D, Radeon RX 9070 XT, 32 GB), běžící FiveM, každá aplikace se zapnutým replay bufferem, 60 sekund, 9. listopadu 2026. Paměť je soukromá pracovní sada všech procesů aplikace ve Správci úloh, včetně enkodéru. Tvoje čísla se můžou lišit.",
 "d6f405967e": "<a aria-current=\"page\" class=\"nav__link\" href=\"/pricing\">Podpoř Echo</a>",
 "d6fbc9d2bd": "Importovat",
 "d8522f9c1f": "<b>Outplayed: 12 klipů (1.4 GB)</b><small>Videos\\Overwolf\\Outplayed</small>",
@@ -459,5 +459,6 @@
 "ff663b416e": "Klipy na všech tvých PC",
 "ff66783ed9": "<b>Echo Cloud</b>\n<small>Přihlas se e-mailem</small>",
 "ff945ccfc0": "Na Discordu Echa: je tam fórum pro pomoc, místo na nápady a kanál s novými verzemi. V Echu ti Nastavení → Nápověda → Odeslat log dá odkaz, který tam vložíš, takže se problémy najdou rychle.",
-"ffd8e3bf99": "Odkazy ke sdílení, které hrají přímo v Discordu"
+"ffd8e3bf99": "Odkazy ke sdílení, které hrají přímo v Discordu",
+"9367a1fb46": "Přehrát trailer"
 }

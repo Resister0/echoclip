@@ -66,7 +66,35 @@ test("private, hidden, expired and password clips are in no answer", async () =>
     assert.equal(status, 200, p);
     for (const id of ["every001", "every002", "every003", "every004", "every005"]) assert.ok(!t.includes(id), `${id} in ${p}`);
   }
+  // on nobody's page either
+  s.db.exec("DELETE FROM pins; UPDATE profiles SET featured = NULL, cases = NULL");
   for (const id of ["every001", "every002", "every003", "every004", "every005", "x", ""]) assert.equal((await s.json(`/app/clip?id=${id}`)).status, 404, id);
+});
+
+// a pinned clip said "isn't on the Community page any more" in Echo when it only had a link (1 Jan 2027)
+test("a clip with only a link plays in Echo when it stands on its owner's page, and no other one does", async () => {
+  const s = await site(), id = "every001", owner = s.db.prepare("SELECT user_id AS u FROM shares WHERE id = ?").get(id).u, ask = () => s.json(`/app/clip?id=${id}`);
+  assert.equal((await ask()).v.clip.public, true, "posted to Community");
+  s.db.exec(`DELETE FROM pins; UPDATE profiles SET featured = NULL, cases = NULL; UPDATE shares SET public = 0, public_at = 0 WHERE id = '${id}'`);
+  const off = () => { s.db.exec("DELETE FROM pins; UPDATE profiles SET featured = NULL, cases = NULL"); forget(s.env); };
+  const ways = { pinned: () => s.db.prepare("INSERT INTO pins (user_id, share_id, pos) VALUES (?, ?, 1)").run(owner, id),
+    featured: () => s.db.prepare("UPDATE profiles SET featured = ? WHERE user_id = ?").run(id, owner),
+    "a best moment": () => s.db.prepare("UPDATE profiles SET cases = ? WHERE user_id = ?").run(JSON.stringify({ moments: [{ id, label: "Ace" }] }), owner) };
+  for (const [how, put] of Object.entries(ways)) {
+    off(); assert.equal((await ask()).status, 404, `not ${how}`);
+    put(); forget(s.env);
+    const { status, v } = await ask();
+    assert.deepEqual([status, v.clip?.id, v.clip?.public], [200, id, false], how);
+    assert.ok(v.clip.at > 1e9, "never posted: the day its link was made, not 1970");
+  }
+  // somebody else's pin says nothing about it
+  off(); s.db.prepare("INSERT INTO pins (user_id, share_id, pos) VALUES ('someone_else', ?, 1)").run(id);
+  assert.equal((await ask()).status, 404, "pinned by somebody it doesn't belong to");
+  for (const no of ["hidden = 1", "gate = 'x'", `expires = ${NOW - 5}`, "public = -1", "kind = 'image'"]) {
+    const t = await site();
+    t.db.exec(`UPDATE shares SET public = 0 WHERE id = '${id}'; INSERT OR IGNORE INTO pins (user_id, share_id, pos) VALUES ('${owner}', '${id}', 1); UPDATE shares SET ${no} WHERE id = '${id}'`);
+    assert.equal((await t.json(`/app/clip?id=${id}`)).status, 404, no);
+  }
 });
 
 test("looking at the lists or opening a clip's data counts no view", async () => {

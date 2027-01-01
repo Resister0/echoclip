@@ -40,7 +40,7 @@ fn check() {
     use echo_core::recorder::free_space;
     let Some(r) = rec() else { return };
     let cfg = r.settings();
-    let (buf, clips) = (r.buf_dir.clone(), r.clips_dir());
+    let (buf, clips) = (r.buf_dir(), r.clips_dir());
     let (Some(buf_free), Some(clips_free)) = (free_space(&existing(&buf)), free_space(&existing(&clips))) else { return };
     let (bs, cs) = (buf.to_string_lossy().into_owned(), clips.to_string_lossy().into_owned());
     let (secs, tracks) = (cfg.buffer_seconds(), if cfg.app_tracks { 7 } else { 3 });
@@ -54,6 +54,9 @@ fn check() {
         .unwrap_or_default();
     if recorder_drive_stops(&cfg, buffer_need(secs, cfg.bitrate_mbps, tracks, &cfg.codec)) {
         crate::popup::show("Your drive keeps stopping for seconds", "Settings › Quality: keep the replay buffer in memory", false, "");
+    }
+    if let Some(why) = echo_core::bufplace::news() {
+        crate::popup::show("The replay buffer is in its usual folder", why.text(), false, "");
     }
     let old = std::mem::replace(&mut *WARN.lock().unwrap_or_else(|e| e.into_inner()), w.clone());
     if old != w {

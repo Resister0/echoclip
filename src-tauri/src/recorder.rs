@@ -59,6 +59,8 @@ pub mod sharedfile; // a clip that is one file with another app's
 #[path = "recorder/shares.rs"]
 mod shares;
 pub use shares::*;
+#[path = "recorder/linkname.rs"]
+pub mod linkname; // what a share link is called now
 // share links back from the account after signing in again
 #[path = "recorder/linkback.rs"]
 mod linkback;
@@ -286,7 +288,7 @@ pub struct Recorder {
     cfg: Mutex<Settings>,
     /// live volumes (f32 bits): desktop, mic
     volumes: Arc<[AtomicU32; 2]>,
-    pub buf_dir: PathBuf,
+    pub buf: crate::bufplace::Place, // the replay buffer's folder
     pub mode: Mutex<String>,
     start_err: Mutex<Option<String>>, // why the last start failed (emptybuf.rs)
     /// one save at a time (they share the buffer and can be 500 MB of reading)
@@ -793,7 +795,7 @@ impl Recorder {
             audio_stop: Mutex::new(Arc::new(AtomicBool::new(true))),
             cfg: Mutex::new(cfg),
             volumes,
-            buf_dir: crate::diskcheck::buffer_dir(), // Linux: the cache folder, not /tmp (RAM)
+            buf: crate::bufplace::Place::new(crate::diskcheck::buffer_dir()), // Linux: the cache folder, not /tmp (RAM)
             mode: Mutex::new(String::new()),
             start_err: Mutex::new(None),
             save_lock: Mutex::new(()),
@@ -849,7 +851,7 @@ impl Recorder {
         let dur_file = dir.join(format!("{stem}.dur"));
         if !img.exists() {
             let at = self.thumb_time(&stem).map_or("0.5".to_string(), |t| format!("{t:.3}"));
-            let _ = sidewrite::or_beside(&self.buf_dir, &img, |to| {
+            let _ = sidewrite::or_beside(&self.buf_dir(), &img, |to| {
                 let r = ffmpeg()
                     .args(["-hide_banner", "-loglevel", "error", "-y", "-ss", &at, "-i"])
                     .arg(&clip)
@@ -1026,7 +1028,7 @@ impl Recorder {
     pub fn set_pause(&self, r: &str) {
         let before = std::mem::replace(&mut *self.pause_reason.lock().unwrap(), r.into());
         aftergame::paused(&before, r);
-        if !r.is_empty() { oldruns::broke(&self.buf_dir); }
+        if !r.is_empty() { oldruns::broke(&self.buf_dir()); }
         self.idle_paused.store(r == "idle", Ordering::Relaxed);
     }
     /// Delete the replay buffer's segments (privacy key, "Start fresh after each clip"). A segment ffmpeg still has
@@ -1034,8 +1036,8 @@ impl Recorder {
     pub fn wipe_buffer(&self) -> usize {
         let _one_at_a_time = self.save_lock.lock().unwrap_or_else(|e| e.into_inner()); // never under a running save
         emptybuf::wiped();
-        oldruns::clear(&self.buf_dir);
-        membuf::wipe(&self.buf_dir)
+        oldruns::clear(&self.buf_dir());
+        membuf::wipe(&self.buf_dir())
     }
     /// start()/stop() running right now
     pub fn busy(&self) -> bool {
@@ -1112,7 +1114,7 @@ impl Recorder {
         recfeed::write_info(&dir, started);
         recfeed::set_live(&dir, true);
         let stop = Arc::new(AtomicBool::new(false));
-        let (st, d, rec, buf) = (stop.clone(), dir.clone(), dir.clone(), self.buf_dir.clone());
+        let (st, d, rec, buf) = (stop.clone(), dir.clone(), dir.clone(), self.buf.clone());
         let worker = std::thread::spawn(move || {
             let mut has = recswitch::Taken::since(since);
             // 7 Dec 2026: the pieces' sound is encoded while the Record runs (recfeed.rs) - an hour-long Record took
@@ -1124,6 +1126,7 @@ impl Recorder {
                 if done {
                     std::thread::sleep(Duration::from_millis(SEG as u64 * 1000 + 500)); // let the current segment finish
                 }
+                let buf = buf.dir(); // a restart moves it when its drive went away
                 let mut segs = membuf::list(&buf).unwrap_or_default();
                 has.newer(&mut segs);
                 // the newest piece is still being written. 29 Nov 2026: after the stop wait it was taken too (the

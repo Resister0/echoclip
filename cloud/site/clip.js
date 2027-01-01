@@ -111,6 +111,8 @@ window.echoOnAccount = window.echoOnAccount || ((fn) => { if (window.echoAccount
     const fa = document.querySelector(".tx .fa");
     // after the views and the age, before the recording chips (.rec)
     if (fa && !fa.querySelector(".st")) (fa.querySelector(".rec") || fa).insertAdjacentHTML(fa.querySelector(".rec") ? "beforebegin" : "beforeend", `${fa.querySelector(".fa__t") ? '<span class="fa__d" aria-hidden="true">·</span>' : ""}<span class="st fa__t"></span>`);
+    // a clip nobody has watched yet says so to its owner; everybody else reads the age alone
+    if (fa && !fa.querySelector(".vw")) fa.insertAdjacentHTML("afterbegin", '<span class="fa__t vw">0 views</span><span class="fa__d" aria-hidden="true">·</span>');
     const st = fa && fa.querySelector(".st");
     if (st) { st.textContent = x.public ? "On the Community page" : x.locked ? "Taken off the Community page" : x.gate ? "Private link" : "Only people with the link"; st.classList.toggle("bad", !!x.locked); }
     const say = (t) => { more.note("own", `<b class="bad">${esc(t)}</b>`); more.open(true); };

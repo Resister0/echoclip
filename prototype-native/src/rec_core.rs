@@ -213,6 +213,7 @@ pub fn early_env() {
         if std::env::var_os("USERPROFILE").is_none() {
             std::env::set_var("USERPROFILE", &home);
         }
+        crate::moretls::early(); // needs the settings folder, and nothing may have started yet
         crate::linux::early();
     }
 }
@@ -961,11 +962,13 @@ fn register_hotkeys(cfg: &Settings) {
     // "Echo Clip It" (18 Dec 2026): listens (with its own raw mic capture, voicecmd/) while the switch is on, even
     // if the mic isn't recorded in clips (muted, push-to-talk, 0 volume or off under Audio); downloads the model when
     // first needed
-    echo_core::voicecmd::configure(cfg.voice_clip, &cfg.mic_device, &crate::i18n::current());
+    echo_core::voicecmd::configure(cfg.voice_clip, &cfg.mic_device, &crate::i18n::current(), &cfg.voice_phrases);
 }
 fn start_hotkeys() {
-    // 18 Dec 2026: "Echo clip it" / "Echo clip that" saves a clip like the first clip key (voicecmd/)
-    echo_core::voicecmd::on_command(Box::new(|| { std::thread::spawn(|| { let _ = do_save(None); }); }));
+    #[cfg(target_os = "linux")]
+    let _ = echo_core::hotmatch::LOOK.set(crate::keys::game_in_front);
+    // a phrase in the mic saves a clip: its own length, or 0 = as much as the first clip key (voicecmd/)
+    echo_core::voicecmd::on_command(Box::new(|secs| { std::thread::spawn(move || { let _ = do_save((secs > 0).then_some(secs)); }); }));
     #[cfg(any(windows, target_os = "linux"))]
     echo_core::hotkey::start(Box::new(|secs| match secs {
         0 => { let _ = do_screenshot(); }
@@ -995,7 +998,7 @@ pub fn own_clip() -> (f64, f64) { *OWN.lock().unwrap_or_else(|e| e.into_inner())
 pub fn buffer_secs() -> f64 { rec_for_recording().map_or(60.0, |r| r.settings().buffer_seconds() as f64) }
 
 pub fn do_save(seconds: Option<u32>) -> Result<String, String> {
-    let Some(rec) = rec_for_recording() else { return Err("The recorder isn't running".into()) };
+    let Some(rec) = rec_for_recording() else { return Err("The recorder isn't running".into()).inspect_err(|e: &String| toast("Not recording", e, false)) };
     let pressed = now_secs() - rec.since_game_end().map_or(0.0, |d| d.as_secs_f64()); // where the clip ends
     let cfg = rec.settings();
     if let Some(e) = crate::whynot::no_save(rec, &cfg) {
@@ -1388,6 +1391,7 @@ fn watch_loop() {
             if game.is_none() || (game_hwnd != 0 && !winutil::window_alive(game_hwnd)) {
                 game_hwnd = 0;
             }
+            echo_core::hotmatch::GAME_WIN.store(game_hwnd, Ordering::Relaxed);
         }
         #[cfg(target_os = "linux")]
         {

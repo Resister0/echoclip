@@ -40,6 +40,14 @@ pub fn front(running: Option<&str>) {
     keytrail::set_front(found.as_deref());
 }
 
+/// Linux, for one press: the window in front is the game Echo found in the last 10 s
+#[cfg(target_os = "linux")]
+pub fn game_in_front() -> bool {
+    let Some(r) = crate::rec_core::rec() else { return false };
+    let g = r.last_game.lock().ok().and_then(|g| g.as_ref().filter(|(_, t)| t.elapsed().as_secs() < 10).map(|(n, _)| n.clone()));
+    g.is_some_and(|g| echo_core::linuxmon::x11_front().is_some_and(|w| front_is_game(&g, &w.instance, &w.class, &w.title, w.fullscreen)))
+}
+
 /// Linux: the X window in front belongs to the game `g` (its tests run everywhere)
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub fn front_is_game(g: &str, instance: &str, class: &str, title: &str, fullscreen: bool) -> bool {

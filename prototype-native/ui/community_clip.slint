@@ -48,6 +48,7 @@ export global Cc {
     in-out property <float> next-in;     // 0..1 of the 5 s before the next clip plays
     in-out property <bool> held;         // the countdown was stopped
     // the comments
+    in property <bool> link-only;        // on its owner's page but not on Community: no likes, no comments
     in property <bool> talk-missing;     // the comments didn't come
     in property <string> talk;           // "" = not here yet, "off", "on"
     in property <bool> can-write;
@@ -631,13 +632,13 @@ export component CoClipView inherits Rectangle {
             Rectangle { width: 8px; }
             if !Cc.mine: VerticalLayout { alignment: center; Pill { strong: true; on: Cc.follows; solid: Cc.follows; icon-size: 19px; line: 2px; icon: Cc.follows ? MeIc.followed : MeIc.follow; text: Cc.follows ? Tr.t("Following") : Tr.t("Follow"); clicked => { Co.act("follow", Cc.c.by.h); } } }
             Rectangle { horizontal-stretch: 1; }
-            VerticalLayout { alignment: center; Pill { icon: MeIc.heart; icon-size: 22px; on: Cc.liked; text: Cc.likes == "" ? Tr.t("Like") : Cc.likes; tip: Cc.liked ? Tr.t("Take the like back") : Tr.t("Like"); clicked => { Cc.act("like", ""); } } }
+            if !Cc.link-only: VerticalLayout { alignment: center; Pill { icon: MeIc.heart; icon-size: 22px; on: Cc.liked; text: Cc.likes == "" ? Tr.t("Like") : Cc.likes; tip: Cc.liked ? Tr.t("Take the like back") : Tr.t("Like"); clicked => { Cc.act("like", ""); } } }
             VerticalLayout { alignment: center; Pill { icon: Ic.link; text: rowb.tight ? "" : Tr.t("Copy link"); tip: rowb.tight ? Tr.t("Copy link") : ""; clicked => { Cc.act("link", ""); } } }
             VerticalLayout { alignment: center; Pill { icon: MeIc.save; text: root.main < 860px ? "" : Tr.t("Download"); tip: root.main < 860px ? Tr.t("Download") : ""; clicked => { Cc.act("get", ""); } } }
             VerticalLayout { alignment: center; mp := Pill { icon: "M5 12h.1 M12 12h.1 M19 12h.1"; line: 3.2px; tip: Tr.t("More"); clicked => { Cc.held = true; root.mx = self.absolute-position.x - root.absolute-position.x + self.width; root.my = self.absolute-position.y - root.absolute-position.y + self.height + 6px; root.menu = root.menu == "clip" ? "" : "clip"; } } }
         }
         if Cc.about != "": VerticalLayout { padding-top: 14px; Text { max-width: 640px; text: Cc.about; font-size: T.fs-l; color: T.text.with-alpha(0.84); wrap: word-wrap; } }
-        if Cc.talk == "" && Cc.talk-missing: VerticalLayout {
+        if Cc.talk == "" && Cc.talk-missing && !Cc.link-only: VerticalLayout {
             padding-top: 32px;
             spacing: 14px;
             Rectangle { height: 1phx; background: T.line; }
@@ -693,9 +694,9 @@ export component CoClipView inherits Rectangle {
     if root.menu == "clip": Drop {
         right: root.mx;
         top: root.my;
-        if Cc.mine: MenuRow { icon: Ic.edit; text: Tr.t("Edit"); clicked => { root.menu = ""; Cc.act("edit", ""); } }
-        if Cc.mine: MenuRow { icon: MeIc.talk; text: Cc.talk-on ? Tr.t("Turn comments off") : Tr.t("Turn comments on"); clicked => { root.menu = ""; Cc.act("talk", ""); } }
-        if Cc.mine: MenuRow { icon: Ic.x; red: true; text: Tr.t("Take it off the Community page"); clicked => { root.menu = ""; Cc.act("off", ""); } }
+        if Cc.mine && !Cc.link-only: MenuRow { icon: Ic.edit; text: Tr.t("Edit"); clicked => { root.menu = ""; Cc.act("edit", ""); } }
+        if Cc.mine && !Cc.link-only: MenuRow { icon: MeIc.talk; text: Cc.talk-on ? Tr.t("Turn comments off") : Tr.t("Turn comments on"); clicked => { root.menu = ""; Cc.act("talk", ""); } }
+        if Cc.mine && !Cc.link-only: MenuRow { icon: Ic.x; red: true; text: Tr.t("Take it off the Community page"); clicked => { root.menu = ""; Cc.act("off", ""); } }
         MenuRow { icon: Ic.globe; text: Tr.t("Open in browser"); clicked => { root.menu = ""; Cc.act("web", ""); } }
         if Cc.mine: MenuRow { icon: Ic.del; red: true; text: Tr.t("Stop sharing"); clicked => { root.menu = ""; Cc.act("end", ""); } }
         if !Cc.mine: MenuRow { icon: MeIc.flag; text: Tr.t("Report this clip"); clicked => { root.menu = ""; Cc.act("report", ""); } }

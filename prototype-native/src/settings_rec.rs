@@ -18,7 +18,7 @@ impl Store {
             let secs = lens[i];
             let name = if lo == hi { "Clip" } else if secs == lo { "Short clip" } else if secs == hi { "Long clip" } else { "Clip" };
             let len = crate::library::fmt_len(secs);
-            let sub = if secs == hi { format!("Save the last {len}. That's also how much Echo keeps ready.") } else { format!("Save the last {len}.") };
+            let sub = if secs == hi && secs == self.longest() { format!("Save the last {len}. That's also how much Echo keeps ready.") } else { format!("Save the last {len}.") };
             let mut r = self.hk(&format!("hk:{i}"), name, &sub, h["keys"].as_str().unwrap_or(""));
             // a length of one's own (1m 30s) shows in the list too, and "Custom…" asks for one (hk_len.rs)
             let mut all = LENGTHS.to_vec();
@@ -33,7 +33,6 @@ impl Store {
             clip.push(r);
         }
         clip.push(self.pad_row(lens.first().copied().unwrap_or(30)));
-        clip.push(self.voice_row());
 
         let mut play = vec![
             self.hk("long", "Record", "Press once to start recording, again to stop and save.", &self.s("session_key")),
@@ -51,7 +50,7 @@ impl Store {
             self.hk("privacy", "Privacy", "Pause recording and empty the replay buffer, for example before you type a password. Press it again to record again.", &self.s("privacy_key")),
             dim(keys, keys_unheard(), "Echo can't hear single keys on this desktop"),
         ];
-        ("Hotkeys".into(), "Click a key to change it.".into(), vec![bxb("Save a clip", "+ Add clip key", "hkadd", clip), bx("While you play", play), bx("More", more)], String::new())
+        ("Hotkeys".into(), "Click a key to change it.".into(), vec![bxb("Save a clip", "+ Add clip key", "hkadd", clip), bx("Voice", self.voice_rows()), bx("While you play", play), bx("More", more)], String::new())
     }
 
     /// the controller's combo with the length it saves; the setup shows it too, without the length

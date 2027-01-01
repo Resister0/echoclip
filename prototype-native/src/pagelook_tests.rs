@@ -39,6 +39,29 @@ fn the_five_pages_come_out_in_order() {
     }
 }
 
+/// the order from /customize: boxes above the featured clip stay there, and both groups of boxes keep their room
+#[test]
+fn boxes_stand_above_and_under_the_featured_clip() {
+    let mut v = page("everything");
+    let all = v["parts"].as_array().cloned().unwrap_or_default();
+    let take = |k: &str| all.iter().find(|p| p["k"] == k).cloned().unwrap_or_else(|| panic!("{k}"));
+    v["parts"] = json!(["head", "numbers", "featured", "clips", "moments", "favgame"].map(take));
+    let (_, b, newer, _) = draw(&v);
+    assert!(!newer);
+    assert_eq!(kinds(&b), ["head", "numbers", "featured", "clips", "moments", "favgame"]);
+    assert_eq!(b.iter().filter(|x| x.a.tag == "first").map(|x| x.a.k.to_string()).collect::<Vec<_>>(), ["numbers", "moments"]);
+}
+
+/// a featured clip that only has a link is still a clip on the page
+#[test]
+fn no_clips_yet_is_not_said_under_a_featured_clip() {
+    let (mut v, full) = (page("empty"), page("everything"));
+    let feat = full["parts"].as_array().and_then(|a| a.iter().find(|p| p["k"] == "featured")).cloned().expect("featured");
+    assert!(kinds(&draw(&v).1).contains(&"empty".to_string()));
+    v["parts"].as_array_mut().expect("parts").insert(1, feat);
+    assert!(!kinds(&draw(&v).1).contains(&"empty".to_string()));
+}
+
 #[test]
 fn only_real_colours_and_numbers_get_through() {
     for bad in [json!("red"), json!("#12345"), json!("url(x)"), json!(7), Value::Null, json!("#zzzzzz")] {

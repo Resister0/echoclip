@@ -75,6 +75,7 @@
 "2b4d47449b": "<img alt=\"\" height=\"20\" loading=\"lazy\" src=\"/img/app/game-gi.webp\" width=\"20\"/>Genshin Impact<em>1</em>",
 "2c9338ede5": "<a class=\"btn btn--primary ec-tip__btn\" data-look=\"tip\" href=\"https://www.paypal.com/ncp/payment/U4FZ379NFV2LU\" rel=\"noopener\" target=\"_blank\">Give a tip</a>\n<span class=\"ec-pay\" translate=\"no\"><img alt=\"PayPal\" height=\"22\" src=\"/icons/pay-paypal.svg\" width=\"34\"/><img alt=\"Visa\" height=\"22\" src=\"/icons/pay-visa.svg\" width=\"34\"/><img alt=\"Mastercard\" height=\"22\" src=\"/icons/pay-mastercard.svg\" width=\"34\"/><img alt=\"Apple Pay\" height=\"22\" src=\"/icons/pay-apple-pay.svg\" width=\"34\"/></span>",
 "2d2deff4a8": "Or a link that plays in the chat, with no upload limit",
+"2d3b1e2793": "Same PC (Ryzen 7 9800X3D, Radeon RX 9070 XT, 32 GB), FiveM running, each app with its replay buffer on, 60 seconds, 9 November 2026. Memory is Task Manager's private working set of all the app's processes, encoder included. Your numbers may differ.",
 "2da1fbecf7": "<b>Microphone</b><span>Push-to-talk, a mute key and background noise removal, all inside the recording.</span>",
 "2df952331c": "Bring your Medal clips along",
 "2e19082d81": "<a href=\"/help\">Help and fixes</a>",
@@ -87,7 +88,6 @@
 "3117b8994a": "gpu-screen-recorder",
 "32aeca380a": "<span>© 2026 EchoClip · \"Echo\" for short · Open source (GPL-3.0)</span>\n<span>Discord, Medal, Windows and other product names belong to their owners. EchoClip isn't connected to them.</span>",
 "332b9002c5": "Linux and Steam Deck",
-"3363b06774": "Same PC (Ryzen 7 9800X3D, Radeon RX 9070 XT, 32 GB), FiveM running, each app with its replay buffer on, 60 seconds, 9 November 2026. Memory is Task Manager's private working set of all the app's processes, encoder included; CPU is the share of the whole processor. Medal's encoder runs as its own process (<a href=\"/medalencoder-exe\">MedalEncoder.exe</a>), so Medal's own row in Task Manager can show 0 %. Your numbers will differ with your PC and settings.",
 "336bea00f4": "<span class=\"t-label\">Share</span><a href=\"/#share\">Copy for Discord</a><a href=\"/features#sharing\">Share links</a>",
 "34460dab1a": "<a href=\"/features\">Features</a>",
 "349cb548df": "<img alt=\"\" height=\"20\" loading=\"lazy\" src=\"/img/app/game-cs.webp\" width=\"20\"/>Counter-Strike 2<em>2</em>",
@@ -257,6 +257,7 @@
 "920b158354": "A name for your link",
 "929a28d261": "Guides",
 "9355771628": "Folders <span>+</span>",
+"9367a1fb46": "Watch the trailer",
 "93d147009b": "<a href=\"mailto:support@echoclip.link\">Email support</a>",
 "93d3c386cd": "Back up to your own cloud for free",
 "94ab3b2a91": "Built into Steam. Turn on background recording in Steam's settings (Game Recording) and it keeps the last minutes of every game you start through Steam, also on the Steam Deck in Gaming Mode. Clips stay inside Steam until you export or share them.",
@@ -365,7 +366,6 @@
 "d52345c45b": "Get 250 GB",
 "d52799ed20": "<span role=\"rowheader\">CPU while recording (same test PC)</span><span role=\"cell\">~0.6 %</span><span role=\"cell\">~1.2 %</span>",
 "d628c09b4a": "Download EchoClip - free game clip recorder for Windows & Linux",
-"d6caa244d7": "Same PC (Ryzen 7 9800X3D, Radeon RX 9070 XT, 32 GB), FiveM running, each app with its replay buffer on, 60 seconds, 9 November 2026. Memory is Task Manager's private working set of all the app's processes, encoder included. Your numbers will differ.",
 "d6f405967e": "<a aria-current=\"page\" class=\"nav__link\" href=\"/pricing\">Support Echo</a>",
 "d6fbc9d2bd": "Import",
 "d8522f9c1f": "<b>Outplayed: 12 clips (1.4 GB)</b><small>Videos\\Overwolf\\Outplayed</small>",
@@ -443,5 +443,6 @@
 "ff663b416e": "Clips on all your PCs",
 "ff66783ed9": "<b>Echo Cloud</b>\n<small>Sign in with your email</small>",
 "ff945ccfc0": "In the Echo Discord: there's a help forum, a place for ideas and a channel for new versions. In Echo, Settings → Help → Send log gives you a link to paste there, so problems are found quickly.",
+"ffa208c6da": "Same PC (Ryzen 7 9800X3D, Radeon RX 9070 XT, 32 GB), FiveM running, each app with its replay buffer on, 60 seconds, 9 November 2026. Memory is Task Manager's private working set of all the app's processes, encoder included; CPU is the share of the whole processor. Medal's encoder runs as its own process (<a href=\"/medalencoder-exe\">MedalEncoder.exe</a>), so Medal's own row in Task Manager can show 0 %. Your numbers may differ with your PC and settings.",
 "ffd8e3bf99": "Share links that play right inside Discord"
 }

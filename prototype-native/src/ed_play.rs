@@ -123,7 +123,7 @@ impl crate::editor::Editor {
             self.cur = i;
             self.gap = false;
             self.seek_at = None;
-            m.set("speed", &format!("{:.4}", s.speed));
+            crate::ed_speed::to_mpv(m, s.speed, crate::ed_speed::follows(&s.extra));
             m.set("pause", "no");
         }
         ok

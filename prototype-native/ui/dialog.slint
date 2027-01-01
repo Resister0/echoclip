@@ -64,7 +64,7 @@ component Line2 inherits Rectangle {
         color: T.text;
         input-type: InputType.text;
         text <=> Dlg.text2;
-        selection-background-color: T.accent.with-alpha(0.45);
+        selection-background-color: T.pick.with-alpha(0.45);
         selection-foreground-color: T.text;
         key-pressed(e) => {
             if (e.text == Key.Escape) {
@@ -225,7 +225,7 @@ export component DialogLayer inherits Rectangle {
                         font-size: Dlg.form ? T.fs-s : T.fs-m;
                         color: T.text;
                         text <=> Dlg.text;
-                        selection-background-color: T.accent.with-alpha(0.45);
+                        selection-background-color: T.pick.with-alpha(0.45);
                         selection-foreground-color: T.text;
                         key-pressed(e) => {
                             if (e.text == Key.Escape) {

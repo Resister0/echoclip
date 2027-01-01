@@ -16,6 +16,7 @@ impl Editor {
         self.p.segs[i].extra.insert("amute".into(), json!(true));
         let mut extra = serde_json::Map::new();
         extra.insert("src".into(), json!(src));
+        self.carry(i, &mut extra); // ed_speed.rs
         self.p.audio.push(Aud { start: s.start, end: s.end, speed: s.speed, at: s.at, vol: 1.0, mute: false, track: 0, label: "Sound".into(), fi: 0.0, fo: 0.0, extra });
         Ok("Its sound is on a row of its own now".into())
     }

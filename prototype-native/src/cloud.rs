@@ -17,6 +17,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+pub mod linkname;
 pub mod links;
 
 /// A clip was shared or isn't any more: everything that shows it is drawn again, and a cloud menu that is open for a clip
@@ -339,7 +340,7 @@ pub fn menu(a: &AppWindow, idx: usize, only_link: bool) {
         } else {
             "Not backed up yet"
         };
-        if share_part.is_empty() { stored.to_string() } else { format!("{stored} · {share_part}") }
+        if share_part.is_empty() { stored.to_string() } else { format!("{} · {}", crate::i18n::tr(stored), crate::i18n::tr(&share_part)) }
     };
     cm.set_status(if on() { status.into() } else { "".into() });
     cm.set_status_link(only_link);
@@ -356,6 +357,7 @@ pub fn menu(a: &AppWindow, idx: usize, only_link: bool) {
         items.push(item(if shared { "Copy share link" } else { "Create share link" }, "link", "main"));
         cm.set_has_link(shared);
         cm.set_chips(true);
+        crate::cloud_live::linkline::open(a, links::of(&rel_of(&c)));
         if !only_link {
             // the order on screen: what frees or fetches, Stop sharing, then the red Delete last
             let mut warn = None;
@@ -420,6 +422,9 @@ fn copy_link_now(a: &AppWindow, idx: usize, days: Option<u32>) {
     let (Some(l), Some(r)) = (lib(), rec()) else { return };
     let c = l.clip(idx);
     let rel = rel_of(&c);
+    // copying a link again never changes how long it lasts
+    let days = days.or(links::of(&rel).map(|l| l.days));
+    let name = linkname::take();
     let local_only = c.cloud.is_none() && !l.in_cloud(idx);
     let path = c.path.to_string_lossy().to_string();
     let conf = cfg();
@@ -444,7 +449,7 @@ fn copy_link_now(a: &AppWindow, idx: usize, days: Option<u32>) {
         Some(key.clone()),
         move |p| {
             let url = if local_only { r.upload_and_link(&path, days, p)? } else { r.cloud_link(&rel, days, p)? };
-            crate::lib_net::copy_text(&url)?;
+            linkname::copy(r, &url, name)?;
             Ok(url)
         },
         move |a, res| {
@@ -462,6 +467,7 @@ fn copy_link_now(a: &AppWindow, idx: usize, days: Option<u32>) {
                         let u = url.clone();
                         crate::notes::say_act(crate::notes::Kind::Done, if local_only { format!("Uploaded - link copied, {life}") } else { format!("Link copied - {life}") }, "Open", move || crate::open_url(&u));
                     }
+                    if let Some(no) = linkname::refused() { crate::toast(a, no); }
                     wm_hint(a, "link");
                     link_popup(a);
                     crate::copy::public_hint(a, &url);
@@ -485,12 +491,12 @@ fn menu_pick(a: &AppWindow, v: &str) {
     let c = l.clip(idx);
     let rel = rel_of(&c);
     let path = c.path.to_string_lossy().to_string();
+    if v.starts_with("link") { linkname::go(); }
     match v {
         "setup" => crate::copy::link_gate(a, c.path.clone(), |_| {}),
         // a new link gets the lifetime picked in the menu (picking one there only chooses it, it uploads nothing)
         "link" => {
-            let days = if a.global::<Cm>().get_has_link() { None } else { Some(a.global::<Cm>().get_def_days().max(0) as u32) };
-            copy_link(a, idx, days)
+            copy_link(a, idx, Some(a.global::<Cm>().get_def_days().max(0) as u32))
         }
         _ if v.starts_with("link:") => copy_link(a, idx, v[5..].parse().ok()),
         "upload" => {
@@ -508,7 +514,7 @@ fn menu_pick(a: &AppWindow, v: &str) {
                     r.cloud_upload(&path)?;
                     if auto {
                         if let Ok(u) = r.cloud_link(&rel2, None, &|_| {}) {
-                            let _ = crate::lib_net::copy_text(&u);
+                            let _ = linkname::copy(r, &u, None);
                             return Ok("link".into());
                         }
                     }
@@ -2112,6 +2118,7 @@ pub fn wire(app: &AppWindow, srefresh: Rc<dyn Fn()>) {
         });
     }
     wire_login(app);
+    crate::cloud_live::linkline::wire(app);
     let e = app.global::<Ecm>();
     //closed (Esc / backdrop / x) - keys go back to the page behind it
     {

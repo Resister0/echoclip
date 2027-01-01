@@ -3,6 +3,41 @@
 Everything that changed in Echo, newest first. Each section is one published version (or a group of small
 internal builds). Release builds since the open-source switch come from this repository's GitHub Actions.
 
+## 2.0.72 - 1 Jan 2027
+### New
+- Editor: crop a video to any shape. The 9:16 button is called Crop now and has 9:16, 4:5, 1:1, 4:3, 16:9, 21:9 and your own, then you drag the frame to where you want it
+- Editor: "Pitch follows the speed" on a piece or layer that plays faster or slower, so the sound goes higher or deeper with it (off by default)
+- Profile pages: boxes can stand above your featured clip
+### Changed
+- Custom theme: your own highlight colour is used for everything you pick, like ticks, selected clips, filters and the open page in the sidebar
+### Fixed
+- Echo Profile > On your page: Remove works again
+- A pinned clip that only has a link plays from your profile, it said it wasn't on the Community page
+- Blurry text in the quality presets, in the Copy and Share menus and in the message with the loading bar at a screen scale of 115 or 125 %
+- Linux AppImage on Ubuntu 26.04 and others with ffmpeg 8.0: a clip's sound could be missing because it began hours after the picture
+
+## 2.0.71 - 31 Dec 2026
+### New
+- Clips by voice (Settings > Hotkeys > Voice, off by default): your own phrases, each with its own clip length and switch, for example "Echo clip it" for 30 seconds and "Echo save the round" for 5 minutes. The test shows how loud your mic is and which phrase Echo heard
+- Choose which drive the replay buffer is on (Settings > Quality). Echo makes a folder of its own there, and goes back to the usual one when the drive isn't there
+- Echo Premium: give a share link its own name right in the share menu, like echoclip.link/s/my-clip
+- Editor: what you've picked on the timeline has white lines and ends in every theme (dark ones in light themes), like the trim ends in the player
+- Setup: nothing is picked for you on the Community step, Next waits for your choice
+- New Year theme (in place of Halloween; whoever uses Halloween keeps it) and a Confetti background effect (Settings > Appearance)
+### Fixed
+- Trimmed AV1 clips were blurry for about a second at their start on NVIDIA and AMD cards (Windows). Trim the original again to get a sharp one
+- Windows: a crash when a monitor was turned off or unplugged at the wrong moment
+- Linux: the player works next to NVIDIA's driver after one restart where it said "static TLS block", and Echo says so when the graphics driver isn't running
+- Linux: when Echo's Flatpak can't record because it lacks the part for a new NVIDIA driver, the message says so and how to fix it
+- Copying a share link takes its current name along, also one you gave it on the website or another PC
+- Copying a share link again no longer changes when it expires
+- Trimming an AV1 clip could hang forever, about once in 80 times on a fast processor
+- The save key works in games while Shift, Ctrl or Alt is held too, for example while sprinting
+- Windows: the save key keeps working when Windows drops Echo's keyboard access under heavy load
+- Editor: export a project again and the new file is named after the export you opened, not after the original clip
+- Editor: the Snap button is as high as the buttons next to it, and all of it lights up
+- Editor in light themes: no white strip next to the video, and the picked button in the side panel can be read
+
 ## 2.0.70 - 30 Dec 2026
 ### New
 - Second monitor (Settings > Quality, off by default): each clip and recording gets a second file with your other monitor, at the same moments and with the same sound. It's never uploaded by itself

@@ -349,6 +349,23 @@ pub fn x11_grab_if(needed: bool) -> bool {
         X11GRAB_OFF.load(std::sync::atomic::Ordering::Relaxed))
 }
 
+/// A Flatpak brings NVIDIA's driver files along itself, one package for each driver version. After an update of the PC's driver the old
+/// package doesn't fit any more, and nothing in the Flatpak can use the card. Some = this Flatpak has none for the driver that runs.
+pub fn flatpak_without_driver() -> Option<String> {
+    let text = std::fs::read_to_string("/proc/driver/nvidia/version").ok().filter(|_| in_flatpak())?;
+    let gl = format!("/usr/lib/{}-linux-gnu/GL", std::env::consts::ARCH);
+    let there: Vec<String> = std::fs::read_dir(gl).ok()?.flatten().map(|e| e.file_name().to_string_lossy().into()).collect();
+    no_driver_for(&text, &there)
+}
+
+/// `there` = the driver packages this Flatpak sees. "host" is a system that lends its own driver.
+fn no_driver_for(version: &str, there: &[String]) -> Option<String> {
+    let number = |w: &&str| w.contains('.') && w.starts_with(|c: char| c.is_ascii_digit()) && w.chars().all(|c| c.is_ascii_digit() || c == '.');
+    let v = version.lines().next()?.split_whitespace().find(number)?;
+    let own = format!("nvidia-{}", v.replace('.', "-"));
+    (!there.iter().any(|t| *t == own || t == "host")).then(|| v.into())
+}
+
 /// gpu-screen-recorder isn't in any of the PATH's folders
 pub fn gsr_missing() -> bool {
     not_in_path("gpu-screen-recorder", std::env::var_os("PATH"))
@@ -754,6 +771,24 @@ pub fn show_in_folder(path: &std::path::Path) -> bool {
     })();
     if let Some(h) = &how { crate::recorder::log_line(&format!("folder: shown ({h})")); }
     how.is_some()
+}
+
+#[cfg(test)]
+mod driver_tests {
+    use super::no_driver_for;
+
+    #[test]
+    fn a_flatpak_without_the_running_driver_is_noticed() {
+        let closed = "NVRM version: NVIDIA UNIX x86_64 Kernel Module  565.77  Wed Nov 27 23:33:08 UTC 2024\nGCC version:  gcc version 14.2.1";
+        let open = "NVRM version: NVIDIA UNIX Open Kernel Module for x86_64  580.95.05  Release Build  (builder@host)";
+        let has = |l: &[&str]| l.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(no_driver_for(closed, &has(&["default", "lib", "nvidia-565-77"])), None);
+        assert_eq!(no_driver_for(open, &has(&["default", "nvidia-580-95-05"])), None);
+        assert_eq!(no_driver_for(open, &has(&["default", "nvidia-580-82-09"])).as_deref(), Some("580.95.05"), "the PC's driver is newer");
+        assert_eq!(no_driver_for(closed, &has(&["default", "lib"])).as_deref(), Some("565.77"));
+        assert_eq!(no_driver_for(closed, &has(&["default", "host"])), None, "the system lends its own");
+        assert_eq!(no_driver_for("something else", &has(&["default"])), None, "not understood: say nothing");
+    }
 }
 
 #[cfg(test)]

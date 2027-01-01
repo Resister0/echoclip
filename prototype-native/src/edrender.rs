@@ -93,26 +93,25 @@ impl Editor {
     pub fn cap_box_rect(&self) -> Option<(f64, f64, f64, f64, f64)> {
         let i = self.cap_ref()?;
         let p = &self.p.texts[i];
-        let g = self.geo;
-        let (fx, fw, fh) = g.frame(self.place());
+        let (fx, fy, fw, fh) = self.frame();
         let line_h = p.size * fh * 1.2;
         let (w, h) = (self.p.cap_w * fw, self.p.cap_lines as f64 * line_h + 8.0);
-        let (x, y) = (fx + p.x * fw, g.fy() + p.y * fh);
+        let (x, y) = (fx + p.x * fw, fy + p.y * fh);
         Some((x - w / 2.0, y - h / 2.0, w, h, line_h))
     }
 
     /// a text's box on the video (OSD px)
     pub fn text_rect(&self, t: &Txt) -> (f64, f64, f64, f64) {
         let g = self.geo;
-        let (fx, fw, fh) = g.frame(self.place());
+        let (fx, fy, fw, fh) = self.frame();
         let px = t.size * fh;
         let (w, h) = text_size(t, px);
-        let (x, y) = (fx + t.x * fw, g.fy() + t.y * fh);
+        let (x, y) = (fx + t.x * fw, fy + t.y * fh);
         let pad = 6.0 * g.sf;
         (x - w / 2.0 - pad, y - h / 2.0 - pad, w + 2.0 * pad, h + 2.0 * pad)
     }
 
-    /// a box's rectangle on the video (OSD px) - boxes use the full picture, not the 9:16 frame
+    /// a box's rectangle on the video (OSD px) - boxes use the full picture, not the frame the video is cut to
     pub fn box_rect(&self, b: &BoxFx) -> (f64, f64, f64, f64) {
         let g = self.geo;
         let (w, h) = (b.w * g.cw, b.h * g.ch);
@@ -305,8 +304,7 @@ impl Editor {
     }
 
     pub(crate) fn text_event(&self, t: &Txt, now: f64, dim: bool) -> String {
-        let g = self.geo;
-        let (fx, fw, fh) = g.frame(self.place());
+        let (fx, fy, fw, fh) = self.frame();
         let px = t.size * fh;
         let fs = px * ass_k();
         // Echo's preview: text-shadow 0 0 px/14 #000 = a soft dark glow, not a hard outline
@@ -319,7 +317,7 @@ impl Editor {
         let a1 = ((1.0 - op) * 255.0).round().clamp(0.0, 255.0) as u8;
         let a3 = (0x50 as f64 + (255.0 - 0x50 as f64) * (1.0 - op)).round().clamp(0.0, 255.0) as u8;
         let base = ass_color(&t.color);
-        let (x, y) = (fx + t.x * fw, g.fy() + (t.y + dy) * fh);
+        let (x, y) = (fx + t.x * fw, fy + (t.y + dy) * fh);
         let fam = crate::editor::ass_family();
         let head = format!(
             "{{\\an5\\pos({x:.1},{y:.1})\\fn{fam}\\b1\\fs{fs:.1}\\bord{bord:.1}\\blur{blur:.1}\\shad0\\1c{base}\\3c&H000000&\\1a&H{a1:02X}&\\3a&H{a3:02X}&\\fscx{:.0}\\fscy{:.0}\\q2}}",
@@ -396,7 +394,7 @@ impl Editor {
                 ev.extend(self.pictures().into_iter().map(|p| rect(p.0, p.1, p.2, p.3, black, ((1.0 - o) * 255.0).round() as u8)));
             }
         }
-        ev.extend(self.frame_events(yellow)); // 9:16: its frame, and the webcam's box (ed_cam.rs)
+        ev.extend(self.frame_events(yellow)); // the frame the video is cut to, and the webcam's box (ed_cam.rs)
         // boxes (under the texts, like the export)
         let selb = self.sel_box();
         for (i, b) in self.p.boxes.iter().enumerate() {
@@ -482,7 +480,7 @@ impl Editor {
     // ---------- mouse on the video (x, y in OSD px, from the video's top-left) ----------
     pub fn stage_mouse(&mut self, kind: &str, x: f64, y: f64) -> bool {
         let g = self.geo;
-        let (fx, fw, fh) = g.frame(self.place());
+        let (fx, fy, fw, fh) = self.frame();
         let tol = 9.0 * g.sf;
         // "cdown" = Ctrl / Shift held (a text joins / leaves the selection), "adown" = Alt (place without the
         // snap to the middle) - Echo's stage
@@ -524,7 +522,7 @@ impl Editor {
                         let i = self.cap_ref().unwrap_or(0);
                         let p = &self.p.texts[i];
                         let starts =self.p.texts.iter().enumerate().filter(|(_, t)| t.cap).map(|(k, t)| (k, t.x, t.y)).collect();
-                        self.drag = Some(Drag::CapBox { edge: edge.into(), x0: x, y0: y, starts, s0: p.size, w0: self.p.cap_w, cx: fx + p.x * fw, cy: g.fy() + p.y * fh, pushed: false });
+                        self.drag = Some(Drag::CapBox { edge: edge.into(), x0: x, y0: y, starts, s0: p.size, w0: self.p.cap_w, cx: fx + p.x * fw, cy: fy + p.y * fh, pushed: false });
                         return true;
                     }
                 }
@@ -608,13 +606,13 @@ impl Editor {
                         return true;
                     }
                 }
-                // 4. the webcam's box, then the 9:16 frame
+                // 4. the webcam's box, then the frame the video is cut to
                 if self.cam_press(x, y) {
                     return true;
                 }
-                if let (Some(v), Some((fx, fw))) = (self.place(), self.crop_px()) {
-                    if x >= fx && x <= fx + fw {
-                        self.drag = Some(Drag::Frame { v0: v, x0: x, pushed: false });
+                if let (Some(v), Some(f)) = (self.place(), self.crop_px()) {
+                    if x >= f.0 && x <= f.0 + f.2 && y >= f.1 && y <= f.1 + f.3 {
+                        self.drag = Some(Drag::Frame { v0: self.within(v), x0: self.along(x, y).0, pushed: false });
                         return true;
                     }
                 }
@@ -754,11 +752,12 @@ impl Editor {
                     Drag::Frame { v0, x0, pushed } => {
                         // a still click (a pixel or two of shake) is no move: no undo step, Redo kept, no snap (bug
                         // hunt 2 E9) - as the text / box / layer moves already do
-                        if !pushed && (x - x0).abs() < 3.0 {
+                        let (at, all) = self.along(x, y);
+                        if !pushed && (at - x0).abs() < 3.0 {
                             return false;
                         }
                         first(self, pushed);
-                        self.set_place(v0 + (x - x0) / g.cw.max(1.0));
+                        self.set_place(v0 + (at - x0) / all);
                         self.snap_frame();
                         self.drag = Some(Drag::Frame { v0, x0, pushed: true });
                         true
@@ -843,7 +842,7 @@ impl Editor {
         }
         // freeze frame / reversed piece: mpv stays paused, tick() steps the picture by hand (Echo's isMan)
         let man = s.man();
-        m.set("speed", &format!("{:.4}", if man { 1.0 } else { s.speed }));
+        crate::ed_speed::to_mpv(m, if man { 1.0 } else { s.speed }, crate::ed_speed::follows(&s.extra));
         m.set("pause", if self.playing && !gap && !man { "no" } else { "yes" });
         self.seek_at = Some(Instant::now());
     }
@@ -1105,7 +1104,7 @@ impl Editor {
                 g.push(format!("[{r}:v]setpts=(PTS-STARTPTS)/{sp:.4},{}{VF}{pad}{gr}{vf}[v{i}]", fit(k)));
                 if audio && !silent && revs[r - 1 - files.len() - sticks.len()].audio {
                     let ap = if ext > 0.0 { format!(",apad=whole_dur={total:.3},atrim=duration={total:.3}") } else { String::new() };
-                    g.push(format!("[{r}:a]asetpts=PTS-STARTPTS,{},{AF}{ap}{af}[a{i}]", atempo(sp))); keep.sil(&format!("a{i}"), total);
+                    g.push(format!("[{r}:a]asetpts=PTS-STARTPTS,{},{AF}{ap}{af}[a{i}]", crate::ed_speed::sound(sp, &s.extra))); keep.sil(&format!("a{i}"), total);
                 } else {
                     silent = true;
                 }
@@ -1119,7 +1118,7 @@ impl Editor {
                 if audio && !silent {
                     // another file's sound can be a little shorter than its picture: padded to the exact length
                     let ap = if ext > 0.0 || k > 0 { format!(",apad=whole_dur={total:.3},atrim=duration={total:.3}") } else { String::new() };
-                    let ch = format!("atrim=start={:.3}:end={:.3},asetpts=PTS-STARTPTS,{},{AF}{ap}{af}", from(n, s.start), from(n, end2), atempo(sp));
+                    let ch = format!("atrim=start={:.3}:end={:.3},asetpts=PTS-STARTPTS,{},{AF}{ap}{af}", from(n, s.start), from(n, end2), crate::ed_speed::sound(sp, &s.extra));
                     g.push(format!("[{n}:a:0]{ch}[a{i}]"));
                     keep.cut(&format!("a{i}"), (k == 0).then_some(n), &ch, total);
                 }
@@ -1165,8 +1164,8 @@ impl Editor {
         crate::ed_boxes::blurs(&mut g, &self.p.boxes, w, h, &mut last);
         // zoom boxes: zoompan over the video, eased in/out (0.4 s), centred on the box (Echo's graph)
         let zooms: Vec<&BoxFx> = self.p.boxes.iter().filter(|b| crate::ed_cam::is_zoom(b)).collect();
-        let vertical = if preset == "tt" { Some(self.p.vertical.unwrap_or(0.5)) } else { self.p.vertical };
-        let cam = vertical.and_then(|v| self.cam_parts(v));
+        let cut = self.cut_for(preset, w, h); // the shape (ed_shape.rs)
+        let cam = self.cam_parts(0.5); // where the game's part stands is up to the cut's way
         let mut cam_from = None; // the webcam isn't zoomed: with zooms on it comes from the video before them
         if !zooms.is_empty() {
             if cam.is_some() {
@@ -1191,19 +1190,20 @@ impl Editor {
         if let Some(l) = cam_from.as_mut() {
             over.draw(&mut g, l, "c");
         }
-        let out_h = match preset {
+        let mut out_h = match preset {
             "yt" => Some(1080),
             "tt" => Some(1920),
             _ => sized_h,
         };
         let mut have_h = h;
-        if let Some(p) = cam {
+        if let (Some(p), Some(c)) = (cam, &cut) {
             have_h = out_h.unwrap_or(h) / 2 * 2;
-            crate::ed_cam::stack(&mut g, &mut last, cam_from, &p, (w, h), have_h, &self.way(vertical.unwrap_or(0.5)));
-        } else if let Some(cx) = vertical {
-            let cw = ((h as f64 * 9.0 / 16.0).round() as u32 / 2 * 2).min(w);
-            g.push(format!("[{last}]{}[vcrop]", self.way(cx).crop(w, h, cw)));
-            last = "vcrop".into();
+            crate::ed_cam::stack(&mut g, &mut last, cam_from, &p, (w, h), have_h, &c.way);
+        } else if let Some(c) = &cut {
+            g.push(format!("[{last}]{}[vcrop]", c.filter(w, h)));
+            (last, have_h) = ("vcrop".into(), c.h);
+            // Discord only makes it smaller, never bigger
+            if preset != "tt" { out_h = out_h.map(|o| c.height(o, w, h)).filter(|o| preset == "yt" || *o < c.h); }
         }
         if let Some(f) = ass {
             let fonts = if cfg!(windows) { ":fontsdir='C\\:/Windows/Fonts'" } else { "" };
@@ -1217,7 +1217,7 @@ impl Editor {
         // 9 Nov: the Echo watermark (Settings > Watermark; off = none) like Echo's render_edit - same
         // filter from Echo's own recorder.rs, sized to the output height, after texts / scaling, before the colour fix. Not in a clip that keeps its place in the library
         // Nor over the one that is in the videos already (ed_logo.rs)
-        if let Some(wm) = crate::rec_core::rec().filter(|_| preset != "over" && !self.logo_inside(preset, w, h).enough).and_then(|r| r.watermark_graph(&last, "vwm", out_h.filter(|&oh| oh >= 240).unwrap_or(h))) {
+        if let Some(wm) = crate::rec_core::rec().filter(|_| preset != "over" && !self.logo_inside(preset, w, h).enough).and_then(|r| r.watermark_graph(&last, "vwm", out_h.filter(|&oh| oh >= 240).unwrap_or(have_h))) {
             g.push(wm);
             last = "vwm".into();
         }
@@ -1233,7 +1233,7 @@ impl Editor {
                 let sp = a.speed.clamp(0.1, 4.0);
                 let ms = (a.at.max(0.0) * 1000.0).round() as u64;
                 let k = inp(a.extra.get("src").and_then(|x| x.as_str()).filter(|x| !x.is_empty()));
-                let ch = format!("atrim=start={:.3}:end={:.3},asetpts=PTS-STARTPTS,{},volume={:.3},{AF}{},adelay={ms}:all=1", at(k, a.start), at(k, a.end), atempo(sp), a.vol.clamp(0.0, 5.0), fades("afade", a.fi, a.fo, (a.end - a.start) / sp));
+                let ch = format!("atrim=start={:.3}:end={:.3},asetpts=PTS-STARTPTS,{},volume={:.3},{AF}{},adelay={ms}:all=1", at(k, a.start), at(k, a.end), crate::ed_speed::sound(sp, &a.extra), a.vol.clamp(0.0, 5.0), fades("afade", a.fi, a.fo, (a.end - a.start) / sp));
                 g.push(format!("[{k}:a:{}]{ch}[x{i}]", if k > 0 { 0 } else { a.track }));
                 if k == 0 { keep.row(a.track, ch); }
                 mix += &format!("[x{i}]");
@@ -1247,7 +1247,7 @@ impl Editor {
                 }
                 let sp = o.speed.clamp(0.1, 4.0);
                 let ms = (o.at.max(0.0) * 1000.0).round() as u64;
-                g.push(format!("[{k}:a:0]atrim=start={:.3}:end={:.3},asetpts=PTS-STARTPTS,{},{AF},adelay={ms}:all=1[x{n_mix}]", at(k, o.start), at(k, o.end), atempo(sp)));
+                g.push(format!("[{k}:a:0]atrim=start={:.3}:end={:.3},asetpts=PTS-STARTPTS,{},{AF},adelay={ms}:all=1[x{n_mix}]", at(k, o.start), at(k, o.end), crate::ed_speed::sound(sp, &o.extra)));
                 mix += &format!("[x{n_mix}]");
                 n_mix += 1;
             }
@@ -1282,20 +1282,6 @@ fn fades(f: &str, fi: f64, fo: f64, len: f64) -> String {
         out += &format!(",{f}=t=out:st={:.3}:d={fo:.3}", (len - fo).max(0.0));
     }
     out
-}
-
-fn atempo(mut speed: f64) -> String {
-    let mut v = Vec::new();
-    while speed < 0.5 {
-        v.push("atempo=0.5".to_string());
-        speed /= 0.5;
-    }
-    while speed > 2.0 {
-        v.push("atempo=2.0".to_string());
-        speed /= 2.0;
-    }
-    v.push(format!("atempo={speed:.4}"));
-    v.join(",")
 }
 
 /// colour of a piece (Echo's grade(): brightness / contrast / saturation + look preset), "" = untouched
@@ -1553,10 +1539,9 @@ impl Editor {
         let tmp = std::env::temp_dir().join("echo-proto-edit");
         let _ = std::fs::create_dir_all(&tmp);
         let ass_file = tmp.join("texts.ass");
-        let vertical = preset == "tt" || self.p.vertical.is_some();
-        let tw = if vertical { ((h as f64 * 9.0 / 16.0).round() as u32 / 2 * 2).min(w) } else { w };
+        let (tw, th) = self.cut_for(preset, w, h).map_or((w, h), |c| (c.w, c.h));
         let has_text = self.keys_shown() || self.p.texts.iter().any(|t| !t.text.trim().is_empty() || !t.words.is_empty());
-        let ass_text = self.export_ass(tw, h);
+        let ass_text = self.export_ass(tw, th);
         // Discord: ONE export that fits the size (Echo's max_mb): bitrate from the budget, smaller picture when low
         let total0 = self.total();
         let size = std::fs::metadata(&self.clip).map(|m| m.len()).unwrap_or(0) as f64;
@@ -1589,7 +1574,7 @@ impl Editor {
             gp += &format!(";[{lp}]nullsink");
         }
         let dir = self.clip.parent().map(|d| d.to_path_buf()).unwrap_or_default();
-        let stem = self.clip.file_stem().unwrap_or_default().to_string_lossy().to_string();
+        let stem = crate::ed_session::export_stem(&self.clip, self.opened_as.as_deref());
         let out = (1..).map(|n| dir.join(if n == 1 { format!("{stem} (edit).mp4") } else { format!("{stem} (edit {n}).mp4") })).find(|p| !p.exists()).unwrap();
         let mut inputs: Vec<(Vec<String>, PathBuf)> = self.other_files().into_iter().map(|f| (vec![], PathBuf::from(f))).collect();
         if let Some(miss) = inputs.iter().find(|p| !p.1.exists()) {

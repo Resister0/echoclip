@@ -66,6 +66,7 @@ import { mailWatch, nightRun, noRoom } from "./nightly.js";
 import { dropClips, expiredLinks, strayCopies, tonight } from "./nightclean.js";
 import { adminStatsRoutes } from "./adminstats.js";
 import { apart } from "./statcache.js";
+import { perfMonth } from "./perfdays.js";
 import { asked, keepBuilds, withBuilds } from "./skipped.js";
 import { relNotes, syncReleasesIn } from "./relsync.js";
 import { polarSigOk } from "./polarsig.js";
@@ -73,7 +74,7 @@ import { SWAP_STALE_COLUMN, endStale, hiddenPlays, oldContentGoes } from "./stal
 import { fixedFlag, ownAnswer, ownFolder, ownFolders, updateUrl } from "./updurl.js"; // 16 Dec 2026: updates download the fixed copy
 import { changelogPage, noteParts } from "./changelog.js";
 import { clipVideoData } from "./clipdata.js";
-import { discordCard, STRIP } from "./linkcard.js";
+import { discordCard, STRIP, twitterTags } from "./linkcard.js";
 import { cardButton } from "./cardbutton.js";
 import { glowFile } from "./glow.js";
 import { lassoStrip, lassoTag } from "./lassocard.js";
@@ -86,6 +87,8 @@ import { ZONES, ZONE_TABLES, bumpIn, unbumpIn, firstIn, cleanupZones, rowsIn, zo
 import { pcKeyOf } from "./pcnum.js";
 import { picNo } from "./picno.js";
 import { STORE_PATH, storeInstaller } from "./storedl.js";
+import { trailerRoutes } from "./trailer.js";
+import { PLAYER_CSS, playerCssRoutes } from "./playercss.js";
 import { dropOldLogs, logSender } from "./logref.js";
 import { monthProblem, noteNew, runNewAccWatch } from "./newacc.js";
 import { oneNameEach } from "./onegame.js"; import { ourIconFile } from "./ouricons.js"; import { QUIET_COLUMNS, QUIET_HOW, QUIET_TABLE, quietBody, quietTag, stillQuiet } from "./soundoff.js"; import { setRole } from "./roles.js";
@@ -1445,77 +1448,32 @@ async function installStats(env) {
 // 18 Nov 2026: split by encoder: path "gpu" = the graphics card's own encoder
 // (zero-copy, plus minutes with no recording), "cpu" = the recorder's CPU fallbacks (ffmpeg's CPU copy into a vendor
 // encoder, or the software x264 encoder) - both have "(CPU copy)" in enc (specs.rs).
-// 21 Nov 2026: the CPU parts of rows from newer Echo (x_<state>), averaged over only those rows: all, Echo's own process,
-// its window thread, capture + encoder thread, audio mixer, recorder helpers, other jobs (admin.js "parts" line)
-const PARTS = [["p_all", "c"], ["p_own", "ce"], ["p_ui", "xu"], ["p_cap", "xc"], ["p_aud", "xa"], ["p_rec", "xr"], ["p_job", "xj"]];
+// The sums themselves: perfdays.js, a finished day is added up once (30 Dec 2026).
 // Graphics cards with no video encoder at all (made without one): Echo can only use the CPU there, so the admin alert
 // skips them. AMD Navi 24 (RX 6300 / 6400 / 6500 XT), NVIDIA GT 1030. Only cards that are sure; laptop chips (MX ...)
 // usually sit next to Intel / AMD graphics that do have one, so those stay in the alert.
 const NO_ENCODER_GPUS = ["RX 6300", "RX 6400", "RX 6500", "GT 1030"];
-async function perfStats(env, path = "gpu") {
-  try {
-    await migrate(env);
-    const from = utcDay(now() - 29 * 86400);
-    const agg = `COUNT(DISTINCT day || h) AS pcs, SUM(n) AS mins, SUM(rn) AS rmins,
-      ROUND(SUM(c * n) * 1.0 / NULLIF(SUM(n), 0) / 10, 2) AS cpu, ROUND(SUM(m * n) * 1.0 / NULLIF(SUM(n), 0)) AS mem,
-      ROUND(SUM(rc * rn) * 1.0 / NULLIF(SUM(rn), 0) / 10, 2) AS rcpu, ROUND(SUM(rm * rn) * 1.0 / NULLIF(SUM(rn), 0)) AS rmem,
-      ROUND(MAX(cp) / 10.0, 1) AS cpu_peak, MAX(mp) AS mem_peak,
-      ROUND(SUM(g * n) * 1.0 / NULLIF(SUM(CASE WHEN g IS NOT NULL THEN n END), 0)) AS vram, MAX(gp) AS vram_peak,
-      ROUND(SUM(ce * n) * 1.0 / NULLIF(SUM(CASE WHEN ce IS NOT NULL THEN n END), 0) / 10, 2) AS cpu_self,
-      ROUND(SUM(CASE WHEN ce IS NOT NULL THEN c * n END) * 1.0 / NULLIF(SUM(CASE WHEN ce IS NOT NULL THEN n END), 0) / 10, 2) AS cpu_split,
-      ROUND(SUM(rce * rn) * 1.0 / NULLIF(SUM(CASE WHEN rce IS NOT NULL THEN rn END), 0) / 10, 2) AS rcpu_self,
-      ROUND(SUM(CASE WHEN rce IS NOT NULL THEN rc * rn END) * 1.0 / NULLIF(SUM(CASE WHEN rce IS NOT NULL THEN rn END), 0) / 10, 2) AS rcpu_split,
-      ${PARTS.map(([k, col]) => `ROUND(SUM(CASE WHEN xr IS NOT NULL THEN ${col} * n END) * 1.0 / NULLIF(SUM(CASE WHEN xr IS NOT NULL THEN n END), 0) / 10, 2) AS ${k}`).join(", ")}`;
-    const ramBucket = "CASE WHEN ram IS NULL THEN NULL WHEN ram < 12 THEN 'under 12 GB' WHEN ram < 24 THEN '16 GB' WHEN ram < 48 THEN '32 GB' ELSE '64 GB+' END";
-    const cols = { gpu: "gpu", cpu: "cpu", enc: "enc", os: "osname", ver: "ver", ram: ramBucket, res: "res || ' @ ' || fps" };
-    // 17 Nov 2026: PCs whose recorder fell back to ffmpeg's CPU copy (specs.rs adds "(CPU copy)" to the encoder name)
-    // cost far more CPU - kept apart from the zero-copy numbers; the "Capture path" table shows both side by side.
-    const GPU = (path === "cpu" ? "AND enc LIKE '%(CPU copy)%'" : "AND (enc IS NULL OR enc NOT LIKE '%(CPU copy)%')");
-    const pathCol = "CASE WHEN enc LIKE '%(CPU copy)%' THEN 'CPU copy fallback' WHEN enc IS NULL OR enc = '' THEN 'Not recording / unknown' ELSE 'Zero-copy GPU' END";
-    // per table the all-states rows + the per-state rows, then the totals
-    const qs = [];
-    for (const col of Object.values(cols)) {
-      qs.push(env.DB.prepare(`SELECT ${col} AS k, ${agg} FROM perf WHERE day >= ? ${GPU} GROUP BY ${col} ORDER BY pcs DESC, mins DESC LIMIT 20`).bind(from));
-      qs.push(env.DB.prepare(`SELECT state AS st, ${col} AS k, ${agg} FROM perf WHERE day >= ? ${GPU} GROUP BY state, ${col}`).bind(from));
-    }
-    qs.push(env.DB.prepare(`SELECT ${agg} FROM perf WHERE day >= ? ${GPU}`).bind(from));
-    qs.push(env.DB.prepare(`SELECT state AS st, ${agg} FROM perf WHERE day >= ? ${GPU} GROUP BY state`).bind(from));
-    qs.push(env.DB.prepare(`SELECT at, os, ver, cpu, gpu, ram, cores, osname, res, fps, enc, m, mp, c, cp, rm, rc, n, rn, g, gp, cc, state, ce, rce, encn, xr, xj, xu, xc, xa, pdec, aud FROM perf WHERE 1 ${GPU} ORDER BY at DESC, rowid LIMIT 40`));
-    // then the capture paths side by side (every 2.0.11+ row), then each PC-day's CPU (this path) for the typical-PC median
-    qs.push(env.DB.prepare(`SELECT ${pathCol} AS k, ${agg} FROM perf WHERE day >= ? GROUP BY k ORDER BY pcs DESC`).bind(from));
-    qs.push(env.DB.prepare(`SELECT SUM(rc * rn) * 1.0 / NULLIF(SUM(rn), 0) / 10 AS rcpu FROM perf WHERE day >= ? ${GPU} GROUP BY day || h`).bind(from));
-    // the admin Overview's "software encoder" alert (26 Nov 2026): only PC-days that could have had a graphics
-    // encoder - cards that have none at all (NO_ENCODER_GPUS) are left out, nothing can be done for them
-    qs.push(env.DB.prepare(`SELECT ver, COUNT(DISTINCT day || h) AS pcs FROM perf WHERE day >= ? AND enc LIKE '%x264%'
-      AND NOT (${NO_ENCODER_GPUS.map(() => "COALESCE(gpu, '') LIKE ?").join(" OR ")}) GROUP BY ver`).bind(from, ...NO_ENCODER_GPUS.map((g) => `%${g}%`)));
+const PERF_ROW = "at, os, ver, cpu, gpu, ram, cores, osname, res, fps, enc, m, mp, c, cp, rm, rc, n, rn, g, gp, cc, state, ce, rce, encn, xr, xj, xu, xc, xa, pdec, aud";
+/// {gpu, cpu}: both tables in one go. Throws when the database doesn't answer: the page keeps the copy from before
+async function perfStats(env) {
+  await migrate(env);
+  const days = [...Array(30)].map((_, i) => utcDay(now() - (29 - i) * 86400)), from = days[0];
+  const { gpu, cpu } = await perfMonth(env, days, NO_ENCODER_GPUS);
+  const list = (sql, ...v) => env.DB.prepare(sql).bind(...v);
+  const last = (only) => list(`SELECT ${PERF_ROW} FROM perf WHERE day >= ? ${only} ORDER BY at DESC, rowid LIMIT 40`, days[26]);
+  // reports of the last 14 days with a minute over 2 GB of memory (admin "High memory")
+  const high = (only) => list(`SELECT ${PERF_ROW} FROM perf WHERE day >= ? AND mp >= 2000 ${only} ORDER BY at DESC LIMIT 40`, days[16]);
+  const GPU = "AND (enc IS NULL OR enc NOT LIKE '%(CPU copy)%')", CPU = "AND enc LIKE '%(CPU copy)%'";
+  const [fails, tray, g1, c1, g2, c2] = await apart([
     // 28 Nov 2026: why the graphics encoder failed (Echo 2.0.28+), the same text on several PCs counted together
-    qs.push(env.DB.prepare(`SELECT gpu, cpu, enc, err, COUNT(DISTINCT day || h) AS pcs, MAX(at) AS at, MAX(ver) AS ver, MAX(osname) AS osname
-      FROM encfail WHERE day >= ? GROUP BY gpu, err ORDER BY at DESC LIMIT 40`).bind(from));
+    list(`SELECT gpu, cpu, enc, err, COUNT(DISTINCT day || h) AS pcs, MAX(at) AS at, MAX(ver) AS ver, MAX(osname) AS osname
+      FROM encfail WHERE day >= ? GROUP BY gpu, err ORDER BY at DESC LIMIT 40`, from),
     // 7 Dec 2026: PCs that use over 1 % CPU in the tray (an hour measured at least), the heaviest first - every number
     // of the report, so a heavy setup shows why without the player sending a log (admin "Heavy in the tray")
-    qs.push(env.DB.prepare(`SELECT at, os, ver, cpu, gpu, ram, cores, osname, res, fps, enc, m, mp, c, cp, rm, rc, n, rn, g, gp, cc, state, ce, rce, encn, xr, xj, xu, xc, xa, pdec, aud
-      FROM perf WHERE day >= ? AND state = 'tray' AND c >= 10 AND n >= 60 ORDER BY c DESC LIMIT 40`).bind(from));
-    // reports of the last 14 days with a minute over 2 GB of memory (admin "High memory")
-    qs.push(env.DB.prepare(`SELECT at, os, ver, cpu, gpu, ram, cores, osname, res, fps, enc, m, mp, c, cp, rm, rc, n, rn, g, gp, cc, state, ce, rce, encn, xr, xj, xu, xc, xa, pdec, aud
-      FROM perf WHERE day >= ? AND mp >= 2000 ${GPU} ORDER BY at DESC LIMIT 40`).bind(utcDay(now() - 13 * 86400)));
-    const res = await apart(qs);
-    const median = (xs) => { const v = xs.filter((x) => x != null).sort((a, b) => a - b); if (!v.length) return null;
-      const m = v.length >> 1; return Math.round((v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2) * 100) / 100; };
-    const b = Object.keys(cols).length * 2; // the totals etc. come after the per-column tables
-    const out = { total: res[b][0] || {}, from, min_ver: PERF_MIN_VER, states: ["tray", "idle", "active", "player", "mixed"], by_state: {}, recent: res[b + 2],
-      path: res[b + 3], median_rcpu: median(res[b + 4].map((r) => r.rcpu)),
-      soft_vers: Object.fromEntries(res[b + 5].map((r) => [r.ver || "", r.pcs])), enc_fails: res[b + 6], tray_heavy: res[b + 7], mem_high: res[b + 8] };
-    for (const t of res[b + 1]) out.by_state[t.st || "mixed"] = { total: t };
-    Object.keys(cols).forEach((name, i) => {
-      out[name] = res[i * 2];
-      for (const r of res[i * 2 + 1]) {
-        const s = out.by_state[r.st || "mixed"] || (out.by_state[r.st || "mixed"] = { total: {} });
-        (s[name] = s[name] || []).push(r);
-      }
-      for (const s of Object.values(out.by_state)) if (s[name]) s[name] = s[name].sort((a, b) => b.pcs - a.pcs || b.mins - a.mins).slice(0, 20);
-    });
-    return out;
-  } catch (e) { console.log("perf stats error", e && e.message); return null; }
+    list(`SELECT ${PERF_ROW} FROM perf WHERE day >= ? AND state = 'tray' AND c >= 10 AND n >= 60 ORDER BY c DESC LIMIT 40`, from),
+    last(GPU), last(CPU), high(GPU), high(CPU)]);
+  const both = { from, min_ver: PERF_MIN_VER, states: ["tray", "idle", "active", "player", "mixed"], enc_fails: fails, tray_heavy: tray };
+  return { gpu: { ...both, ...gpu, recent: g1, mem_high: g2 }, cpu: { ...both, ...cpu, recent: c1, mem_high: c2 } };
 }
 // what the update check answered, once per computer per day and answer: upd:offered (got an update offer) or
 // upd:<reason> for "no update" although they're not on the newest (stale = the server's GitHub lookup was behind,
@@ -1679,10 +1637,11 @@ async function profilePin(req, user, env) {
   const b = await body(req), id = String(b.id || "");
   const paused = await suspension(env, user.id);
   if (paused && b.on) return fail(suspendedText(paused), 403);
-  const s = await env.DB.prepare("SELECT id, gate, kind FROM shares WHERE id = ? AND user_id = ? AND hidden = 0").bind(id, user.id).first();
-  if (!s || (b.on && s.kind === "image")) return fail("That share link isn't yours or is gone", 404);
-  if (b.on && s.gate) return fail("That clip's link has a password or a number of views, so it can't be on your profile");
+  // taking one off always works, also a clip that was taken down since
   if (!b.on) { await env.DB.prepare("DELETE FROM pins WHERE user_id = ? AND share_id = ?").bind(user.id, id).run(); return json({ ok: true }); }
+  const s = await env.DB.prepare("SELECT id, gate, kind FROM shares WHERE id = ? AND user_id = ? AND hidden = 0").bind(id, user.id).first();
+  if (!s || s.kind === "image") return fail("That share link isn't yours or is gone", 404);
+  if (s.gate) return fail("That clip's link has a password or a number of views, so it can't be on your profile");
   const c = await env.DB.prepare(`SELECT COUNT(*) AS n, MAX(p.pos) AS m FROM pins p JOIN shares s ON s.id = p.share_id
       WHERE p.user_id = ? AND s.kind != 'image' AND (s.expires = 0 OR s.expires > ?)`).bind(user.id, now()).first();
   const max = (await perks(env, user)) ? PINS_PREMIUM : PIN_MAX;
@@ -1861,6 +1820,13 @@ let migrating = null;
 function migrate(env) {
   if (!migrating) migrating = onceThisVersion(env, setUpTables).catch((e) => { migrating = null; throw setupError(e); });
   return migrating;
+}
+/// The setup belongs to everybody waiting for it: it goes on when the one who started it leaves. Every way in from outside waits with this one.
+/// (30 Dec 2026: sonela.app's calls didn't, and a refresh at the wrong moment left the next ones waiting for something that never came)
+function setUp(env, ctx) {
+  const ready = migrate(env);
+  if (ctx && ctx.waitUntil) ctx.waitUntil(ready.catch(() => { /* said by the one who waits for it */ }));
+  return ready;
 }
 async function setUpTables(env) {
   await env.DB.batch([
@@ -2212,12 +2178,7 @@ ${size > SHARE_EMBED_MAX ? `<meta property="og:type" content="website">
 <meta property="og:video:type" content="video/mp4">
 <meta property="og:video:width" content="${w}">
 <meta property="og:video:height" content="${h}">
-<meta name="twitter:card" content="player">
-<meta name="twitter:title" content="${esc(name)}">
-<meta name="twitter:image" content="${img}">
-<meta name="twitter:player" content="${vid}">
-<meta name="twitter:player:width" content="${w}">
-<meta name="twitter:player:height" content="${h}">`}
+${twitterTags(req.headers.get("user-agent"), esc(name), img, vid, w, h)}`}
 <link rel="icon" href="/favicon.svg?v=3" type="image/svg+xml">
 <link rel="alternate" type="application/json+oembed" href="${u.origin}/oembed/${id}" title="${esc(name)}">
 ${clipVideoData(row, { name, link, video: `${base}.mp4`, picture: img, desc, game })}${card}
@@ -2230,6 +2191,7 @@ main.xp>section{height:auto!important;min-height:0!important;padding-top:12px!im
 main.xp{--g:24px;max-width:1440px;margin:0 auto;padding:calc(var(--nav,72px) + 32px) var(--g) 72px}@media(min-width:640px){main.xp{--g:48px}}@media(min-width:1024px){main.xp{--g:80px}}
 .player{position:relative;border-radius:20px;overflow:hidden;background:#000}.player::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1px #ffffff21;pointer-events:none;z-index:4}.player:fullscreen::after{display:none}
 video{width:100%;aspect-ratio:${w}/${h};max-height:76vh;display:block;background:#000}
+/* on a big screen the page is enlarged (--z) and vh with it: a 5:4 or 4:3 clip was taller than the window. There it gets as tall as a 16:9 one, with black at its sides */.player{container-type:inline-size}:where(html[data-zoom] .player) video{max-height:max(calc(76vh / var(--z)),56.25cqw)}
 .wm{position:absolute;right:2.5%;bottom:3.5%;height:7.5%;max-height:64px;pointer-events:none;user-select:none}
 .player:fullscreen .wm,.player:-webkit-full-screen .wm{max-height:none}
 .info{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"tx spec" "who acts";column-gap:24px;align-items:start;margin-top:18px}.info>.tx{grid-area:tx}.info>.who{grid-area:who}.info>.acts{grid-area:acts;align-self:center;margin-top:18px}.info .tx .fa{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}.fa__d{opacity:.6}/* the recording facts beside the title, stacked like a small spec sheet; on narrow screens a line under the views */.spec{grid-area:spec;align-self:end;display:flex;flex-direction:column;align-items:flex-end;gap:3px;padding-bottom:3px}.spec span{color:#9c9c9c;font:500 12.5px/1.45 "JetBrains Mono",ui-monospace,monospace;letter-spacing:.08em;text-transform:uppercase}
@@ -2253,63 +2215,7 @@ main.xp .btn:hover{text-decoration:none;transform:translateY(-1px);filter:bright
 .promo .btn{margin-left:auto}
 .pts{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px;color:#a3a3a3;font-size:14px}.pts span+span::before{content:"·";margin-right:10px}
 .xp-foot{margin-top:48px;color:#a3a3a3;font-size:14px}
-.ep video{cursor:pointer}
-.epui{position:absolute;inset:0;pointer-events:none}
-.epbig{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px 0 0 -27px;border-radius:50%;background:#1a1a1f8c;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);display:grid;place-items:center;pointer-events:auto;cursor:pointer;opacity:0;transform:scale(.85);transition:opacity .2s,transform .2s,background .15s}.epbig:hover{background:#1a1a1fb3}
-/* the triangle is drawn on its centre of weight, so it needs no nudge; the stroke rounds its corners */
-.epbig svg{width:35px;height:35px;fill:#fff;stroke:#fff;stroke-width:2;stroke-linejoin:round}
-.ep.paused .epbig{opacity:1;transform:none}
-.epbar{position:absolute;left:0;right:0;bottom:0;padding:34px 16px 10px;background:linear-gradient(transparent,#000c);pointer-events:auto;transition:opacity .25s;-webkit-user-select:none;user-select:none}
-.ep.idle .epbar{opacity:0}.ep.idle{cursor:none}
-.eptl{position:relative;height:18px;display:flex;align-items:center;cursor:pointer;touch-action:none;outline:none}
-.eptrack{position:relative;width:100%;height:6px;border-radius:6px;background:#ffffff33;overflow:hidden;transition:height .12s}
-.eptl:hover .eptrack,.ep.seeking .eptrack{height:9px}
-.eptrack i{position:absolute;inset:0;transform-origin:0 50%;transform:scaleX(0)}
-.epbuf{background:#ffffff40}.epdone{background:var(--p-accent,#7c5cff)}
-/* the Echo editor's knob: a ring in the accent colour around the dark panel, a soft ring around it while dragging */.epknob{position:absolute;top:50%;width:16px;height:16px;margin:-8px 0 0 -8px;box-sizing:border-box;border-radius:50%;background:#151518;border:2.5px solid rgb(var(--accent-rgb,124,92,255));box-shadow:0 2px 6px #0007;transform:scale(0);transition:transform .15s ease,box-shadow .15s ease}.ep.seeking .epknob{box-shadow:0 0 0 5px rgba(var(--accent-rgb,124,92,255),.2),0 2px 6px #0007}
-.eptl:hover .epknob,.ep.seeking .epknob,.eptl:focus-visible .epknob{transform:scale(1)}
-.eptip{position:absolute;bottom:22px;transform:translateX(-50%);background:#16161ae6;border:1px solid #26262c;border-radius:6px;padding:2px 7px;font-size:12.5px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .12s;white-space:nowrap}
-.eptl:hover .eptip,.eptk:hover .epvtip,.eptk:focus-visible .epvtip{opacity:1}.eptk{position:relative}.epvtip{left:50%;bottom:30px;font-family:"JetBrains Mono",ui-monospace,monospace;font-variant-numeric:tabular-nums}
-.eprow{display:flex;align-items:center;gap:6px;margin-top:4px}
-.epb{width:38px;height:38px;border:0;border-radius:10px;background:none;color:#fff;display:grid;place-items:center;cursor:pointer;transition:background .15s}
-.epb:hover{background:#ffffff1f}.epb svg{width:22px;height:22px;fill:#fff}
-.epb svg .w{fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.eptime{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:12.5px;font-weight:600;font-variant-numeric:tabular-nums;color:#f5f5f7;margin-left:6px;white-space:nowrap}.eptime i,.eptime span{font-style:normal;color:#ffffff99;font-weight:400}
-.epgrow{flex:1}
-.epsp,.eplbl{height:34px;border:0;border-radius:10px;background:none;color:#fff;cursor:pointer;white-space:nowrap;font:inherit;transition:background .15s}.epsp{display:flex;align-items:center;gap:6px;padding:0 10px}.epsp:hover,.eplbl:hover{background:#ffffff14}
-.epsp span,.eplbl{font-size:11px;font-weight:600;letter-spacing:1.4px;text-transform:uppercase;color:#ffffffb3}.eplbl{padding:0 6px;min-width:44px}.eplbl:hover{color:#fff}
-.epsp b{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:12.5px;font-weight:600;font-variant-numeric:tabular-nums}.epsp.on b{color:var(--ec-link,#9d85ff)}
-.epvol{display:flex;align-items:center;gap:2px;margin:0 2px 0 0;padding-right:8px;height:34px;border-radius:10px;transition:background .15s}.epvol:hover{background:#ffffff14}.epvol .eplbl:hover{background:none}
-.eptk{display:flex;align-items:center;height:28px;cursor:pointer;touch-action:none;outline:none;border-radius:6px}.eptk:focus-visible{box-shadow:0 0 0 2px var(--p-accent,#7c5cff)}
-.eptk svg{display:block;overflow:visible}.eptk path{fill:#ffffff2e;transition:fill .12s}.eptk:hover path{fill:#ffffff42}.epvol .eptk path.on{fill:#ffffffeb}.epvol .eptk.muted path.on{fill:#ffffff52}
-.epsm{position:absolute;z-index:3;right:16px;bottom:72px;width:200px;max-width:calc(100% - 32px);max-height:calc(100% - 84px);overflow:auto;scrollbar-width:thin;scrollbar-color:#ffffff38 transparent;box-sizing:border-box;padding:6px;border-radius:14px;background:#18181bb8;-webkit-backdrop-filter:blur(20px) saturate(1.3);backdrop-filter:blur(20px) saturate(1.3);border:1px solid #ffffff24;box-shadow:0 18px 50px #0008;pointer-events:auto;font-family:"Host Grotesk",system-ui,sans-serif}
-.epsm.over{bottom:8px;max-height:calc(100% - 16px)}
-.epsm p{margin:0;height:30px;line-height:30px;padding:0 10px;font-size:12.5px;font-weight:500;color:#a0a0ab}
-.eplist button{display:flex;align-items:center;gap:8px;width:100%;height:32px;padding:0 10px 0 8px;border:0;border-radius:10px;background:none;color:#f5f5f7;font:inherit;font-size:14px;cursor:pointer;transition:background .15s}
-.eplist button:hover{background:#ffffff0f}.eplist svg{width:16px;height:16px;fill:none;stroke:var(--ec-link,#9d85ff);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;visibility:hidden}
-.eplist button.on{color:var(--ec-link,#9d85ff);font-weight:600}.eplist button.on svg{visibility:visible}.eplist em{margin-left:auto;font-style:normal;font-size:12.5px;color:#a0a0ab;font-weight:400}.eplist span{font-variant-numeric:tabular-nums}
-.epother{display:flex;align-items:center;gap:6px;margin-top:6px;padding:6px 4px 0 10px;border-top:1px solid #ffffff24}
-.epother span{flex:1;font-size:12.5px;color:#a0a0ab}
-.epother button{transition:background-color .15s ease,color .15s ease,border-color .15s ease;display:grid;place-items:center;width:28px;height:28px;padding:0;border:0;border-radius:6px;background:#ffffff12;cursor:pointer}.epother button:hover{background:#ffffff24}
-.epother button svg{width:14px;height:14px;fill:none;stroke:#f5f5f7;stroke-width:1.8;stroke-linecap:round}
-.epother input{width:60px;height:28px;box-sizing:border-box;padding:0 4px;border:1px solid transparent;border-radius:6px;background:none;color:#f5f5f7;font:600 12.5px "JetBrains Mono",ui-monospace,monospace;text-align:center;outline:none}
-.epother input:hover{border-color:#ffffff24}.epother input:focus{border-color:var(--p-accent,#7c5cff);background:#1e1e23}
-.epline{position:relative;height:26px;margin:0 10px;cursor:pointer;touch-action:none;outline:none}
-.epline i,.epline b{position:absolute;left:0;top:11px;height:4px;border-radius:2px}.epline i{right:0;background:#ffffff24}.epline b{background:var(--p-accent,#7c5cff)}.epline:hover b{background:var(--ec-link,#9d85ff)}
-.epline u{position:absolute;top:11.5px;width:3px;height:3px;margin-left:-1.5px;border-radius:50%;background:#f5f5f759}
-.epline s{position:absolute;top:5px;width:16px;height:16px;margin-left:-8px;border-radius:50%;background:#151518;border:2.5px solid rgb(var(--accent-rgb,124,92,255));box-sizing:border-box;box-shadow:0 2px 6px #0007;transition:box-shadow .15s ease}.epline:active s{box-shadow:0 0 0 5px rgba(var(--accent-rgb,124,92,255),.2),0 2px 6px #0007}
-.epline:focus-visible s{outline:2px solid var(--ec-link,#9d85ff);outline-offset:2px}
-@media(max-width:520px){.epsp span{display:none}}
-/* full screen: the page may be zoomed (--z, big screens), so the screen height is divided back */
-.ep:is(:fullscreen,:-webkit-full-screen){border-radius:0;border:0;display:flex;align-items:center}.ep:is(:fullscreen,:-webkit-full-screen) video{max-height:none;width:100%;height:calc(100vh / var(--z, 1));aspect-ratio:auto;object-fit:contain}
-.ep.touch .epbig{opacity:0;pointer-events:none;z-index:2;width:50px;height:50px;margin:-25px 0 0 -25px}.ep.touch .epbig svg{width:32px;height:32px}.ep.touch .epbar{padding-top:18px}
-.ep.touch:not(.idle) .epbig,.ep.touch.paused .epbig{opacity:1;transform:none;pointer-events:auto}
-
-.ep.touch.idle .epui{pointer-events:none}.ep.touch.idle .epbar{pointer-events:none}
-.ep.touch .eptrack{height:8px}.ep.touch .epknob{transform:scale(1)}
-.ep.touch .epvol .eptk{display:none}.ep.touch .eptip{display:none}
-.ep:-webkit-full-screen{border-radius:0;border:0;width:100%;height:100%}
-.ep:-webkit-full-screen video{max-height:none;height:100vh}
+${PLAYER_CSS}
 .by{display:inline-flex;align-items:center;gap:12px;color:#f5f5f7;text-decoration:none}main.xp .by a{color:inherit;text-decoration:none}.by>a{display:flex;border-radius:50%}.by>a :is(img,i){transition:box-shadow .15s}.by>a:hover :is(img,i){box-shadow:0 0 0 2px #0a0a0a,0 0 0 4px var(--p-accent,#7c5cff)}main.xp .by .by__n:hover{text-decoration:underline;text-underline-offset:3px}.by span{min-width:0}.by__n{font-weight:500}.by .bd{position:relative;width:20px;height:20px;--s:20px;display:inline-grid;place-items:center;flex:none;cursor:default}.by__r{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px}.by .bd svg{stroke-width:2.3}${BADGE_TIP_CSS}.by .bd .ti{width:42px;height:42px;border-radius:10px}.by .bd .tip span{min-width:auto}
 .by img,.by i{width:44px;height:44px;border-radius:50%;object-fit:cover;flex:none}.by i{display:grid;place-items:center;font-style:normal;font-size:17px;color:#fff}.by a>i:not(:has(*)){display:block;text-align:center;align-content:center;text-box:trim-both cap alphabetic}.by small{display:block;color:#a3a3a3;font-size:14px}
 @media(max-width:640px){main.xp{padding-top:calc(var(--nav,72px) + 16px)}h1{font-size:20px}.acts{width:100%;flex-wrap:nowrap}.acts .btn:not(.sq){flex:1 1 auto;min-width:0;justify-content:center;padding:0 12px;white-space:nowrap}.acts #li.btn{flex:none;min-width:44px}.acts #li.none span{display:none}.acts #cp.btn{padding:0 8px;font-size:15px}.acts .btn span{overflow:hidden;text-overflow:ellipsis}.acts svg{flex:none}.acts .dl.dl{flex:none;width:44px;padding:0}.acts .dl span{display:none}.promo .btn{margin-left:0;width:100%;justify-content:center}.top{display:none}}
@@ -2319,7 +2225,7 @@ ${SHELL_HEADER}
 <main id="top" class="xp">${row.thumb ? `<div class="xp-bk" aria-hidden="true"><img src="${base}.jpg" alt=""></div>` : ""}
 <div class="lay${side ? "" : " one"}"><div>
 <div class="player" data-id="${id}"${isPublic(row) ? ' data-public="1"' : ""}><video src="${vid}" ${row.thumb ? `poster="${base}.jpg"` : ""} controls autoplay playsinline preload="metadata"></video>${row.wm === "kimbo" || row.wm === "echo" || row.wm === "link" ? `<img class="wm" src="/wm/${row.wm === "echo" ? "echo" : "link"}.png"${row.wms ? ` data-size="${+row.wms}"` : ""} alt="">` : ""}</div>
-<div class="info"><div class="tx">${game ? (isPublic(row) ? `<a class="gm" href="/clips?game=${encodeURIComponent(game)}">${gi ? `<img src="/g/${esc(gi)}.png" alt="">` : ""}${esc(game)}</a>` : `<span class="gm">${esc(game)}</span>`) : ""}<h1 data-raw>${esc(name)}</h1><p class="fa">${[row.views > 0 ? `${short(row.views)} view${row.views === 1 ? "" : "s"}` : "", ago(isPublic(row) ? row.public_at : row.created)].filter(Boolean).map((x) => `<span class="fa__t">${x}</span>`).join(`<span class="fa__d" aria-hidden="true">·</span>`)}</p>${row.quiet ? `<p class="fa">The ${row.quiet === 2 ? "music" : "sound"} of this clip was turned off by Echo's moderators.</p>` : ""}${aboutHtml(row, esc)}</div>
+<div class="info"><div class="tx">${game ? (isPublic(row) ? `<a class="gm" href="/clips?game=${encodeURIComponent(game)}">${gi ? `<img src="/g/${esc(gi)}.png" alt="">` : ""}${esc(game)}</a>` : `<span class="gm">${esc(game)}</span>`) : ""}<h1 data-raw>${esc(name)}</h1><p class="fa">${[row.views > 0 ? `${short(row.views)} view${row.views === 1 ? "" : "s"}` : "", ago(isPublic(row) ? row.public_at : row.created)].filter(Boolean).map((x) => `<span class="fa__t${/ views?$/.test(x) ? " vw" : ""}">${x}</span>`).join(`<span class="fa__d" aria-hidden="true">·</span>`)}</p>${row.quiet ? `<p class="fa">The ${row.quiet === 2 ? "music" : "sound"} of this clip was turned off by Echo's moderators.</p>` : ""}${aboutHtml(row, esc)}</div>
 ${recChips(row).replace('class="rec"', 'class="spec"')}
 <div class="who">${prof ? `<div class="by"><a href="/u/${prof.handle}" tabindex="-1" aria-hidden="true">${prof.avatar ? `<img src="/u/${prof.handle}/avatar.jpg?v=${prof.avatar}" alt=""${prof.look && prof.look.face ? ` style="${prof.look.face}"` : ""}>` : `<i style="background:${cleanColor(prof.color)}${prof.look && prof.look.face ? `;${prof.look.face}` : ""}">${esc((prof.name || prof.handle)[0].toUpperCase())}</i>`}</a><span><span class="by__r"><a class="by__n" data-raw href="/u/${prof.handle}"${prof.look && prof.look.name ? ` style="${prof.look.name}"` : ""}>${esc(prof.name || prof.handle)}</a>${marks}</span><small>${fans ? `${short(fans)} follower${fans === 1 ? "" : "s"}` : `@${esc(prof.handle)}`}</small></span></div><button class="btn" id="fo" data-h="${esc(prof.handle)}" hidden>Follow</button>` : ""}</div>
 <div class="acts">${isPublic(row) ? `<button class="btn${row.likes ? "" : " none"}" id="li" aria-pressed="false" aria-label="Like"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.3 4.6 13A4.9 4.9 0 0 1 12 6.6a4.9 4.9 0 0 1 7.4 6.4z"/></svg><span>${row.likes || "Like"}</span></button>` : ""}<button class="btn" id="cp" data-u="${link}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1 M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"/></svg><span>Copy link</span></button><a class="btn dl" href="${vid}" download title="Download"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg><span>Download</span></a><button class="btn sq" id="more" type="button" aria-label="More"></button></div></div>
@@ -3246,7 +3152,7 @@ const { open: DISCORD_OPEN, signed: DISCORD_SIGNED } = discordRoutes({ cleanEmai
 // redirect for typed addresses had caught Echo's list too)
 // the admin page's code only goes out through sonela.app, to a signed-in admin (HubStats.adminFiles reads it directly)
 const ADMIN_JS_GONE = Object.fromEntries(["/admin.js", "/admin-pages.js", "/admin-badges.js"].flatMap((p) => ["GET", "HEAD"].map((m) => [`${m} ${p}`, (req, env) => notFound(req, env)])));
-const EARLY_ROUTES = healthRoutes({ json, migrate, LASSO_PROTOCOL });
+const EARLY_ROUTES = { ...healthRoutes({ json, migrate, LASSO_PROTOCOL }), ...trailerRoutes, ...playerCssRoutes };
 const ROUTES = { ...appPageRoutes({ ...PAGE_LIB, json, fail, allow, netOf }), ...appCommunityRoutes({ json, fail, allow, netOf, badgesFor, sha256 }), ...thanksRoutes({ polar, planName, allow, netOf }), ...tipRoutes({ userFromToken, isAdminEmail, allow, netOf, body, json, fail }), ...DISCORD_OPEN, ...errorRoutes({ json, fail, allow, netOf }), ...goodbyeRoutes({ json, fail, allow, netOf }), ...ADMIN_JS_GONE, ...adminStatsRoutes({ adminDenied, migrate, statSpan, zoneOf, peopleList, siteStats, appStats, zoneFirst, perfStats, installStats, releaseList, webUse, json, GB, ghFetch, polar }), ...switchRoutes({ adminDenied, body, json, fail }), ...ticketRoutes({ adminDenied, body, json, fail, log: modLog }), ...devCodeRoutes({ adminDenied, body, json, fail }), ...badgeRoutes({ adminDenied, body, json, fail, badgeSet, log: modLog }), ...peopleRoutes({ freeBytes, adminDenied, userFromToken, body, json, fail, modLog, discordUnlink, deleteAccount, isAdminEmail, reasons: () => REPORT_REASONS }), ...staffRoutes({ modFrom, json, fail, body, allow, modLog, discordUnlink, deleteAccount, isAdminEmail }), "GET /plans": async (req, env, url) => (/text\/html/.test(req.headers.get("accept") || "") ? Response.redirect(`${url.origin}/pricing`, 302) : json({ plans: await plans(env) })),
   "POST /polar/webhook": (req, env) => polarWebhook(req, env, HOOK(env)) };
 // the change-email mails: plainMail (reply goes to support); without RESEND_KEY (dev) a code is only logged and counts as sent
@@ -3270,7 +3176,7 @@ const AUTHED = new Set([...Object.keys(SIGNED_ROUTES), "POST /auth/hand", "POST 
 export class HubStats extends WorkerEntrypoint {
   async isAdmin(token) {
     if (!/^adm_[0-9a-f]{64}$/.test(String(token || ""))) return false;
-    await migrate(this.env);
+    await setUp(this.env, this.ctx);
     const u = await userFromToken(new Request("https://echoclip.link/", { headers: { authorization: `Bearer ${token}` } }), this.env);
     return !!u && isAdminEmail(this.env, u.email);
   }
@@ -3285,11 +3191,11 @@ export class HubStats extends WorkerEntrypoint {
 /// The Echo bot (Worker echo-discord-bot) calls these through its CLOUD service binding; no web address, so only Workers
 /// in this Cloudflare account can. Linking, badges from Discord roles and the Echo Premium role (discord.js).
 export class BotLink extends WorkerEntrypoint {
-  async link(code, discordId, name, roles) { await migrate(this.env); return botLink(this.env, code, discordId, name, roles, (u) => premium(this.env, u)); }
-  async roles(discordId, roles) { await migrate(this.env); return botRoles(this.env, discordId, roles); }
-  async rolesDue() { await migrate(this.env); return rolesDue(this.env, (u) => premium(this.env, u)); }
-  async roleDone(discordId, role, on) { await migrate(this.env); return roleDone(this.env, discordId, role, on); }
-  async weekBest() { await migrate(this.env); return weekBest(this.env); }
+  async link(code, discordId, name, roles) { await setUp(this.env, this.ctx); return botLink(this.env, code, discordId, name, roles, (u) => premium(this.env, u)); }
+  async roles(discordId, roles) { await setUp(this.env, this.ctx); return botRoles(this.env, discordId, roles); }
+  async rolesDue() { await setUp(this.env, this.ctx); return rolesDue(this.env, (u) => premium(this.env, u)); }
+  async roleDone(discordId, role, on) { await setUp(this.env, this.ctx); return roleDone(this.env, discordId, role, on); }
+  async weekBest() { await setUp(this.env, this.ctx); return weekBest(this.env); }
 }
 
 const app = {
@@ -3304,10 +3210,7 @@ const app = {
           { headers: { "content-type": "text/html; charset=utf-8" } });
       // /health and /health/db answer before the table setup (schema.js)
       if (EARLY_ROUTES[route]) return await EARLY_ROUTES[route](req, env, ctx);
-      // the setup belongs to every visitor waiting for it: it goes on when the one who started it leaves
-      const ready = migrate(env);
-      if (ctx && ctx.waitUntil) ctx.waitUntil(ready.catch(() => { /* said by the one who waits for it */ }));
-      await ready;
+      await setUp(env, ctx);
       if (ROUTES[route]) return await ROUTES[route](req, env, url, ctx);
       const sm = url.pathname.match(new RegExp(`^/s/(${SHARE_NAME})(\\.mp4|\\.jpg|\\.jpeg|\\.png|\\.webp)?/?$`, "i"));
       if (sm && (req.method === "GET" || req.method === "HEAD")) return await serveShare(req, env, sm[1].toLowerCase(), (sm[2] || "").toLowerCase(), ctx);

@@ -44,7 +44,7 @@ pub(super) fn started() {
 impl Recorder {
     /// Nothing records, but the last moments of the game can still be saved
     pub fn saves_after_game(&self) -> bool {
-        self.since_game_end().is_some() && membuf::list(&self.buf_dir).is_ok_and(|v| !v.is_empty())
+        self.since_game_end().is_some() && membuf::list(&self.buf_dir()).is_ok_and(|v| !v.is_empty())
     }
 
     /// How long ago the recording ended, while it can still be saved

@@ -223,7 +223,7 @@ fn numbers(f: &mut File, at: u64, end: u64, per: u64) -> Option<Vec<u32>> {
     let mut b = vec![0u8; long as usize];
     f.seek(SeekFrom::Start(at + 4)).ok()?;
     f.read_exact(&mut b).ok()?;
-    Some(b.chunks_exact(4).map(|c| u32::from_be_bytes([c[0], c[1], c[2], c[3]])).collect())
+    Some(b.as_chunks::<4>().0.iter().map(|c| u32::from_be_bytes(*c)).collect())
 }
 
 /// Some(true / false) when the header says; None = only ffprobe can tell
@@ -250,6 +250,9 @@ mod tests {
                 "-c:v", enc, "-c:a", "aac"]);
             if fast {
                 c.args(["-movflags", "+faststart"]);
+            }
+            if enc == "libsvtav1" {
+                c.args(["-svtav1-params", "lp=2"]);
             }
             if !c.arg(&out).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success()) {
                 continue;

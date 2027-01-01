@@ -6,17 +6,17 @@
   const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const PARTS = [
     ["page", "Page background", "Behind everything on your page"],
-    ["col", "Page column", "A panel behind your page's content"],
+    ["col", "Page column", "One panel behind everything: header, clips and boxes"],
     ["head", "Header", "The wide strip above your name"],
     ["av", "Picture frame", "Around your profile picture"],
     ["name", "Name", "Shown the same on your clips and in comments"],
     ["badges", "Badges", "The small icons next to your name"],
-    ["box", "Boxes", "Every box on your page, together or one by one"],
+    ["box", "Box colours", "Every box on your page, together or one by one"],
     ["btn", "Buttons", "Follow, Watch and the rest"],
     ["fx", "Effects", "Off for visitors who ask their system for less motion"],
   ];
   const LABEL = {
-    page: { bg: "Colour behind everything", dim: "How dark the picture is", blur: "Blur the picture", full: "Picture behind the whole page", fixed: "Picture stays put while you scroll" },
+    page: { bg: "Colour behind everything", dim: "How dark the picture is", blur: "Blur the picture", full: "Picture behind the whole page, still while you scroll" },
     col: { width: "Width", panel: "Panel colour", alpha: "Panel strength", glass: "Glass blur" },
     head: { height: "Height", c1: "Left colour", c2: "Right colour", panel: "Panel colour", alpha: "Panel strength" },
     av: { frame: "Frame", c1: "Colour", c2: "Second colour", glow: "Glow", turn: "Turns slowly" },
@@ -40,7 +40,9 @@
     "av.c1": (t) => pro && t.av.frame !== "none", "av.c2": (t) => pro && t.av.frame !== "none", "av.glow": (t) => pro && t.av.frame !== "none", "av.turn": (t) => pro && t.av.frame !== "none",
     "col.panel": (t) => t.col.alpha > 0, "col.glass": (t) => t.col.alpha > 0 && has.bg,
     // these only do something with (or without) a picture of my own there; HINT says so in their place
-    "page.dim": () => has.bg, "page.blur": () => has.bg, "page.full": () => has.bg, "page.fixed": () => has.bg,
+    "page.dim": () => has.bg, "page.blur": () => has.bg, "page.full": () => has.bg,
+    // one switch with `full` since 1 Jan 2027: both mean the same, and both are saved
+    "page.fixed": () => false,
     "head.c1": () => !has.banner, "head.c2": () => !has.banner, "head.alpha": (t) => has.bg || !!t.head.panel,
     "fx.speed": (t) => t.fx.pulse || t.fx.shimmer || t.fx.shift,
     "box.glow": (t) => pro && t.box.gs > 0,
@@ -52,6 +54,7 @@
   };
 
   let F = {}, theme = null, paid = false, pro = false, has = { bg: false, banner: false }, onChange = () => {}, open = new Set(), openBox = new Set(), boxpics = {};
+  const GLASS = "#0a0a0a", THIN = 35;   // the panels' colour and strength while they are see-through
   const clone = (x) => JSON.parse(JSON.stringify(x));
 
   // step back and forward through the Look's changes: a snapshot once a change has settled (a slider drag is one step),
@@ -111,8 +114,24 @@
     const fields = F[part], hint = HINT[part] ? HINT[part]() : "";
     return Object.entries(fields).filter(([k]) => !SHOW[`${part}.${k}`] || SHOW[`${part}.${k}`](theme)).map(([k, f]) => control(part, k, f, theme[part][k])).join("") + (hint ? `<p class="cz-fine">${hint}</p>` : "");
   }
-  // one click for the see-through look: the background goes behind the whole page and shows through the boxes
-  const glassRow = () => !has.bg ? "" : `<div class="th-row"><span>See-through boxes<small class="th-help">Your background shows through every box and the header</small></span><span class="th-col"><button type="button" class="cz-b small" data-glass>Use</button></span></div>`;
+  // one click for the see-through look: the background goes behind the whole page and shows through the boxes. A second click
+  // makes them solid again, also after a save, when there is no step back any more
+  // (a starter look's 80 to 90 % is no see-through look yet)
+  const thin = () => theme.box.alpha <= 50;
+  const glassRow = () => !has.bg ? "" : `<div class="th-row"><span>See-through boxes<small class="th-help">${thin() ? "Your background shows through the boxes" : "Your background shows through every box and the header. Takes the place of their own panel colours"}</small></span><span class="th-col"><button type="button" class="cz-b small" data-glass>${thin() ? "Make solid" : "Use"}</button></span></div>`;
+  function glass() {
+    if (thin()) {
+      const { box, head } = forAi.none || { box: { alpha: 100 }, head: { alpha: 95 } };
+      theme.box.alpha = box.alpha;
+      // a header somebody set by hand keeps its strength
+      if (theme.head.panel === GLASS || theme.head.alpha === THIN) theme.head.alpha = head.alpha;
+      for (const part of ["box", "head"]) if (theme[part].panel === GLASS) theme[part].panel = "";
+      return;
+    }
+    for (const part of ["box", "head"]) Object.assign(theme[part], { panel: GLASS, alpha: THIN });
+    Object.assign(theme.page, { full: true, fixed: true, dim: Math.min(theme.page.dim, 30) });
+    for (const k of Object.keys(theme.boxes)) { delete theme.boxes[k].panel; delete theme.boxes[k].alpha; }
+  }
   function ownHtml(k) {
     const own = theme.boxes[k] || {};
     return `<details class="th-own" data-box="${k}"${openBox.has(k) ? " open" : ""}><summary class="th-ownh"><b>${BOXNAME[k]}</b><small>${Object.keys(own).length ? "Own look" : "Same as the rest"}</small></summary>${Object.keys(own).length ? `<div class="th-row"><span></span><button type="button" class="th-x" data-same="${k}">Back to the same as the rest</button></div>` : ""}
@@ -142,9 +161,12 @@
     onChange();
   }
 
+  /// "behind the whole page" was two switches once, and a saved page can have only one of them on
+  const whole = () => { theme.page.full = theme.page.fixed = theme.page.full || theme.page.fixed; };
+
   /// the whole Look section
   function html(look, isPro) {
-    F = look.theme_fields; theme = clone(look.theme); paid = isPro; boxpics = look.boxpics || {};
+    F = look.theme_fields; theme = clone(look.theme); whole(); paid = isPro; boxpics = look.boxpics || {};
     window.czTry.drawn(theme);
     allowed(look);
     clearTimeout(histT); histT = 0; hist = [clone(theme)]; at = 0; setTimeout(tell);
@@ -153,7 +175,7 @@
       return `<button type="button" class="th-pre" data-pre="${k}"><span class="th-mini" style="--bg:${t.page.bg || "#0a0a0a"};--a:${a};--b:${b};--box:${t.box.panel || "#131316"};--bd:${t.box.border || "#ffffff1c"};--btn:${t.btn.bg || a}"><i></i><i></i><i></i></span><b>${esc(p.name)}</b></button>`; };
     return `<section class="cz-sec" id="th"><h2>Look</h2><p class="cz-fine">Start from a look, then change any part.<span class="cz-side"> Your page on the right follows every change.</span> Save keeps it.</p>${paid ? "" : window.czTry.html()}
   <div class="th-pres">${Object.entries(presets).map(([k, p]) => tile(k, p)).join("")}<button type="button" class="th-pre" data-pre="random" title="A new look each time you press it"><span class="th-mini rnd"><i></i><i></i><i></i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z M9 9h.1 M15 15h.1 M15 9h.1 M9 15h.1"/></svg></span><b>Random</b></button>${window.czAi && look.theme_none ? `<button type="button" class="th-pre" data-pre="ai" title="Let an AI chat design your page"><span class="th-mini ai"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-4.5 3.5V17H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/></svg></span><b>Ask an AI</b></button>` : ""}${look.bg || look.bgstill ? `<button type="button" class="th-pre" data-pre="from-bg"><span class="th-mini pic" style="background-image:url('${esc(look.bgstill || look.bg)}')"><i></i><i></i><i></i></span><b>My background</b></button>` : ""}</div>
-  <div class="th-parts">${PARTS.map(([k, n, help]) => `<details class="th-part" data-part="${k}"${open.has(k) ? " open" : ""}><summary><span><b>${n}</b><small>${help}</small></span></summary><div class="th-body" data-body="${k}">${k === "box" ? glassRow() + partHtml(k) + `<h3 class="th-sub">Each box on its own</h3>` + (look.theme_boxes || []).map(ownHtml).join("") : partHtml(k)}</div></details>`).join("")}</div>
+  <div class="th-parts">${PARTS.map(([k, n, help]) => `<details class="th-part" data-part="${k}"${open.has(k) ? " open" : ""}><summary><span><b>${n}</b><small>${help}</small></span></summary><div class="th-body" data-body="${k}">${k === "box" ? glassRow() + partHtml(k) + `<h3 class="th-sub">Each box on its own</h3>` + Object.keys(BOXNAME).map(ownHtml).join("") : partHtml(k)}</div></details>`).join("")}</div>
   ${paid ? "" : `<p class="cz-fine">Every colour is free. Glow, picture frames and effects come with <a href="/pricing">Echo Premium</a>.</p>`}</section>`;
   }
 
@@ -170,9 +192,11 @@
       if (v === "") delete o[k]; else o[k] = v;
       if (!Object.keys(o).length) delete theme.boxes[b];
     } else theme[part][k] = v;
+    if (part === "page" && k === "full") theme.page.fixed = v;
     return part;
   }
 
+  const own = (el) => !!el.closest("[data-box]");
   let keys = false;
   function wire(root, changed) {
     saved = changed; root0 = root;
@@ -218,7 +242,7 @@
       // a choice can show or hide other rows; a colour gets its Auto button and a strength that leaves or reaches 0 shows or
       // hides its rows - those two only once the picker closes or the slider is let go, so the drag isn't cut off
       if (kind === "p" || kind === "b") redrawPart(root, part);
-      if (kind === "n" && (el.dataset.k === "alpha" || el.dataset.k === "gs") && (v === 0 || Number(el.dataset.was || 0) === 0)) el.dataset.redraw = "1";
+      if (kind === "n" && (el.dataset.k === "alpha" || el.dataset.k === "gs") && (v === 0 || Number(el.dataset.was || 0) === 0 || (part === "box" && !own(el)))) el.dataset.redraw = "1";
       el.dataset.was = String(v);
       onChange();
     });
@@ -226,12 +250,9 @@
     sec.addEventListener("focusin", (e) => { if (e.target.dataset && e.target.dataset.hex !== undefined) setTimeout(() => e.target.select()); });
     sec.addEventListener("change", (e) => { if (e.target.type === "color" || e.target.dataset.redraw || e.target.dataset.hex !== undefined) { const part = e.target.closest("[data-part]").dataset.part; redrawPart(root, part); } });
     sec.addEventListener("click", (e) => {
-      const a = e.target.closest("[data-auto]"), same = e.target.closest("[data-same]"), pre = e.target.closest("[data-pre]"), glass = e.target.closest("[data-glass]");
-      if (glass) {
-        Object.assign(theme.box, { panel: "#0a0a0a", alpha: 35 });
-        Object.assign(theme.head, { panel: "#0a0a0a", alpha: 35 });
-        Object.assign(theme.page, { full: true, dim: Math.min(theme.page.dim, 30) });
-        for (const k of Object.keys(theme.boxes)) { delete theme.boxes[k].panel; delete theme.boxes[k].alpha; }
+      const a = e.target.closest("[data-auto]"), same = e.target.closest("[data-same]"), pre = e.target.closest("[data-pre]");
+      if (e.target.closest("[data-glass]")) {
+        glass();
         redrawPart(root, "box"); redrawPart(root, "head"); redrawPart(root, "page"); onChange();
       }
       if (a) { const part = set(root, a, ""); redrawPart(root, part); onChange(); }
@@ -241,11 +262,26 @@
   }
 
   let presets = {}, forAi = { boxes: [], none: null };
+  // a starter look brings colours. What isn't one stays as it was: sizes, and how the background picture lies there
+  const STAYS = { page: ["dim", "blur", "full", "fixed"], head: ["height"], col: ["width"], badges: ["chip"], btn: ["corner"] };
   function usePreset(root, k) {
     const p = presets[k];
     if (!p) return;
-    theme = { ...clone(p.theme), page: { ...p.theme.page, full: theme.page.full, fixed: theme.page.fixed } };
+    const t = clone(p.theme);
+    for (const [part, keys] of Object.entries(STAYS)) for (const key of keys) t[part][key] = theme[part][key];
+    theme = t;
     PARTS.forEach(([part]) => redrawPart(root, part));
+    onChange();
+  }
+
+  // A colour picked on top of the page (1 or 2, "" = no second one) also goes to the places a starter look gave a colour of their
+  // own: the last pick wins. Before, a second colour changed nothing then, and nothing said why. It's written there, not only
+  // taken out: the card of a share link goes by the look's colours too (theme.js pageColours)
+  function pageColour(root, n, colour) {
+    const places = n === 2 ? [["head", "c2"], ["av", "c2"], ["name", "g2"]] : [["head", "c1"], ["av", "c1"], ["name", "g1"]];
+    const own = theme ? places.filter(([part, k]) => theme[part][k] && theme[part][k] !== colour) : [];
+    if (!own.length) return;
+    for (const [part, k] of own) { theme[part][k] = colour; redrawPart(root, part); }
     onChange();
   }
 
@@ -341,5 +377,5 @@
     }, true);
   }
 
-  window.czTheme = { html: (look, isPro) => { presets = look.presets || {}; forAi = { boxes: look.theme_boxes || [], none: look.theme_none }; return html(look, isPro); }, wire, value: () => clone(theme), previewClicks, reset: () => { open = new Set(); } };
+  window.czTheme = { html: (look, isPro) => { presets = look.presets || {}; forAi = { boxes: look.theme_boxes || [], none: look.theme_none }; return html(look, isPro); }, wire, value: () => clone(theme), pageColour, previewClicks, reset: () => { open = new Set(); } };
 })();

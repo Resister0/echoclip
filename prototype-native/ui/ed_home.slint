@@ -236,7 +236,7 @@ export component EditorPage inherits Rectangle {
                     single-line: true;
                     font-size: T.fs-m;
                     color: T.text;
-                    selection-background-color: T.accent.with-alpha(0.45);
+                    selection-background-color: T.pick.with-alpha(0.45);
                     selection-foreground-color: T.text;
                     edited => { fl.content-y = 0; EdHome.search(); }
                     key-pressed(e) => {

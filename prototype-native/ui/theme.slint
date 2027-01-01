@@ -21,7 +21,13 @@ export global T {
     in-out property <color> accent2: #9d85ff;
     out property <color> ok: #34d399;
     out property <color> bad: #fb5c7c;
-    in-out property <color> hi: #694ed9; // progress, favourites, the editor's selected pieces
+    in-out property <color> hi: #694ed9; // favourites, tool buttons that are on, a marked part in the editor
+    // what is picked: the highlight somebody chose for a theme of their own, in every other theme the accent (lib_color.rs `buttons`)
+    in-out property <color> pick: #7c5cff;
+    in-out property <color> on-pick: #ffffff;
+    // where a menu opens, moved by less than a screen pixel so it starts on a whole one: `at` = where its parent stands in the
+    // window, `x` = where it should be in there, px = `1phx`, which a global can't work out. The round box in it is blurry otherwise (segs.slint)
+    pure public function on-px(at: length, x: length, px: length) -> length { return round((at + x) / px) * px - at; }
     // the gradient's three colours (set by the theme); grad follows them
     in-out property <color> g0: #8b6cff;
     in-out property <color> g1: #6a4cf5;
@@ -603,10 +609,11 @@ export component ToastLayer {
     // ONE panel for every message and box, a thin line between rows (29 Nov 2026). Its bottom stays put: it grows
     // and shrinks upwards with its rows (before, the height jumped while the position slid 200 ms behind)
     panel := Rectangle {
-        x: (root.width - root.pw) / 2;
+        // on whole screen pixels, else every word in it is blurry at 115 % and 125 % (segs.slint says why)
+        x: round((root.width - root.pw) / 2 / 1phx) * 1phx;
         width: root.pw;
         height: col.preferred-height;
-        y: root.height - self.height - 24px - root.lift-a + root.rise;
+        y: round((root.height - self.height - 24px - root.lift-a + root.rise) / 1phx) * 1phx;
         visible: Notes.items.length > 0;
         opacity: root.on ? 1 : 0;
         animate opacity { duration: 200ms; easing: ease-out; enabled: T.motion; }
@@ -1344,7 +1351,7 @@ export component CopyMenuBody inherits MenuIn {
                             color: T.text;
                             horizontal-alignment: right;
                             vertical-alignment: center;
-                            selection-background-color: T.accent.with-alpha(0.45);
+                            selection-background-color: T.pick.with-alpha(0.45);
                             selection-foreground-color: T.text;
                             accepted => {
                                 CopyCfg.set-custom(self.text);

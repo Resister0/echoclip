@@ -134,7 +134,8 @@ export component PopupWin inherits Window {
     width: 340px;
     height: 96px;
     card := Rectangle {
-        x: parent.width - self.width;
+        // a whole screen pixel, else its words are blurry at 115 % and 125 % (segs.slint says why)
+        x: round((parent.width - self.width) / 1phx) * 1phx;
         y: 0px;
         // 12 + the square 34 + 12 + the words + 16
         property <length> words-w: root.second ? wb.width : wa.width;

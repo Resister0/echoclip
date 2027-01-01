@@ -65,7 +65,7 @@ impl Over<'_> {
                 o.x, o.y, o.at.max(0.0), o.at.max(0.0) + len));
             *last = format!("vo{tag}{i}");
         }
-        // colour boxes and stickers (full-frame coordinates, so before the 9:16 crop; blur boxes: above, before the zoom)
+        // colour boxes and stickers (full-frame coordinates, so before the crop; blur boxes: above, before the zoom)
         for (i, b) in e.p.boxes.iter().filter(|b| (b.kind == "color" || (b.kind == "image" && sticks.iter().any(|s| std::ptr::eq(*s, *b)))) && b.end - b.start >= 0.05 && b.w > 0.0 && b.h > 0.0).enumerate() {
             let (bw, bh, bx, by) = spot(b, w, h);
             let en = format!("enable='between(t,{:.3},{:.3})'", b.start.max(0.0), b.end);

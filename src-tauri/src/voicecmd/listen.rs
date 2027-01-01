@@ -4,7 +4,7 @@ use std::collections::VecDeque;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-use super::test::{test_claim_gen, test_tick, TESTING};
+use super::test::{note_level, test_claim_gen, test_tick, SESSION, TESTING};
 use super::*;
 
 /// interleaved f32 at `rate`, `ch` channels -> mono samples for the listening worker
@@ -217,11 +217,12 @@ pub(super) fn listen_loop() {
             let f16 = frame16(block, state.rate);
             off += frame_len;
             let db = level_db(&f16);
+            note_level(db);
             if let Some(utt) = state.vad.step(db, &f16) {
                 // while a test runs, only its first utterance goes on, tagged with its generation (never saves a clip)
                 let tag = if TESTING.load(Ordering::Relaxed) {
                     test_claim_gen().map(Some)
-                } else if ON.load(Ordering::Relaxed) {
+                } else if ON.load(Ordering::Relaxed) && !SESSION.load(Ordering::Relaxed) {
                     Some(None)
                 } else {
                     None

@@ -47,6 +47,9 @@ struct Run {
     end: Option<String>,
 }
 
+/// gpu-screen-recorder's last words when the graphics driver can't be used
+pub const NO_GL: &str = "failed to load opengl"; // English for everybody
+
 impl Run {
     fn line(&mut self, l: &str) {
         self.no_encoder |= l.contains("is not supported by your hardware") || l.contains("gpu does not support");
@@ -66,7 +69,13 @@ impl Run {
         }
         self.helper_died |= l.contains("kms server died or never started");
         if let Some(why) = l.trim().strip_prefix(r"gsr error:") {
-            self.said = why.trim().chars().take(160).collect();
+            let why = why.trim();
+            // inside a Flatpak it always says that a helper program isn't there, and goes on without it: never why it ended
+            if !why.starts_with("WaylandHostBridge") {
+                // the line before this one is the reason, this one only says what came of it (three NVIDIA PCs, 27-31 Dec 2026)
+                let before = if why == NO_GL && !self.said.is_empty() { format!(" ({})", self.said) } else { String::new() };
+                self.said = format!("{why}{before}").chars().take(160).collect();
+            }
         } else if let Some(why) = l.trim().strip_prefix(r"error:").filter(|_| self.said.is_empty()) {
             self.said = why.trim().chars().take(160).collect();
         }
@@ -303,6 +312,20 @@ mod tests {
         r.line("gsr error: no usable output found");
         r.line("error: something after it");
         assert_eq!(r.end(), Some(End::Stopped("exit status: 1: no usable output found".into())));
+    }
+
+    #[test]
+    fn the_reason_before_the_last_words_is_kept() {
+        let mut r = Run { end: Some("exit status: 1".into()), ..Default::default() };
+        r.line("gsr error: WaylandHostBridge: gsr-wayland-bridge did not return a wayland fd");
+        assert_eq!(r.end(), Some(End::Stopped("exit status: 1".into())), "every Flatpak says that");
+        r.line("gsr error: failed to load opengl");
+        assert_eq!(r.end(), Some(End::Stopped("exit status: 1: failed to load opengl".into())));
+        let mut r = Run { end: Some("exit status: 1".into()), ..Default::default() };
+        r.line("gsr error: gsr_egl_create_display_from_window failed: eglInitialize failed");
+        r.line("gsr error: WaylandHostBridge: gsr-wayland-bridge did not return a wayland fd");
+        r.line("gsr error: failed to load opengl");
+        assert_eq!(r.end(), Some(End::Stopped("exit status: 1: failed to load opengl (gsr_egl_create_display_from_window failed: eglInitialize failed)".into())));
     }
 
     /// ffmpeg's X11 grab (the Flatpak on X11) on a chip without the encoder: the processor gets the next try

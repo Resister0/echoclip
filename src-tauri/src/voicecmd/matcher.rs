@@ -4,7 +4,7 @@
 use super::fold::fold_str;
 
 /// Folded text split into lowercase words (punctuation and spacing drop out): "Echo, clip it!" -> ["echo", "clip", "it"].
-fn tokens(text: &str) -> Vec<String> {
+pub(super) fn tokens(text: &str) -> Vec<String> {
     let f = fold_str(text);
     let mut out = Vec::new();
     let mut cur = String::new();
@@ -106,6 +106,18 @@ fn match_english(w: &[String]) -> Option<String> {
         }
     }
     None
+}
+
+/// A word the way phrases are compared (phrases.rs): Echo's name and "clip" in every spelling whisper has for them are one word,
+/// Japanese without its long vowels and small tsu
+pub(super) fn plain_word(tok: &str) -> String {
+    if EN_WAKE_EXACT.contains(&tok) {
+        return "echo".into();
+    }
+    if en_verb(tok) == (true, false) {
+        return "clip".into();
+    }
+    tok.chars().filter(|c| !matches!(c, 'ー' | 'っ')).collect()
 }
 
 /// One UI language's localized phrase: wake word(s), clip verb(s), object word(s) and optional articles (dets:
@@ -410,7 +422,7 @@ fn obj_at(seq: &[&str], p: usize, rule: &Rule) -> usize {
 
 /// Whether `a` and `b` are at most `max` single-letter edits apart (insert, delete, replace): whisper hears "clipea"
 /// as "glipera" / "glepea" and "clipe" as "blipé" / "clave" (19 Dec 2026).
-fn edit_close(a: &str, b: &str, max: usize) -> bool {
+pub(super) fn edit_close(a: &str, b: &str, max: usize) -> bool {
     let a: Vec<char> = a.chars().collect();
     let b: Vec<char> = b.chars().collect();
     if a.len().abs_diff(b.len()) > max {

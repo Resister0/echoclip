@@ -80,10 +80,12 @@ fn logo_live(a: &AppWindow, p: &crate::settings::Palette) {
 /// the main buttons (Copy for Discord, Save, Done) in Violet, Light and Midnight: bluer than the logo, the same as on the website (29 Dec 2026)
 pub const ACT: &str = "#4c57f6";
 
-/// the main buttons' colour of a theme, for both places that set T
+/// the main buttons' colour of a theme and the colour of what's picked, for both places that set T
 pub fn buttons(t: &T, p: &crate::settings::Palette) {
     t.set_act_own(p.act.is_some());
     t.set_act(p.act.unwrap_or(p.accent));
+    t.set_pick(p.pick);
+    t.set_on_pick(p.on_pick);
 }
 
 /// the theme with these colours (hex) put into T right now - like main.rs apply_theme, without saving anything
@@ -299,6 +301,18 @@ pub fn wire(app: &AppWindow, store: Rc<RefCell<Store>>, r: Rc<dyn Fn()>) {
 #[cfg(test)]
 mod tests {
     use crate::settings::{on_colour, theme_vars, THEMES};
+
+    // a highlight of one's own showed on a star and a few buttons only, everything picked stayed in the accent (1 Jan 2027)
+    #[test]
+    fn what_is_picked_takes_a_highlight_of_ones_own() {
+        let own = theme_vars("custom", "#2266ff", "#101010", "#ffcc00");
+        assert_eq!((own.pick, own.on_pick), (own.hi, theme_vars("custom", "#ffcc00", "", "").on_accent));
+        // none picked, or a ready-made theme that still has one saved: the accent, as before
+        for (id, hi) in [("custom", ""), ("custom", "blue"), ("", "#ffcc00"), ("midnight", "#ffcc00"), ("light", "")] {
+            let p = theme_vars(id, "#2266ff", "", hi);
+            assert_eq!((p.pick, p.on_pick), (p.accent, p.on_accent), "{id} {hi}");
+        }
+    }
 
     // the button colour belongs to Echo's violet: any other theme, and a colour somebody picked, keeps its own buttons
     #[test]

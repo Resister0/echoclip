@@ -1,0 +1,75 @@
+// Settings > Hotkeys > Voice (src/voice_phrases.rs, src/voicetest.rs): a phrase with its pencil, "+ Add phrase", and the bars
+// that follow the mic while the test runs.
+import { T, Ic, IconBtn, Btn } from "theme.slint";
+import { Tr } from "i18n.slint";
+
+export global Voice {
+    in property <bool> on;      // the test listens
+    in property <float> level;  // how loud the mic is, 0..1
+}
+
+// the left side of a phrase's row
+export component VoiceName inherits HorizontalLayout {
+    in property <string> say;   // "" = the row under the phrases, with the button for a new one
+    callback edit;
+    alignment: start;
+    spacing: 4px;
+    if root.say == "": Btn {
+        text: Tr.t("+ Add phrase");
+        small: true;
+        clicked => { root.edit(); }
+    }
+    if root.say != "": Text {
+        text: root.say;
+        font-size: T.fs-m;
+        font-weight: 600 + T.fw;
+        color: T.text;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    if root.say != "": IconBtn {
+        size: 28px;
+        icon-size: 14px;
+        icon: Ic.edit;
+        tip: Tr.t("Change or remove");
+        clicked => { root.edit(); }
+    }
+}
+
+// under the test's row: the bars, then which microphone it is
+export component VoiceMeter inherits VerticalLayout {
+    in property <string> mic;
+    callback audio;
+    property <int> bars: max(12, min(90, floor(row.width / 11px)));
+    padding-top: 12px;
+    spacing: 10px;
+    row := Rectangle {
+        height: 26px;
+        for i in root.bars: Rectangle {
+            x: i * 11px;
+            width: 4px;
+            height: parent.height;
+            border-radius: self.width / 2;
+            background: Voice.on && i < Voice.level * root.bars ? T.accent : T.line;
+        }
+    }
+    HorizontalLayout {
+        alignment: start;
+        spacing: 12px;
+        if root.mic != "": Text {
+            text: root.mic;
+            font-size: T.fs-s;
+            color: T.muted;
+            overflow: elide;
+        }
+        Text {
+            text: Tr.t("Change the microphone");
+            font-size: T.fs-s;
+            color: link.has-hover ? T.text : T.accent-text;
+            link := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.audio(); }
+            }
+        }
+    }
+}

@@ -88,7 +88,7 @@ fn a_record_takes_the_pieces_while_it_runs() {
     // a piece from before the Record isn't taken
     let buf = buffer(&b);
     at(&b[10], T0 - 1.0);
-    follow(&dir, &buf, &AtomicBool::new(true), &LATE);
+    follow(&dir, &|| buf.clone(), &AtomicBool::new(true), &LATE);
     let home = secondfile::home(&dir);
     assert_eq!(Second::read_ends(&home).len(), 10);
     // Echo starts and finds both: the second one waits until the first one is saved
@@ -115,7 +115,7 @@ fn a_new_measurement_takes_no_piece_twice() {
     let buf = buffer(&b);
     let (stop, late) = (Arc::new(AtomicBool::new(false)), Arc::new(std::sync::atomic::AtomicI64::new(-120_000)));
     let (d, s, l) = (dir.clone(), stop.clone(), late.clone());
-    let w = std::thread::spawn(move || follow(&d, &buf, &s, &l));
+    let w = std::thread::spawn(move || follow(&d, &|| buf.clone(), &s, &l));
     let home = secondfile::home(&dir);
     let began = Instant::now();
     while Second::read_ends(&home).len() < b.len() && began.elapsed() < Duration::from_secs(20) {

@@ -12,6 +12,8 @@ fn list() -> Vec<(&'static str, &'static AtomicBool)> {
     use echo_core::recorder as r;
     #[allow(unused_mut)]
     let mut l: Vec<(&'static str, &'static AtomicBool)> = vec![
+        ("loose_keys", &echo_core::hotmatch::LOOSE_OFF), // a save key with Shift held for sprinting doesn't count (hotmatch.rs)
+        ("key_backup", &echo_core::hotmatch::BACKUP_OFF), // presses Windows' keyboard hook never got are lost (hotkey.rs)
         ("mic_voice", &r::MIC_VOICE_OFF),               // the second mic stream when the first gives only zeros
         ("game_desktop", &r::GAME_DESKTOP_OFF),         // GitHub #7 (gamevoice.rs)
         ("exact_cfr", &r::EXACT_CFR_OFF),               // saves keep the captured picture times (save.rs)
@@ -22,6 +24,7 @@ fn list() -> Vec<(&'static str, &'static AtomicBool)> {
         ("after_game", &r::aftergame::OFF),             // no clip after the game closed
         ("keep_buffer", &r::oldruns::OFF),              // a restart of the recorder empties the buffer
         ("ram_buffer", &r::membuf::OFF),                // the buffer goes to the drive
+        ("buffer_drive", &echo_core::bufplace::OFF),    // the buffer goes to the usual folder, whatever drive is picked
         ("drive_check", &r::drivestop::OFF),            // times the drive while ffmpeg stands still
         ("drive_wait", &r::drivewait::OFF),             // the recorder waits for a drive that stands still
         ("encoder_shutdown", &echo_core::encshut::OFF), // the graphics encoder is only let go of (encshut.rs)

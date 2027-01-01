@@ -31,9 +31,27 @@ fn times(f: &Path) -> Vec<f64> {
     v.sort_by(f64::total_cmp);
     v
 }
-/// the sound tracks' names as VLC and video editors read them
+/// the sound tracks' names as VLC and video editors read them: moov > trak > udta > name. Out of the file itself, ffprobe 8.0 (Ubuntu
+/// 26.04) doesn't show them though ffmpeg 8.0 writes them.
 pub(crate) fn shown_names(f: &Path) -> Vec<String> {
-    lines(f, &["-select_streams", "a", "-show_entries", "stream=index:stream_tags=title,name", "-of", "csv=p=0"]).iter().map(|l| l.split_once(',').map_or("", |x| x.1).to_string()).collect()
+    fn kids<'a>(d: &'a [u8], kind: &[u8; 4]) -> Vec<&'a [u8]> {
+        let (mut rest, mut out) = (d, vec![]);
+        while rest.len() >= 8 {
+            let (n, head) = match u32::from_be_bytes(rest[..4].try_into().unwrap()) as usize {
+                1 if rest.len() >= 16 => (u64::from_be_bytes(rest[8..16].try_into().unwrap()) as usize, 16),
+                n => (n, 8),
+            };
+            if n < head || n > rest.len() { break; }
+            if &rest[4..8] == kind { out.push(&rest[head..n]); }
+            rest = &rest[n..];
+        }
+        out
+    }
+    let inside = |v: Vec<&[u8]>, kind: &[u8; 4]| v.into_iter().flat_map(|d| kids(d, kind)).map(<[u8]>::to_vec).collect::<Vec<_>>();
+    let file = std::fs::read(f).unwrap();
+    let sound = |t: &&[u8]| inside(kids(t, b"mdia"), b"hdlr").iter().any(|h| h.get(8..12) == Some(b"soun"));
+    kids(&file, b"moov").into_iter().flat_map(|m| kids(m, b"trak")).filter(sound)
+        .map(|t| inside(kids(t, b"udta"), b"name").first().map(|n| String::from_utf8_lossy(n).into_owned()).unwrap_or_default()).collect()
 }
 /// every picture as a number, and what ffmpeg complained about
 fn pictures(f: &Path) -> (Vec<String>, String) {
@@ -131,7 +149,8 @@ fn an_hevc_trim_is_joined() {
 }
 #[test]
 fn an_av1_trim_is_joined() {
-    one_format("av1", &["-c:v", "libsvtav1", "-preset", "12", "-g", "100", "-svtav1-params", "scd=0"]);
+    // preset 10 as in `encoders`: with 12 the SVT-AV1 2.3 of Ubuntu 26.04 writes a picture nobody can read into every second clip
+    one_format("av1", &["-c:v", "libsvtav1", "-preset", "10", "-svtav1-params", "lp=2", "-g", "100", "-svtav1-params", "scd=0"]);
 }
 
 /// The same with the PC's own card (Linux, VAAPI): its settings look different from a program's. By hand: cargo test the_cards -- --ignored

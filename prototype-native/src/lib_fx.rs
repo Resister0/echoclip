@@ -1,5 +1,5 @@
 //! 9 Nov: Settings > Appearance > Background effect = Echo's bgFx (ui/index.html), ported 1:1:
-//! Off / Snow / Stars / Fireflies / Embers / Leaves / Rain + "Still" (one frame, never animates). Same particle counts,
+//! Off / Snow / Stars / Fireflies / Embers / Leaves / Rain / Confetti (31 Dec 2026, not in the old Echo) + "Still" (one frame, never animates). Same particle counts,
 //! speeds and colours. ~30 fps; draws NOTHING while Echo isn't in front (focus / minimized / hidden = while you play)
 //! and while the player or the editor is open, like Echo. Per PC like Echo's localStorage: kept in
 //! %APPDATA%\EchoClip\native_ui.json (was Clipper) (not settings.json - Echo's recorder rewrites that file).
@@ -137,6 +137,7 @@ fn make(kind: &str, w: f32, h: f32) -> Vec<P> {
         "stars" => 90,
         "fireflies" => 26,
         "leaves" => 22,
+        "confetti" => 60,
         "rain" => 110,
         _ => 70,
     };
@@ -148,6 +149,7 @@ fn make(kind: &str, w: f32, h: f32) -> Vec<P> {
                 "stars" => rnd(0.5, 1.6),
                 "fireflies" => rnd(1.5, 3.0),
                 "leaves" => rnd(4.0, 7.0),
+                "confetti" => rnd(2.5, 4.5),
                 _ => rnd(1.0, 2.6),
             },
             vx: if kind == "rain" { -1.2 } else { rnd(-0.3, 0.3) },
@@ -220,6 +222,20 @@ fn step(kind: &str, still: bool, parts: &mut [P], w: f32, h: f32, accent: slint:
                     h: len,
                     rot: -dx.atan2(-dy).to_degrees(),
                     col: rgba(180.0, 200.0, 255.0, 0.35),
+                    glow: false,
+                }
+            }
+            // a slip of paper that turns: its height goes to nothing and back, its colour comes from its size
+            "confetti" => {
+                let (rw, rh) = (q.r * 2.0, (q.r * 1.2 * (q.p * 1.7).cos().abs()).max(0.8));
+                let (r, g, b) = [(240.0, 199.0, 94.0), (240.0, 110.0, 160.0), (110.0, 140.0, 255.0), (90.0, 210.0, 190.0), (255.0, 244.0, 220.0)][(q.r * 1000.0) as usize % 5];
+                crate::FxPart {
+                    x: q.x + q.p.sin() * 10.0 - rw / 2.0,
+                    y: q.y - rh / 2.0,
+                    w: rw,
+                    h: rh,
+                    rot: q.p.to_degrees() * 0.8,
+                    col: rgba(r, g, b, 0.9),
                     glow: false,
                 }
             }
@@ -304,6 +320,22 @@ fn tick(a: &AppWindow) {
     }
     if !fx.get_on() {
         fx.set_on(true);
+    }
+}
+
+#[cfg(test)]
+mod confetti_tests {
+    use super::*;
+
+    #[test]
+    fn it_has_every_colour_and_stands_when_still() {
+        let mut parts = make("confetti", 1440.0, 900.0);
+        let mut draw = |still: bool| step("confetti", still, &mut parts, 1440.0, 900.0, slint::Color::default());
+        let colours: std::collections::HashSet<_> = draw(false).iter().map(|p| (p.col.red(), p.col.green(), p.col.blue())).collect();
+        assert!(colours.len() >= 4, "{colours:?}");
+        let place = |v: Vec<crate::FxPart>| v.iter().map(|p| (p.x, p.y, p.rot)).collect::<Vec<_>>();
+        let (a, b) = (place(draw(true)), place(draw(true)));
+        assert!(a == b && a != place(draw(false)));
     }
 }
 

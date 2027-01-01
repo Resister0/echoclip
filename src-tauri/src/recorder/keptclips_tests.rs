@@ -212,7 +212,7 @@ fn closed_inside_scratch() {
     for i in 0..3u64 {
         fs::File::options().write(true).open(buf.join(format!("seg_{i:04}.ts"))).unwrap().set_modified(start + Duration::from_secs(2 * i)).unwrap();
     }
-    rec.buf_dir = buf;
+    rec.buf = crate::bufplace::Place::new(buf);
     let log = || fs::read_to_string(log_path()).unwrap_or_default();
 
     mode(0o555);

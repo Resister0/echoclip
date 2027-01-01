@@ -28,6 +28,18 @@ test("a screenshot can't be pinned, and one pinned before doesn't show or take a
   assert.ok(!page.includes("shot0001"), "the screenshot is on the page");
 });
 
+// Echo lists a pinned clip that was taken down since, and its Remove has to work there too
+test("a pin comes off, also of a clip a moderator took down", async () => {
+  const on = () => S.db.prepare("SELECT COUNT(*) AS n FROM pins WHERE user_id = 'u2' AND share_id = 'plain002'").get().n;
+  S.db.exec("INSERT OR IGNORE INTO pins (user_id, share_id, pos) VALUES ('u2', 'plain002', 5); UPDATE shares SET hidden = 1 WHERE id = 'plain002'");
+  const set = (v) => S.get("/profile/pin", { method: "POST", headers: head, body: JSON.stringify({ id: "plain002", on: v }) });
+  assert.equal((await set(true)).status, 404, "putting one on still asks whether it may");
+  assert.equal(on(), 1);
+  assert.equal((await set(false)).status, 200);
+  assert.equal(on(), 0);
+  S.db.exec("UPDATE shares SET hidden = 0 WHERE id = 'plain002'");
+});
+
 // The page behind an open dialog stays where it is, and a list that has nothing (more) to scroll hands the wheel to the page.
 test("every page with dialogs holds still behind them", () => {
   for (const f of ["echo.css", "admin.html"]) {

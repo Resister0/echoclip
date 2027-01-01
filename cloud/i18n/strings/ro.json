@@ -89,7 +89,7 @@
 "3117b8994a": "gpu-screen-recorder",
 "32aeca380a": "<span>© 2026 EchoClip · pe scurt „Echo” · Open source (GPL-3.0)</span>\n<span>Discord, Medal, Windows și celelalte nume de produse aparțin proprietarilor lor. EchoClip nu are legătură cu ei.</span>",
 "332b9002c5": "Linux și Steam Deck",
-"3363b06774": "Același PC (Ryzen 7 9800X3D, Radeon RX 9070 XT, 32 GB), cu FiveM pornit și bufferul de reluare activ în fiecare aplicație, 60 de secunde, 9 noiembrie 2026. Memoria este setul de lucru privat al tuturor proceselor aplicației din Managerul de activități, inclusiv encoderul; CPU este partea din întregul procesor. Encoderul Medal rulează ca proces separat (<a href=\"/medalencoder-exe\">MedalEncoder.exe</a>), așa că rândul Medal din Managerul de activități poate arăta 0 %. La tine cifrele vor fi altele, în funcție de PC și de setări.",
+"ffa208c6da": "Același PC (Ryzen 7 9800X3D, Radeon RX 9070 XT, 32 GB), cu FiveM pornit și bufferul de reluare activ în fiecare aplicație, 60 de secunde, 9 noiembrie 2026. Memoria este setul de lucru privat al tuturor proceselor aplicației din Managerul de activități, inclusiv encoderul; CPU este partea din întregul procesor. Encoderul Medal rulează ca proces separat (<a href=\"/medalencoder-exe\">MedalEncoder.exe</a>), așa că rândul Medal din Managerul de activități poate arăta 0 %. La tine cifrele pot fi altele, în funcție de PC și de setări.",
 "336bea00f4": "<span class=\"t-label\">Distribuie</span><a href=\"/#share\">Copiază pentru Discord</a><a href=\"/features#sharing\">Linkuri de distribuire</a>",
 "34460dab1a": "<a href=\"/features\">Funcții</a>",
 "349cb548df": "<img alt=\"\" height=\"20\" loading=\"lazy\" src=\"/img/app/game-cs.webp\" width=\"20\"/>Counter-Strike 2<em>2</em>",
@@ -378,7 +378,7 @@
 "d52345c45b": "Alege 250 GB",
 "d52799ed20": "<span role=\"rowheader\">CPU în timpul înregistrării (același PC de test)</span><span role=\"cell\">~0.6 %</span><span role=\"cell\">~1.2 %</span>",
 "d628c09b4a": "Descarcă EchoClip - program gratuit de clipuri din jocuri, Windows și Linux",
-"d6caa244d7": "Același PC (Ryzen 7 9800X3D, Radeon RX 9070 XT, 32 GB), cu FiveM pornit și bufferul de reluare activ în fiecare aplicație, 60 de secunde, 9 noiembrie 2026. Memoria este setul de lucru privat al tuturor proceselor aplicației din Managerul de activități, inclusiv encoderul. La tine cifrele vor fi altele.",
+"2d3b1e2793": "Același PC (Ryzen 7 9800X3D, Radeon RX 9070 XT, 32 GB), cu FiveM pornit și bufferul de reluare activ în fiecare aplicație, 60 de secunde, 9 noiembrie 2026. Memoria este setul de lucru privat al tuturor proceselor aplicației din Managerul de activități, inclusiv encoderul. La tine cifrele pot fi altele.",
 "d6f405967e": "<a aria-current=\"page\" class=\"nav__link\" href=\"/pricing\">Susține Echo</a>",
 "d6fbc9d2bd": "Importă",
 "d8522f9c1f": "<b>Outplayed: 12 clipuri (1.4 GB)</b><small>Videos\\Overwolf\\Outplayed</small>",
@@ -459,5 +459,6 @@
 "ff663b416e": "Clipurile pe toate PC-urile tale",
 "ff66783ed9": "<b>Echo Cloud</b>\n<small>Conectează-te cu e-mailul</small>",
 "ff945ccfc0": "Pe serverul Discord Echo ai un forum de ajutor, un loc pentru idei și un canal pentru versiunile noi. În Echo, Setări → Ajutor → Trimite jurnalul îți dă un link pe care îl lipești acolo, așa că problemele se găsesc repede.",
-"ffd8e3bf99": "Linkuri care se redau direct în Discord"
+"ffd8e3bf99": "Linkuri care se redau direct în Discord",
+"9367a1fb46": "Vezi trailerul"
 }

@@ -148,6 +148,9 @@
       ${url ? `<button class="cz-b ghost" type="button" data-rm="${kind}" aria-label="Remove ${label.toLowerCase()}">Remove</button>` : ""}</div></div>`;
   }
 
+  // what a box shows and what it needs, under its name in the list (profilelist.js decides)
+  const WHAT = { featured: "The clip you picked above, shown big", numbers: "Likes, comments, your top game and since when you're here", moments: "The clips you pick below", setup: "What you fill in below",
+    note: "The text you write below", favgame: "The game you pick below, with its best clip", toplike: "Your clip with the most likes. Left out while a featured clip shows" };
   function draw() {
     const c = look.cases || { order: Object.keys(BOX), off: [], moments: [], setup: {}, about: { links: [] }, note: { title: "", text: "" }, favgame: "" };
     const note = c.note || { title: "", text: "" }, myGames = [...new Set((me.shares || []).map((s) => s.game).filter(Boolean))].sort();
@@ -165,13 +168,14 @@
   </div>
   <div class="cz-field"><span>Colour</span>${swatches("c1", p.color, false)}</div>
   ${pro ? `<div class="cz-field"><span>Second colour</span>${swatches("c2", p.color2 || "", true)}</div>
+  <p class="cz-fine">The second colour is used by the header when it has no banner, by the picture frame and by a name with a gradient.</p>
   <div class="cz-field top"><span>Links</span><div class="cz-links" id="cz-links">${[0, 1, 2, 3, 4, 5].map((i) => { const l = links[i] || {}; return `<div${i > Math.max(1, links.length) ? " hidden" : ""}><select data-lk="${i}" aria-label="Site"><option value="">Site</option>${Object.entries(look.links || {}).map(([k, n]) => `<option value="${k}"${k === l.k ? " selected" : ""}>${esc(n)}</option>`).join("")}</select><input data-lv="${i}" maxlength="80" placeholder="your name there" aria-label="Your name there" value="${esc(l.v || "")}"></div>`; }).join("")}
     <button class="cz-b ghost small" type="button" id="cz-more"${links.length >= 5 ? " hidden" : ""}>+ Another link</button>
     <p class="cz-fine">Shown under your text. Type your name on the site. If you paste the full address, Echo takes the name from it.</p></div></div>` : ""}
 </section>
 ${look.theme_fields && window.czTheme ? window.czTheme.html(look, pro) : ""}
 <section class="cz-sec"><h2>Featured clip</h2><p class="cz-fine">Shown big at the top of your page. Links with a password or a view limit can't be featured.</p>${clipPicker("cz-feat", look.featured || "", true)}</section>
-<section class="cz-sec"><h2>Song</h2><p class="cz-fine">A song on your page. It never starts by itself: visitors press play to hear it. Only songs you're allowed to share.</p>
+<section class="cz-sec"><h2>Song</h2><p class="cz-fine">A song on your page. It never starts by itself: visitors press play to hear it. Only songs you're allowed to share.${pro ? " An uploaded song is saved at once, also when you remove it. The link and the name wait for Save." : ""}</p>
   <div class="cz-form"><label class="wide">Link<input id="cz-song" maxlength="300" placeholder="A Spotify, SoundCloud or YouTube link" value="${esc(look.song_link || "")}" spellcheck="false"></label>
     <label class="wide">Name<input id="cz-song-t" maxlength="60" placeholder="Artist - Song" value="${esc((c.song && c.song.title) || "")}"></label></div>
   ${pro ? `<div class="cz-song"><div class="cz-acts"><label class="cz-b"><input type="file" accept="audio/mpeg,audio/wav,.mp3,.wav" data-up="song" hidden>${look.song ? "Upload another" : "Upload an MP3 or WAV"}</label>${look.song ? `<button class="cz-b ghost" type="button" data-rm="song" aria-label="Remove the uploaded song">Remove</button>` : ""}</div>
@@ -179,13 +183,12 @@ ${look.theme_fields && window.czTheme ? window.czTheme.html(look, pro) : ""}
 ${pro ? `<section class="cz-sec"><h2>Pictures and loops</h2><p class="cz-fine">These are saved as soon as they're made or uploaded.</p>
   <div class="cz-cards">${media("bg", "Background", look.bg, look.bg_type, "A picture or a short video. Phones show a still picture. Look › Page background sets how it sits.")}${media("banner", "Banner", look.banner, "image", "The wide picture above your name.")}${media("av", "Moving picture", look.av, look.av_type, "Your picture, moving. Other places keep the still one.")}${media("ncard", "Name card", look.card, look.card_type, "The top of the small card that opens over your name. A picture, a GIF or a 4-second loop. Without one it shows your banner.")}</div>
   <div class="cz-maker" id="cz-maker" hidden></div></section>` : ""}
-<section class="cz-sec"><h2>Text box and favourite game</h2><p class="cz-fine">Two boxes you fill in yourself. Switch them on under Boxes.</p>
+<section class="cz-sec"><h2>Boxes on your page</h2><p class="cz-fine">Pick which ones show and in what order. Those above Featured clip stand over it, the rest under your clips. An empty one is left out.</p>
+  <ol class="cz-order" id="cz-order">${c.order.filter((k) => BOX[k] && (pro || !PRO.has(k))).map((k) => `<li data-k="${k}"><label class="cz-tog"><input type="checkbox"${c.off.includes(k) ? "" : " checked"}><i></i><span>${BOX[k]}<small>${WHAT[k]}</small></span></label><span><button type="button" data-mv="-1" aria-label="Move ${BOX[k]} up">↑</button><button type="button" data-mv="1" aria-label="Move ${BOX[k]} down">↓</button></span></li>`).join("")}</ol></section>
+<section class="cz-sec"><h2>Text box and favourite game</h2><p class="cz-fine">What stands in these two boxes. Switch them on in the list above.</p>
   <div class="cz-form"><label>Text box title<input id="cz-nt-t" maxlength="32" placeholder="About me" value="${esc(note.title)}"></label>
     <label>Favourite game<select id="cz-fav"${myGames.length ? "" : " disabled"}><option value="">None</option>${myGames.map((g) => `<option${g === c.favgame ? " selected" : ""}>${esc(g)}</option>`).join("")}</select>${myGames.length ? "" : '<span class="cz-fine">The games of the clips you share show up here.</span>'}</label>
     <label class="wide">Text<textarea id="cz-nt" maxlength="500" rows="4" placeholder="Anything you'd like people to know">${esc(note.text)}</textarea></label></div></section>
-
-<section class="cz-sec"><h2>Boxes</h2><p class="cz-fine">Pick which boxes show and in what order. Empty boxes are hidden.</p>
-  <ol class="cz-order" id="cz-order">${c.order.filter((k) => BOX[k] && (pro || !PRO.has(k))).map((k) => `<li data-k="${k}"><label class="cz-tog"><input type="checkbox"${c.off.includes(k) ? "" : " checked"}><i></i>${BOX[k]}</label><span><button type="button" data-mv="-1" aria-label="Move ${BOX[k]} up">↑</button><button type="button" data-mv="1" aria-label="Move ${BOX[k]} down">↓</button></span></li>`).join("")}</ol></section>
 ${pro ? `<section class="cz-sec"><h2>Best moments</h2><p class="cz-fine">Up to 4 clips, each with a word on it.</p>
   <div class="cz-moms" id="cz-moms">${[0, 1, 2, 3].map((i) => { const m = c.moments[i] || {}; return `<div class="cz-mom"><select data-mi="${i}" aria-label="Clip ${i + 1}"><option value="">No clip</option>${clips.map((x) => `<option value="${esc(x.id)}"${x.id === m.id ? " selected" : ""}>${esc(x.title)}</option>`).join("")}</select>
     <select data-ml="${i}" aria-label="Word ${i + 1}">${(look.labels || []).map((l) => `<option${l === m.label ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></div>`; }).join("")}</div></section>
@@ -228,6 +231,7 @@ ${pro ? `<section class="cz-sec"><h2>Best moments</h2><p class="cz-fine">Up to 4
     // colours: a swatch, or your own from the picker
     body.querySelectorAll(".cz-dot[data-sw]").forEach((b) => b.onclick = () => {
       body.querySelectorAll(`.cz-dot[data-sw="${b.dataset.sw}"], .cz-sw:has([data-own="${b.dataset.sw}"]) .own`).forEach((x) => x.classList.toggle("on", x === b));
+      if (window.czTheme) window.czTheme.pageColour(body, b.dataset.sw === "c2" ? 2 : 1, b.dataset.c || "");
       touch();
       draft();
     });
@@ -235,6 +239,7 @@ ${pro ? `<section class="cz-sec"><h2>Best moments</h2><p class="cz-fine">Up to 4
       const own = x.closest(".own");
       own.style.setProperty("--c", x.value);
       own.parentNode.querySelectorAll(".cz-dot").forEach((d) => d.classList.toggle("on", d === own));
+      if (window.czTheme) window.czTheme.pageColour(body, x.dataset.own === "c2" ? 2 : 1, x.value);
       draft();
     }));
     const more = $("cz-more");

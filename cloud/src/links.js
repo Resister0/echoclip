@@ -124,6 +124,24 @@ export async function linkNumbers(env, user, premium, id) {
   return numbers(env, user.id, id);
 }
 const NAME_RE = new RegExp(`^${SHARE_NAME}$`);
+const cleanName = (t) => String(t || "").trim().toLowerCase().replace(/[\s_]+/g, "-");
+/// why a link can't have this name, null = it can. id = the link it's for ("" = one that isn't made yet), typing = nothing is saved yet
+async function nameStop(env, id, name, reserved, typing = false) {
+  if (name.length < 3 || !NAME_RE.test(name) || name.endsWith("-") || name.includes("--")) return { error: "A name is 3 to 40 letters, numbers and dashes" };
+  if (reserved.has(name)) return { error: "That name is reserved. Pick another" };
+  if (await env.DB.prepare("SELECT 1 AS x FROM shares WHERE (id = ? OR slug = ?) AND id != ?").bind(name, name, id).first()) return { error: "That name is taken. Pick another", status: 409 };
+  const no = await checkLinkName(env, typing ? "" : id, name);
+  return no ? { error: no } : null;
+}
+/// The name line in Echo's share menu: may this account name links (Echo Premium), what is this link called now (also after a plan
+/// ended: Echo copies links with the name they have), and can it have the name being typed? Only looks, linkSave checks everything again
+export async function linkName(env, user, premium, id, want, reserved) {
+  const row = id ? await env.DB.prepare("SELECT id, slug FROM shares WHERE id = ? AND user_id = ? AND kind != 'image'").bind(id, user.id).first() : null;
+  const now = { premium: !!premium, name: (row && row.slug) || "" }, name = cleanName(want);
+  if (!premium || !name || name === now.name) return now;
+  const no = await nameStop(env, row ? row.id : "", name, reserved, true);
+  return { ...now, want: name, free: !no, taken: !!no && no.status === 409, why: no ? no.error : "" };
+}
 export async function linkSave(env, user, premium, b, reserved) {
   const row = await env.DB.prepare("SELECT * FROM shares WHERE id = ? AND user_id = ? AND kind != 'image'").bind(String(b.id || ""), user.id).first();
   if (!row || (row.expires && row.expires < now())) return { error: "That link is gone", status: 404 };
@@ -132,17 +150,14 @@ export async function linkSave(env, user, premium, b, reserved) {
   if (paused) return { error: suspendedText(paused), status: 403 };
   const set = {}, only = "That's part of Echo Premium";
   if (b.name !== undefined) {
-    const name = String(b.name || "").trim().toLowerCase().replace(/[\s_]+/g, "-");
+    const name = cleanName(b.name);
     if (!name) set.slug = null;
     else if (name !== row.slug) {
       if (!premium) return { error: only, status: 402 };
-      if (name.length < 3 || !NAME_RE.test(name) || name.endsWith("-") || name.includes("--")) return { error: "A name is 3 to 40 letters, numbers and dashes" };
-      if (reserved.has(name)) return { error: "That name is reserved. Pick another" };
-      if (await env.DB.prepare("SELECT 1 AS x FROM shares WHERE (id = ? OR slug = ?) AND id != ?").bind(name, name, row.id).first()) return { error: "That name is taken. Pick another", status: 409 };
       const have = await env.DB.prepare("SELECT COUNT(*) AS n FROM shares WHERE user_id = ? AND slug IS NOT NULL").bind(user.id).first();
       if (!row.slug && (have.n || 0) >= MAX_NAMES) return { error: `You have ${MAX_NAMES} names already. Take one off first` };
-      const no = await checkLinkName(env, row.id, name);
-      if (no) return { error: no };
+      const no = await nameStop(env, row.id, name, reserved);
+      if (no) return no;
       set.slug = name;
     }
   }
@@ -198,6 +213,13 @@ export function linkRoutes(L) {
   return {
     "GET /my/links": async (req, env, url, user) => { const r = L.json(await myLinks(env, user, await L.perks(env, user))); r.headers.set("cache-control", "no-store"); return r; },
     "GET /my/numbers": async (req, env, url, user) => { const r = await linkNumbers(env, user, await L.perks(env, user), url.searchParams.get("id") || ""); return r.error ? L.fail(r.error, r.status) : L.json(r); },
+    "GET /my/linkname": async (req, env, url, user) => {
+      if (!(await L.allow(env, `linkname:${user.id}`, 600, 3600))) return L.fail("Slow down a little - try again in a while", 429);
+      const q = (k, n) => (url.searchParams.get(k) || "").slice(0, n);
+      const r = L.json(await linkName(env, user, await L.perks(env, user), q("id", 40), q("name", 60), L.reserved));
+      r.headers.set("cache-control", "no-store");
+      return r;
+    },
     "POST /my/links": async (req, env, url, user) => {
       if (!(await L.allow(env, `links:${user.id}`, 120, 3600))) return L.fail("Slow down a little - try again in a while", 429);
       const r = await linkSave(env, user, await L.perks(env, user), await L.body(req), L.reserved);

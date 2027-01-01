@@ -22,6 +22,20 @@ pub fn echo_can(dir: &Path) -> std::io::Result<()> {
     r
 }
 
+/// Can ffmpeg write into `dir`? It copies a few bytes of silence there, which needs no codec
+pub(crate) fn ffmpeg_can(dir: &Path) -> bool {
+    let test = dir.join(format!("try-{}.saving.tmp", std::process::id()));
+    let child = ffmpeg().args(["-v", "quiet", "-y", "-f", "s16le", "-ar", "8000", "-i", "pipe:0", "-c", "copy", "-f", "s16le"]).arg(&test)
+        .stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn();
+    let ok = child.is_ok_and(|mut c| {
+        drop(c.stdin.take().map(|mut p| p.write_all(&[0; 1600])));
+        c.wait().is_ok_and(|s| s.success())
+    });
+    let there = fs::metadata(&test).is_ok_and(|m| m.len() > 0);
+    let _ = fs::remove_file(&test);
+    ok && there
+}
+
 /// Where ffmpeg writes instead. In the buffer's folder: the recorder writes there with the same ffmpeg. Each file gets its own name,
 /// a clip's picture can be made while the next clip is saved.
 fn beside(buf: &Path, out: &Path) -> PathBuf {
@@ -86,6 +100,20 @@ mod tests {
             fs::write(to, b"clip").unwrap();
             Ok(Join::Worked)
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn ffmpeg_is_asked_whether_it_can_write() {
+        use std::os::unix::fs::PermissionsExt as _;
+        if !ffmpeg().arg("-version").stdout(Stdio::null()).status().is_ok_and(|s| s.success()) { return }
+        let (root, buf, _) = folders("ffmpeg-can");
+        assert!(ffmpeg_can(&buf));
+        assert_eq!(fs::read_dir(&buf).unwrap().count(), 0, "nothing stays behind");
+        fs::set_permissions(&buf, fs::Permissions::from_mode(0o555)).unwrap();
+        assert!(!ffmpeg_can(&buf));
+        fs::set_permissions(&buf, fs::Permissions::from_mode(0o755)).unwrap();
+        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]

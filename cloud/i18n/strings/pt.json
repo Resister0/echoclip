@@ -89,7 +89,7 @@
 "3117b8994a": "gpu-screen-recorder",
 "32aeca380a": "<span>© 2026 EchoClip · ou só \"Echo\" · Código aberto (GPL-3.0)</span>\n<span>Discord, Medal, Windows e outros nomes de produtos pertencem aos seus donos. O EchoClip não tem ligação com eles.</span>",
 "332b9002c5": "Linux e Steam Deck",
-"3363b06774": "Mesmo PC (Ryzen 7 9800X3D, Radeon RX 9070 XT, 32 GB), FiveM rodando, cada app com o buffer de replay ligado, 60 segundos, 9 de novembro de 2026. Memória é o private working set de todos os processos do app no Gerenciador de Tarefas, encoder incluído; CPU é a parcela do processador inteiro. O encoder do Medal roda como um processo próprio (<a href=\"/medalencoder-exe\">MedalEncoder.exe</a>), então a linha do próprio Medal no Gerenciador de Tarefas pode mostrar 0 %. Seus números vão variar conforme o seu PC e as suas configurações.",
+"ffa208c6da": "Mesmo PC (Ryzen 7 9800X3D, Radeon RX 9070 XT, 32 GB), FiveM rodando, cada app com o buffer de replay ligado, 60 segundos, 9 de novembro de 2026. Memória é o private working set de todos os processos do app no Gerenciador de Tarefas, encoder incluído; CPU é a parcela do processador inteiro. O encoder do Medal roda como um processo próprio (<a href=\"/medalencoder-exe\">MedalEncoder.exe</a>), então a linha do próprio Medal no Gerenciador de Tarefas pode mostrar 0 %. Seus números podem variar conforme o seu PC e as suas configurações.",
 "336bea00f4": "<span class=\"t-label\">Compartilhar</span><a href=\"/#share\">Copiar para o Discord</a><a href=\"/features#sharing\">Links de compartilhamento</a>",
 "34460dab1a": "<a href=\"/features\">Recursos</a>",
 "349cb548df": "<img alt=\"\" height=\"20\" loading=\"lazy\" src=\"/img/app/game-cs.webp\" width=\"20\"/>Counter-Strike 2<em>2</em>",
@@ -378,7 +378,7 @@
 "d52345c45b": "Assinar 250 GB",
 "d52799ed20": "<span role=\"rowheader\">CPU durante a gravação (mesmo PC de teste)</span><span role=\"cell\">~0.6 %</span><span role=\"cell\">~1.2 %</span>",
 "d628c09b4a": "Baixar o EchoClip - gravador de clipes de jogos grátis para Windows & Linux",
-"d6caa244d7": "Mesmo PC (Ryzen 7 9800X3D, Radeon RX 9070 XT, 32 GB), FiveM rodando, cada app com o buffer de replay ligado, 60 segundos, 9 de novembro de 2026. Memória é o private working set de todos os processos do app no Gerenciador de Tarefas, encoder incluído. Seus números vão variar.",
+"2d3b1e2793": "Mesmo PC (Ryzen 7 9800X3D, Radeon RX 9070 XT, 32 GB), FiveM rodando, cada app com o buffer de replay ligado, 60 segundos, 9 de novembro de 2026. Memória é o private working set de todos os processos do app no Gerenciador de Tarefas, encoder incluído. Seus números podem variar.",
 "d6f405967e": "<a aria-current=\"page\" class=\"nav__link\" href=\"/pricing\">Apoie o Echo</a>",
 "d6fbc9d2bd": "Importar",
 "d8522f9c1f": "<b>Outplayed: 12 clipes (1.4 GB)</b><small>Videos\\Overwolf\\Outplayed</small>",
@@ -459,5 +459,6 @@
 "ff663b416e": "Clipes em todos os seus PCs",
 "ff66783ed9": "<b>Echo Cloud</b>\n<small>Entre com seu e-mail</small>",
 "ff945ccfc0": "No Discord do Echo. Tem um fórum de ajuda, um espaço para ideias e um canal de novas versões. No Echo, Configurações → Ajuda → Enviar log te dá um link para colar lá, assim os problemas são encontrados rápido.",
-"ffd8e3bf99": "Links de compartilhamento que tocam direto no Discord"
+"ffd8e3bf99": "Links de compartilhamento que tocam direto no Discord",
+"9367a1fb46": "Ver o trailer"
 }

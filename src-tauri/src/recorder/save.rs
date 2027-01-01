@@ -167,16 +167,33 @@ pub(super) fn pieces_for(ends: &[f64], seconds: u32) -> (usize, f64) {
 /// read once from "ffmpeg -version". Git builds ("N-112345-g…") count as new; unreadable = 0 (old, safe path).
 /// Until 23 Dec 2026 an ffmpeg that couldn't be started was kept as 0 as well: one question asked too early, and every save took the
 /// slow way until Echo was closed. Now it's asked again the next time. A list asks once, not for each of its pieces.
-pub fn ffmpeg_major() -> u32 {
-    static KEPT: Mutex<Option<u32>> = Mutex::new(None);
-    major_of(&mut KEPT.lock().unwrap_or_else(|e| e.into_inner()), || {
+pub fn ffmpeg_major() -> u32 { ffmpeg_version().0 }
+
+/// the same with the number after it: 8.0 and 8.1 aren't alike (`wall_clock_audio_ok`)
+pub(super) fn ffmpeg_version() -> (u32, u32) {
+    static KEPT: Mutex<Option<(u32, u32)>> = Mutex::new(None);
+    version_of(&mut KEPT.lock().unwrap_or_else(|e| e.into_inner()), || {
         ffmpeg().arg("-version").stdout(Stdio::piped()).stderr(Stdio::null()).output()
             .map(|o| String::from_utf8_lossy(&o.stdout).lines().next().unwrap_or("").to_string())
     })
 }
 
+/// "ffmpeg version 8.0.1-3ubuntu2 ..." -> (8, 0); "n7.1" -> (7, 1); a git build ("N-112345-g...") counts as new;
+/// unreadable = (0, 0)
+pub fn version_in(said: &str) -> (u32, u32) {
+    let v = said.lines().next().unwrap_or("").split_whitespace().nth(2).unwrap_or("");
+    if v.starts_with("N-") {
+        return (99, 0);
+    }
+    let mut n = v.trim_start_matches('n').split(|c: char| !c.is_ascii_digit()).map(|d| d.parse::<u32>().ok());
+    match n.next().flatten() {
+        Some(major) => (major, n.next().flatten().unwrap_or(0)),
+        None => (0, 0),
+    }
+}
+
 /// the kept answer, else `ask`s for ffmpeg's first line. Kept as soon as ffmpeg ran, whatever it said
-fn major_of(kept: &mut Option<u32>, ask: impl FnOnce() -> std::io::Result<String>) -> u32 {
+fn version_of(kept: &mut Option<(u32, u32)>, ask: impl FnOnce() -> std::io::Result<String>) -> (u32, u32) {
     if let Some(v) = *kept {
         return v;
     }
@@ -187,16 +204,13 @@ fn major_of(kept: &mut Option<u32>, ask: impl FnOnce() -> std::io::Result<String
             if !SAID.swap(true, Ordering::Relaxed) {
                 log_line(&format!("ffmpeg: couldn't be asked for its version ({e}) - asked again the next time"));
             }
-            return 0;
+            return (0, 0);
         }
     };
-    let v = out.split_whitespace().nth(2).unwrap_or("");
-    let major = if v.starts_with("N-") { 99 } else {
-        v.trim_start_matches('n').split(|c: char| !c.is_ascii_digit()).next().and_then(|d| d.parse().ok()).unwrap_or(0)
-    };
-    log_line(&format!("ffmpeg: '{}' -> version {major}{}", out.trim(), if major >= 5 { " (fast saves)" } else { " (saves read every segment fully)" }));
-    *kept = Some(major);
-    major
+    let v = version_in(&out);
+    log_line(&format!("ffmpeg: '{}' -> version {}.{}{}", out.trim(), v.0, v.1, if v.0 >= 5 { " (fast saves)" } else { " (saves read every segment fully)" }));
+    *kept = Some(v);
+    v
 }
 
 #[cfg(test)]
@@ -204,14 +218,13 @@ fn major_of(kept: &mut Option<u32>, ask: impl FnOnce() -> std::io::Result<String
 fn a_version_is_kept_once_ffmpeg_ran() {
     let mut kept = None;
     let gone = || Err(std::io::Error::from(std::io::ErrorKind::NotFound));
-    assert_eq!((major_of(&mut kept, gone), kept), (0, None), "it never ran: no answer to keep");
-    assert_eq!(major_of(&mut kept, || Ok("ffmpeg version 9.0.2-essentials_build-www.gyan.dev Copyright".into())), 9);
-    assert_eq!(major_of(&mut kept, || panic!("asked twice")), 9);
+    assert_eq!((version_of(&mut kept, gone), kept), ((0, 0), None), "it never ran: no answer to keep");
+    assert_eq!(version_of(&mut kept, || Ok("ffmpeg version 9.0.2-essentials_build-www.gyan.dev Copyright".into())), (9, 0));
+    assert_eq!(version_of(&mut kept, || panic!("asked twice")), (9, 0));
     // it ran and said nothing I can read: the safe way, asked once
     let mut kept = None;
-    assert_eq!((major_of(&mut kept, || Ok(String::new())), kept), (0, Some(0)));
-    assert_eq!(major_of(&mut kept, || panic!("asked twice")), 0);
-    assert_eq!(major_of(&mut None, || Ok("ffmpeg version N-120000-g1234567".into())), 99);
+    assert_eq!((version_of(&mut kept, || Ok(String::new())), kept), ((0, 0), Some((0, 0))));
+    assert_eq!(version_of(&mut kept, || panic!("asked twice")), (0, 0));
 }
 
 /// The concat list for a clip's segments, and each piece's video (frames, seconds) when every one was read from its
@@ -401,7 +414,7 @@ impl Recorder {
         let list = || -> Result<Vec<(SystemTime, PathBuf)>, String> {
             // 8 Dec 2026: no buffer folder at all = the recorder never started (a full /tmp on a Bazzite PC): say the
             // buffer is empty, not "No such file or directory (os error 2)"
-            match super::membuf::list(&self.buf_dir) {
+            match super::membuf::list(&self.buf_dir()) {
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
                 r => r.map_err(err),
             }
@@ -435,7 +448,7 @@ impl Recorder {
         let ends: Vec<f64> = segs.iter().map(|(t, _)| t.duration_since(SystemTime::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64())).collect();
         let (need, covered) = pieces_for(&ends, seconds);
         // 21 Dec 2026: a piece ffmpeg can't open stopped every try below and lost the clip (brokenpiece.rs)
-        let (mut segs, _files) = super::membuf::files(&self.buf_dir, segs.split_off(segs.len().saturating_sub(need)))?;
+        let (mut segs, _files) = super::membuf::files(&self.buf_dir(), segs.split_off(segs.len().saturating_sub(need)))?;
         let before = segs.len();
         let mut left = super::brokenpiece::PATIENCE;
         segs.retain(|(_, p)| super::brokenpiece::usable(p, &mut left));
@@ -459,7 +472,7 @@ impl Recorder {
             return Err(self.empty_buffer(bytes));
         }
         // shortly after a restart: what the new pieces don't have yet (oldruns.rs)
-        let super::oldruns::Filled { segs, covered, older, .. } = &super::oldruns::fill(&self.buf_dir, segs, seconds, covered);
+        let super::oldruns::Filled { segs, covered, older, .. } = &super::oldruns::fill(&self.buf_dir(), segs, seconds, covered);
         let (covered, older, start) = (*covered, *older, 0);
 
         let made = fs::create_dir_all(&cfg.clips_dir).map_err(|e| joinwhy::no_clips(&cfg.clips_dir, &e));
@@ -500,7 +513,7 @@ impl Recorder {
                 if end <= start + skip {
                     break 'tries;
                 }
-                let mut joined = super::sidewrite::or_beside(&self.buf_dir, &out, |to| self.join(&segs[start + skip..end], &to.to_path_buf()));
+                let mut joined = super::sidewrite::or_beside(&self.buf_dir(), &out, |to| self.join(&segs[start + skip..end], &to.to_path_buf()));
                 if joined == Ok(Join::Shut) && shut.is_none() {
                     let no = joinwhy::shut();
                     out = keptclips::instead(&fin, segs, &no, test)?;
@@ -544,7 +557,7 @@ impl Recorder {
             // the next one
             if t.duration > covered.max(seconds as f64) + 60.0 {
                 log_line(&format!("save: clip is {:.0} s long, wanted {seconds} s - timestamps broke, restarting the recorder", t.duration));
-                super::oldruns::broke(&self.buf_dir);
+                super::oldruns::broke(&self.buf_dir());
                 RESTART_REC.store(true, Ordering::Relaxed);
             }
         }
@@ -579,7 +592,8 @@ impl Recorder {
         let hevc = hevc.unwrap_or_else(|| self.hevc_tag());
         // a Record's list lies next to its pieces: at Echo's start the recorder makes and empties the buffer folder at the same moment
         // a cut-off Record is joined, and without its list every join failed (23 Dec 2026)
-        let at = out.parent().filter(|_| record).unwrap_or(&self.buf_dir);
+        let buf = self.buf_dir();
+        let at = out.parent().filter(|_| record).unwrap_or(&buf);
         let list = at.join(format!("list_{}_{}.txt", std::process::id(), JOIN_N.fetch_add(1, Ordering::Relaxed)));
         let _gone = JoinList(list.clone());
         let paths: Vec<PathBuf> = segs.iter().map(|(_, p)| p.clone()).collect();

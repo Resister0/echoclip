@@ -207,8 +207,7 @@ pub fn act(a: &AppWindow, store: &Rc<RefCell<Store>>, r: &Refresh, act: &str) ->
         "tour" => start_tour(a),
         "updates" => check_updates(a, true),
         "mictest" => mic_test(a, store, r),
-        "voicetest" => crate::voicetest::start(store, r),
-        _ => return false,
+        _ => return crate::lib_set::voice_act(a, store, r, act),
     }
     true
 }

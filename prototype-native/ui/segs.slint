@@ -4,19 +4,31 @@
 import { T } from "theme.slint";
 
 // The box: its parts go in as children. The line is drawn on top, so a filled part never covers it.
+// It starts on a whole screen pixel: Slint 1.18 draws what's inside a round clipped box into a picture first, and between two
+// pixels (115 %, 125 %) every word in it came out blurry. Slint 1.19.1 does this by itself, then `box` can go.
 export component SegBox inherits Rectangle {
     in property <brush> fill: transparent;
-    border-radius: T.r-m;
-    clip: true;
-    background: root.fill;
-    HorizontalLayout {
-        spacing: 0px;
-        @children
-    }
-    Rectangle {
-        border-radius: root.border-radius;
-        border-width: 1phx;
-        border-color: T.line;
+    min-width: parts.min-width;
+    min-height: parts.min-height;
+    preferred-width: parts.preferred-width;
+    preferred-height: parts.preferred-height;
+    box := Rectangle {
+        x: round(root.absolute-position.x / 1phx) * 1phx - root.absolute-position.x;
+        y: round(root.absolute-position.y / 1phx) * 1phx - root.absolute-position.y;
+        width: root.width;
+        height: root.height;
+        border-radius: T.r-m;
+        clip: true;
+        background: root.fill;
+        parts := HorizontalLayout {
+            spacing: 0px;
+            @children
+        }
+        Rectangle {
+            border-radius: box.border-radius;
+            border-width: 1phx;
+            border-color: T.line;
+        }
     }
 }
 
@@ -24,7 +36,7 @@ export component SegBox inherits Rectangle {
 export component SegPart inherits Rectangle {
     in property <bool> on;
     in property <bool> hover;
-    in property <brush> picked: T.accent.with-alpha(0.2);
+    in property <brush> picked: T.pick.with-alpha(0.2);
     background: root.on ? root.picked : root.hover ? T.text.with-alpha(0.04) : transparent;
     animate background { duration: 120ms; enabled: T.motion && !T.rgb-live; }
 }

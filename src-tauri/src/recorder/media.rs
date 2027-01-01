@@ -391,7 +391,7 @@ impl Recorder {
             // took 16.0 s, now 9.4 s, picture 0.13 dB PSNR lower (not visible), file 1.6 % bigger. An all-GPU path
             // (AMF decode + vpp_amf colour) was slower (18.7 s) and came out darker, so the colour stays on the CPU.
             || run(&[&["-c:v", "h264_amf", "-frame_skipping", "0", "-quality", "balanced", "-rc", "qvbr", "-qvbr_quality_level", "22"][..], &aenc[..]].concat())
-            || run(&[&["-c:v", "h264_nvenc", "-preset", "p5", "-cq", "22"][..], &aenc[..]].concat())
+            || run(&[&["-c:v", "h264_nvenc", "-preset", "p5", "-rc", "vbr", "-cq", "22", "-b:v", "0"][..], &aenc[..]].concat())
             || run(&[&["-c:v", "h264_qsv", "-global_quality", "22"][..], &aenc[..]].concat())
             // Linux: the GPU through VA-API (AMD/Intel) before the much slower CPU encoder
             || (cfg!(target_os = "linux") && run(&[&["-c:v", "h264_vaapi", "-rc_mode", "CQP", "-qp", "22"][..], &aenc[..]].concat()))
@@ -637,8 +637,8 @@ impl Recorder {
                     return Ok(out.to_string_lossy().into());
                 }
             }
-            let segs = super::membuf::list(&self.buf_dir).unwrap_or_default();
-            let (segs, _files) = super::membuf::files(&self.buf_dir, segs[segs.len().saturating_sub(2)..].to_vec())?;
+            let segs = super::membuf::list(&self.buf_dir()).unwrap_or_default();
+            let (segs, _files) = super::membuf::files(&self.buf_dir(), segs[segs.len().saturating_sub(2)..].to_vec())?;
             // the newest segment is still being written: take the last frame of the one before it if needed
             for (_, seg) in segs.iter().rev().take(2) {
                 let ok = ffmpeg().args(["-hide_banner", "-loglevel", "error", "-y", "-sseof", "-0.5", "-i"]).arg(seg)

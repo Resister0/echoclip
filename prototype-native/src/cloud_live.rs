@@ -531,6 +531,68 @@ pub fn can_be_invited() -> bool {
 /// "Invite a friend": the row in my picture's menu (Community), and the card at the bottom of Home's sidebar, with Community on
 /// or off. The server says when the card is due (a profile of 5 days that shared something) and hears when it was closed or used:
 /// then it never comes back, on any PC. This PC remembers it too, for a close without internet. Left alone it goes after a week.
+/// The name line in the share menu: what is typed goes to `cloud/linkname.rs`, what the server says about it comes back here
+pub mod linkline {
+    use crate::cloud::{linkname, links};
+    use crate::{AppWindow, Cm};
+    use slint::ComponentHandle;
+    use std::time::Duration;
+
+    thread_local!(static WAIT: slint::Timer = slint::Timer::default());
+
+    /// The menu opens for a clip with this link (None = not shared yet). Only for Echo Cloud's links; without Premium there is no line
+    pub fn open(a: &AppWindow, link: Option<links::Link>) {
+        let cm = a.global::<Cm>();
+        let ours = crate::cloud::has_ec() && link.as_ref().is_none_or(|l| !l.own_cloud);
+        let was = linkname::start(link.as_ref().filter(|_| ours).map_or("", |l| &l.url));
+        cm.set_name_on(ours && echo_core::recorder::ec_premium() == Some(true));
+        cm.set_typing(false);
+        cm.set_name(was.as_str().into());
+        cm.set_name_was(was.into());
+        cm.set_name_state(0);
+        if ours {
+            ask(a);
+        }
+    }
+
+    fn ask(a: &AppWindow) {
+        let Some(r) = crate::rec_core::rec() else { return };
+        let (n, url, want) = linkname::question();
+        let w = a.as_weak();
+        crate::lib_net::bg(move || r.link_name(&url, &want), move |res| {
+            // no internet or an older server: the line stays as it is
+            let (Some(a), Ok(said)) = (w.upgrade(), res) else { return };
+            let Some(l) = linkname::answer(n, said) else { return };
+            let cm = a.global::<Cm>();
+            cm.set_name_on(l.on);
+            cm.set_name_was(l.was.into());
+            cm.set_name_why(l.why.into());
+            cm.set_name_state(l.state);
+            if cm.get_name() != l.name.as_str() {
+                cm.set_name(l.name.into());
+            }
+        });
+    }
+
+    pub fn wire(a: &AppWindow) {
+        let w = a.as_weak();
+        a.global::<Cm>().on_name_edited(move |t| {
+            let t = linkname::typed(&t);
+            if let Some(a) = w.upgrade() {
+                a.global::<Cm>().set_name_state(0);
+                let w = w.clone();
+                // the server is asked when the typing stops for a moment
+                WAIT.with(|x| x.start(slint::TimerMode::SingleShot, Duration::from_millis(300), move || {
+                    if let Some(a) = w.upgrade() {
+                        ask(&a);
+                    }
+                }));
+            }
+            t.into()
+        });
+    }
+}
+
 pub mod invites {
     use crate::community::state::with;
     use crate::{AppWindow, Co, Inv};

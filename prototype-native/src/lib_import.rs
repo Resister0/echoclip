@@ -146,7 +146,7 @@ pub fn import_one(ff: &Path, src: &Path, dir: &Path, name: &str, sounds: &[Strin
     };
     let tries: [&[&str]; 5] = [
         if copy_ok { &["-c:v", "copy"] } else { &[] },
-        &["-c:v", "h264_nvenc", "-preset", "p5", "-cq", "22"],
+        &["-c:v", "h264_nvenc", "-preset", "p5", "-rc", "vbr", "-cq", "22", "-b:v", "0"],
         &["-c:v", "h264_amf", "-frame_skipping", "0", "-quality", "quality", "-rc", "qvbr", "-qvbr_quality_level", "22"],
         &["-c:v", "h264_qsv", "-global_quality", "22"],
         &["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p"],

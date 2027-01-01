@@ -147,7 +147,7 @@
   const again = ((v, stopped) => {
     const LATER = [700, 2000, 4000];
     // the browser pauses a video that fails before it says so: whether it was playing is remembered here
-    let tries = 0, from = 0, due = 0, on = v.autoplay;
+    let tries = 0, from = 0, due = 0, on = v.autoplay || v.paused === false;
     v.addEventListener("play", () => { on = true; });
     v.addEventListener("pause", () => { if (!v.error) on = false; });
     const load = () => {
@@ -330,8 +330,16 @@
   v.addEventListener("play", wake);
 
   // ---- keyboard: Space/K play, ←/→ 5 s, J/L 10 s, ↑/↓ volume, F fullscreen, M mute, 0-9 jump, < / > speed
+  // the trailer on the front page (data-guest) is one thing among many: put away, scrolled past or with something else in focus, the keys
+  // belong to the page
+  const elsewhere = (on) => {
+    if (box.dataset.guest === undefined) return false;
+    const r = box.getBoundingClientRect();
+    return !r.height || r.bottom < 0 || r.top > innerHeight || !(on === document.body || box.contains(on));
+  };
   document.addEventListener("keydown", (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;   // Ctrl+F (find), Ctrl+K … stay the browser's
+    if (elsewhere(e.target)) return;
     if (e.target.closest && e.target.closest("input,textarea")) return;
     if (e.target.closest && e.target.closest(".epsm")) return;
     const k = e.key.toLowerCase(), d = dur();
@@ -351,5 +359,6 @@
   });
 
   syncPlay(); syncVol(); syncSpeed(); draw();
+  if (!v.paused) { kick(); wake(); }   // it played before this script was there
   if (v.autoplay) v.play().catch(() => { syncPlay(); });   // browsers may block autoplay with sound: then the big play button shows
 })();

@@ -38,6 +38,7 @@ mod weblink;
 mod folders;
 mod foxmark; // the logo at the top left, in the theme's colours
 mod clipsdir;
+#[cfg(target_os = "linux")] mod moretls; // the player next to NVIDIA's driver
 mod cloudtext;
 mod edmath;
 pub use folders::{open_folder, show_in_folder};
@@ -45,6 +46,8 @@ mod gamecheck;
 mod lib_bar; // the clips list's scrollbar
 mod ed_keys; // keys on clips in the editor and its exports
 mod ed_stretch; // a clip of a stretched game at 16:9
+#[path = "editor/ed_shape.rs"] mod ed_shape; // the shape the video is cut to: a square, 4:5, 21:9, ...
+#[path = "editor/ed_speed.rs"] mod ed_speed; // how a faster or slower piece sounds
 mod ed_cam; mod ed_place; mod ed_vertical; // 9:16: the webcam from the clip's picture on top, and the side panel's part
 mod ed_montage; // Quick montage: a few seconds of each picked clip
 mod ed_boxes; // 16 Dec 2026: the export's blur boxes go before the zoom, as the preview

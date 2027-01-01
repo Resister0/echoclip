@@ -63,6 +63,15 @@ pub(super) fn grab_ended(why: &str) -> String {
 
 /// gpu-screen-recorder started and ended by itself
 pub(super) fn gsr_ended(why: &str) -> String {
+    #[cfg(target_os = "linux")]
+    if let Some(v) = crate::linuxutil::flatpak_without_driver().filter(|_| why.contains(crate::gsrwatch::NO_GL)) {
+        return format!("Recorder failed to start: Echo's Flatpak has no matching part for your NVIDIA driver ({v}) - run \"flatpak update\" in a terminal and restart Echo. If it stays, use Echo's AppImage (echoclip.link/linux)");
+    }
+    // the picture is drawn by the processor: after a driver update without a restart, or with no driver at all (an RTX 5080, 31 Dec 2026)
+    #[cfg(target_os = "linux")]
+    if why.contains("llvmpipe") && !crate::linuxutil::in_flatpak() {
+        return format!("Recorder failed to start: your graphics driver isn't running - restart the PC. If that doesn't help, install the driver again ({why})");
+    }
     no_room(why).unwrap_or_else(|| format!("Recorder failed to start: gpu-screen-recorder stopped ({why})"))
 }
 
@@ -149,6 +158,8 @@ mod room_tests {
         let why = "exit status: 1: Failed to write file: write() failed: No space left on device";
         let t = gsr_ended(why);
         assert!(t.contains("is full. Free up space") && t.contains(why), "{t}");
+        #[cfg(target_os = "linux")]
+        assert!(gsr_ended("exit status: 1: failed to load opengl (your opengl environment is not properly setup. It's using llvmpipe").contains("driver isn't running"));
         assert_eq!(gsr_ended("signal: 6 (SIGABRT)"), "Recorder failed to start: gpu-screen-recorder stopped (signal: 6 (SIGABRT))");
     }
 }

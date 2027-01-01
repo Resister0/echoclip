@@ -7,6 +7,7 @@
 //! - Sort clips into game folders, Send feedback, Send log (Echo's server, lib_net).
 //! - Settings > Games > Add a game: its two dialogs (the logic is add_game.rs).
 //! - Settings > Audio > Add an app: its two dialogs (the logic is add_app.rs).
+//! - Settings > Hotkeys > Voice: the box for a phrase and the test's bars (the logic is voice_phrases.rs, voicetest.rs).
 use crate::settings::Store;
 use crate::AppWindow;
 use serde_json::{json, Value};
@@ -105,6 +106,19 @@ pub fn act(a: &AppWindow, store: &Rc<RefCell<Store>>, r: &Refresh, act: &str) ->
                 let Some(a) = w.upgrade() else { return };
                 set_clips_dir(&a, &store, &r, &p.to_string_lossy());
             });
+        }
+        "pickbuffer" => {
+            let (w, store, r) = (a.as_weak(), store.clone(), r.clone());
+            crate::lib_pick::pick_folder_ui("Folder for the replay buffer", move |p| {
+                let Some(a) = w.upgrade() else { return };
+                let msg = store.borrow_mut().set("buffer_dir", &p.to_string_lossy());
+                r();
+                if let Some(m) = msg { crate::toast(&a, m) }
+            });
+        }
+        "bufferreset" => {
+            store.borrow_mut().set("buffer_dir", "");
+            r();
         }
         "sortclips" => {
             // the files move on a worker
@@ -1235,5 +1249,79 @@ fn cap_heads_up(a: &AppWindow, level: u8, total: u64, gb: u64) {
         if let Some(a) = w.upgrade() {
             crate::cloud::open_settings_at(&a, "storage");
         }
+    });
+}
+
+// ---------- Settings > Hotkeys > Voice ----------
+
+thread_local! { static VOICE_BARS: slint::Timer = slint::Timer::default(); }
+
+/// "voicetest", "voice_add", "voice_edit:N". true = handled.
+pub fn voice_act(a: &AppWindow, store: &Rc<RefCell<Store>>, r: &Refresh, act: &str) -> bool {
+    match act {
+        "voicetest" => {
+            crate::voicetest::start(store, r);
+            voice_bars(a);
+        }
+        "voice_add" => ask_phrase(a, store, r, usize::MAX, ""),
+        _ => {
+            let Some(i) = act.strip_prefix("voice_edit:").and_then(|i| i.parse::<usize>().ok()) else { return false };
+            let now = store.borrow().phrases().get(i).map(|p| p.say.clone()).unwrap_or_default();
+            ask_phrase(a, store, r, i, &now);
+        }
+    }
+    true
+}
+
+/// the window that asks for the words; one that can't be a phrase says why and asks again with what was typed
+fn ask_phrase(a: &AppWindow, store: &Rc<RefCell<Store>>, r: &Refresh, i: usize, typed: &str) {
+    let new = i == usize::MAX;
+    let (store2, r2) = (store.clone(), r.clone());
+    let (cancel, remove, save) = (("Cancel", "", ""), ("Remove", "drop", ""), (if new { "Add" } else { "Save" }, "ok", "primary"));
+    let both = [cancel, remove, save];
+    let choices = if new { vec![cancel, save] } else { both.to_vec() };
+    crate::ask(
+        a,
+        if new { "Add a phrase" } else { "Change the phrase" },
+        "What do you want to say? Use two words or more, for example \"Echo save the round\".",
+        &choices,
+        Some("Echo save the round"),
+        "ok",
+        move |a, v, text| {
+            let res = match v.as_str() {
+                "ok" => store2.borrow_mut().name_phrase(i, &text),
+                "drop" => store2.borrow_mut().drop_phrase(i),
+                _ => return,
+            };
+            r2();
+            match res {
+                Ok(()) => changed(false),
+                Err(e) => {
+                    crate::toast(a, e);
+                    if v == "ok" {
+                        ask_phrase(a, &store2, &r2, i, &text);
+                    }
+                }
+            }
+        },
+    );
+    a.global::<crate::Dlg>().set_text(typed.into());
+}
+
+/// The bars, 20 times a second while the test runs; the timer ends with it
+fn voice_bars(a: &AppWindow) {
+    let w = a.as_weak();
+    VOICE_BARS.with(|t| {
+        t.start(slint::TimerMode::Repeated, Duration::from_millis(50), move || {
+            let on = crate::voicetest::running();
+            if let Some(a) = w.upgrade() {
+                let v = a.global::<crate::Voice>();
+                v.set_on(on);
+                v.set_level(echo_core::voicecmd::level());
+            }
+            if !on {
+                VOICE_BARS.with(|t| t.stop());
+            }
+        });
     });
 }

@@ -20,18 +20,12 @@ fn of(parts: &[(f64, bool)]) -> Logo {
     Logo { enough: with > 0.0 && with * 2.0 >= all, some: with > 0.0 }
 }
 
-/// Is the right corner still in the 9:16 part of a picture `w` by `h`, when that stands at `place` (0 left, 1 right)? The logo's
-/// middle is about a tenth of the height from the edge. A picture that is 9:16 already stays whole.
-fn stays(place: f64, w: u32, h: u32) -> bool {
-    let (w, h) = (w as f64, h as f64);
-    let part = (h * 9.0 / 16.0).min(w);
-    (place * w - part / 2.0).clamp(0.0, w - part) + part > w - h * 0.1
-}
-
 impl Editor {
     pub fn logo_inside(&self, preset: &str, w: u32, h: u32) -> Logo {
-        // the same place as the export's crop: a piece's own counts only while the edit itself is 9:16 (ed_place.rs `way`)
-        let all = self.p.vertical.or((preset == "tt").then_some(0.5));
+        // the same part as the export's: a piece's own place counts only while the edit itself is cut (ed_place.rs `way`)
+        let cut = self.cut_for(preset, w, h);
+        let own_places = self.p.vertical.is_some() && (preset != "tt" || self.tiktok_goes_along());
+        let all = self.p.vertical.filter(|_| own_places).unwrap_or(0.5);
         let mut asked: Vec<(&Path, bool)> = vec![];
         let mut parts = vec![];
         for g in self.export_pieces() {
@@ -40,8 +34,8 @@ impl Editor {
                 asked.push((f, wmark::in_picture(f)));
                 asked[asked.len() - 1].1
             });
-            let place = self.p.vertical.and_then(|_| crate::ed_place::own(g)).or(all);
-            parts.push((g.len(), has && !g.vhide() && place.is_none_or(|p| stays(p, w, h))));
+            let place = crate::ed_place::own(g, self.down()).filter(|_| own_places).unwrap_or(all);
+            parts.push((g.len(), has && !g.vhide() && cut.as_ref().is_none_or(|c| c.keeps_corner(place, w, h))));
         }
         of(&parts)
     }
@@ -66,9 +60,13 @@ mod tests {
 
     #[test]
     fn nine_by_sixteen_takes_the_corner_away_or_not() {
-        assert!(!stays(0.5, 1920, 1080) && !stays(0.0, 1920, 1080) && !stays(0.75, 1920, 1080));
-        assert!(stays(1.0, 1920, 1080) && stays(0.85, 1920, 1080), "the frame at the right side");
-        assert!(stays(0.5, 1080, 1920), "9:16 already");
+        let mut e = Editor::new("/x/a.mp4".into(), "a".into(), 10.0, 1920, 1080);
+        e.p.vertical = Some(0.5);
+        let c = e.cut_for("", 1920, 1080).unwrap();
+        let stays = |p: f64| c.keeps_corner(p, 1920, 1080);
+        assert!(!stays(0.5) && !stays(0.0) && !stays(0.75));
+        assert!(stays(1.0) && stays(0.85), "the frame at the right side");
+        assert!(e.cut_for("", 1080, 1920).unwrap().keeps_corner(0.5, 1080, 1920), "9:16 already");
     }
 
     #[test]

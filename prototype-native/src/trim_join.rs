@@ -88,7 +88,9 @@ pub fn join(ff: &Path, src: &Path, s0: f64, s1: f64, out: &Path, run: &dyn Fn(&[
         let from = format!("{:.6}", (p.first - zero - 0.002).max(0.0));
         let len = format!("{:.6}", p.key - p.first);
         let mut why = String::from("no encoder for this format");
-        let made = encoders(&codec, id).into_iter().any(|enc| {
+        // twice what the clip itself has: it is a second or two, and it stands right next to the original
+        let rate = probe(ff, src, &["-show_entries", "format=bit_rate", "-of", "csv=p=0"]).and_then(|b| b.trim().parse::<u64>().ok()).unwrap_or(0).saturating_mul(2).clamp(20_000_000, 200_000_000);
+        let made = encoders(&codec, id, rate).into_iter().any(|enc| {
             let mut tail = vec!["-t", len.as_str(), "-map", "0:v:0", "-an", "-sn", "-dn"];
             tail.extend(enc.iter().map(String::as_str));
             // no pictures drawn from later ones: the last one has to end where the copy begins
@@ -152,14 +154,20 @@ fn quoted(p: &Path) -> String {
 }
 
 /// Who makes the new pictures: the processor first (two seconds at most), then the card.
-fn encoders(codec: &str, id: u32) -> Vec<Vec<String>> {
+/// A card's encoder always gets its bitrate (`rate`) or "no limit": with a quality alone ffmpeg holds it to 2 Mbps. Echo's ffmpeg on
+/// Windows has no SVT-AV1, so every trim of an AV1 clip there began with a second of blocks (a clip at 75 Mbps, NVIDIA, 31 Dec 2026).
+fn encoders(codec: &str, id: u32, rate: u64) -> Vec<Vec<String>> {
+    let (rate, peak) = (rate.to_string(), (rate * 2).to_string());
     match codec {
         "h264" => vec![vec!["-c:v".into(), "libx264".into(), "-preset".into(), "veryfast".into(), "-crf".into(), "16".into(), "-x264-params".into(), format!("sps-id={id}")]],
         "hevc" => vec![vec!["-c:v", "libx265", "-preset", "superfast", "-crf", "18", "-x265-params", "log-level=error:repeat-headers=0", "-tag:v", "hvc1"].into_iter().map(String::from).collect()],
         "av1" => [
-            &["-c:v", "libsvtav1", "-preset", "10", "-crf", "22"][..],
-            &["-c:v", "av1_nvenc", "-cq", "24"],
-            &["-c:v", "av1_amf", "-quality", "quality"],
+            // two threads: with all of a 16-thread processor it stood still for good in 1 of 80 runs (SVT-AV1 in ffmpeg 8.1), with
+            // two in none of 500. An ffmpeg older than 5.1 doesn't know the setting and takes the line below
+            &["-c:v", "libsvtav1", "-preset", "10", "-crf", "22", "-svtav1-params", "lp=2"][..],
+            &["-c:v", "libsvtav1", "-preset", "10", "-crf", "22"],
+            &["-c:v", "av1_nvenc", "-preset", "p5", "-rc", "vbr", "-cq", "20", "-b:v", "0"],
+            &["-c:v", "av1_amf", "-quality", "quality", "-rc", "vbr_peak", "-b:v", &rate, "-maxrate", &peak],
             &["-c:v", "av1_qsv", "-global_quality", "24"],
             &["-c:v", "libaom-av1", "-cpu-used", "8", "-usage", "realtime", "-row-mt", "1", "-crf", "22", "-b:v", "0"],
         ].iter().map(|e| e.iter().map(|x| x.to_string()).collect()).collect(),
@@ -559,6 +567,38 @@ pub(crate) mod tests;
 #[cfg(test)]
 mod numbers {
     use super::Bits;
+
+    /// with all the threads it wants it stands still for good now and then
+    #[test]
+    fn the_av1_encoder_gets_two_threads() {
+        let first = super::encoders("av1", 0, 1).remove(0);
+        assert!(first.windows(2).any(|w| w == ["-svtav1-params", "lp=2"]), "{first:?}");
+    }
+
+    /// ffmpeg's own limit for a card's encoder is 2 Mbps, and a quality alone doesn't lift it. Every place in Echo that asks one for a quality
+    #[test]
+    fn a_cards_encoder_is_never_held_to_two_megabits() {
+        for e in super::encoders("av1", 0, 90_000_000).iter().filter(|e| e[1].ends_with("_nvenc") || e[1].ends_with("_amf")) {
+            let b = e.windows(2).find(|w| w[0] == "-b:v").map(|w| w[1].clone());
+            assert!(matches!(b.as_deref(), Some("0" | "90000000")), "{e:?}");
+        }
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let mut dirs = vec![root.join("src"), root.join("../src-tauri/src")];
+        let mut seen = 0;
+        while let Some(d) = dirs.pop() {
+            for f in std::fs::read_dir(d).unwrap().flatten().map(|f| f.path()) {
+                if f.is_dir() {
+                    dirs.push(f);
+                } else if f.extension().is_some_and(|x| x == "rs") {
+                    for l in std::fs::read_to_string(&f).unwrap().lines().filter(|l| l.contains("_nvenc\"") && l.contains("\"-cq\"")) {
+                        seen += 1;
+                        assert!(l.contains("\"-b:v\""), "{}: {l}", f.display());
+                    }
+                }
+            }
+        }
+        assert!(seen >= 5, "{seen}");
+    }
 
     #[test]
     fn a_number_is_written_and_read_back() {

@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { testSite } from "./testsite.mjs";
-import { CARD_MAX, PARTS, STRIP, VIOLET, cardOf, cardTag, plain, sizeOf, sizeText } from "../src/linkcard.js";
+import { CARD_MAX, PARTS, STRIP, VIOLET, cardOf, cardTag, plain, sizeOf, sizeText, twitterTags } from "../src/linkcard.js";
 import { fastFps } from "../src/byline.js";
 import { glowPath, glowPixels } from "../src/glow.js";
 
@@ -216,4 +216,16 @@ test("the page of a big clip hands Discord that card, with the smaller copy it p
   const html = await page(); assert.match(JSON.stringify(read(html)), /This clip is 1\.1 GB/); assert.match(html, /og:description" content="Too big to play here, open the link to watch it/); assert.doesNotMatch(html, /og:video/);
   copy = true; const plays = await page(); assert.doesNotMatch(plays, /Discord only plays|Too big to play/); assert.match(plays, /og:video/);
   site.env.BUCKET = was;
+});
+
+test("X gets a big picture instead of a player it can't use, everybody else keeps the video", () => {
+  const tags = (ua) => twitterTags(ua, "This is Echo", "https://echoclip.link/s/ab12cd34.jpg", "https://echoclip.link/s/ab12cd34.mp4", 1920, 1080);
+  const x = tags("Twitterbot/1.0");
+  assert.match(x, /twitter:card" content="summary_large_image"/);
+  assert.match(x, /twitter:image" content="https:\/\/echoclip\.link\/s\/ab12cd34\.jpg"/);
+  assert.ok(!x.includes("twitter:player"));
+  for (const ua of ["Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com)", "TelegramBot (like TwitterBot)", null]) {
+    assert.match(tags(ua), /twitter:card" content="player"/);
+    assert.match(tags(ua), /twitter:player" content="https:\/\/echoclip\.link\/s\/ab12cd34\.mp4"/);
+  }
 });

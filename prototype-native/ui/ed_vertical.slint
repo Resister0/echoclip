@@ -29,7 +29,7 @@ export component VertBox inherits VerticalLayout {
 export component PlaceBox inherits VerticalLayout {
     callback set(string, string);
     spacing: 8px;
-    SwitchRow { text: Tr.t("Own place for the 9:16 frame"); on: EdVert.own; toggled => { root.set("vert-own", EdVert.own ? "0" : "1"); } }
+    SwitchRow { text: Tr.t("Own place for the frame"); on: EdVert.own; toggled => { root.set("vert-own", EdVert.own ? "0" : "1"); } }
     if EdVert.own: Text {
         text: Tr.t("Drag the frame on the video. The other pieces keep their place.");
         font-size: T.fs-s;

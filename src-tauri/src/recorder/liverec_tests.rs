@@ -41,7 +41,7 @@ fn made(name: &str, enc: &[&str], tracks: usize, size: &str, n: usize) -> Option
 }
 const H264: &[&str] = &["-c:v", "libx264", "-preset", "ultrafast", "-bf", "0"];
 const HEVC: &[&str] = &["-c:v", "libx265", "-preset", "ultrafast", "-x265-params", "bframes=0:log-level=none"];
-const AV1: &[&str] = &["-c:v", "libsvtav1", "-preset", "12", "-svtav1-params", "scd=0"];
+const AV1: &[&str] = &["-c:v", "libsvtav1", "-preset", "10", "-svtav1-params", "scd=0:lp=2"];
 
 /// a Record of `pieces` up to Stop, `between` is called after each piece
 fn run(m: &Made, name: &str, pieces: &[PathBuf], between: &mut dyn FnMut(usize, &mut Rec)) -> (PathBuf, Box<Rec>) {

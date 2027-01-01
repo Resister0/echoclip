@@ -213,6 +213,8 @@ EXTRA += ["Graphics", "Processor", "Monitor", "Mouse", "Keyboard", "Headset", "R
 # built while Echo runs (lib_set.rs done_text, autoclip not_installed), so the code never has them in one piece
 EXTRA += ["{} clip{} moved into game folders", "{} old clip{} moved to the {}", "{} clip{} moved into game folders - {} couldn't be{}", "{} old clip{} moved to the {} - {} couldn't be{}"]
 EXTRA += ["Counter-Strike 2 isn't installed on this PC", "Dota 2 isn't installed on this PC", "Steam isn't installed on this PC"]
+# why a share link can't have a name comes from the server (cloud/src/links.js nameStop, mod.js checkLinkName)
+EXTRA += ["A name is 3 to 40 letters, numbers and dashes", "That name is reserved. Pick another", "That name is taken. Pick another", "That isn't allowed in a name. Pick another"]
 # and every badge there is now, with the lines under them (earned.js): so a badge added there is in the next language batch
 SERVER = os.path.join(ROOT, "..", "cloud", "src")
 EXTRA += [t for m in re.findall(r'^  \w+: \["([^"]+)", "([^"]+)", (?:"M|[A-Z])', open(os.path.join(SERVER, "badges.js"), encoding="utf-8").read(), re.M) for t in m]
