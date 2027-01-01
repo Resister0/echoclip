@@ -1388,6 +1388,7 @@ fn watch_loop() {
                 SYNC_SOON.store(true, Ordering::Relaxed);
                 crate::gamecheck::game_closed(&cfg.cloud_upload);
             }
+            recorder::GAME_PID.store(game.as_ref().map_or(0, |g| g.1), Ordering::Relaxed);
             if game.is_none() || (game_hwnd != 0 && !winutil::window_alive(game_hwnd)) {
                 game_hwnd = 0;
             }

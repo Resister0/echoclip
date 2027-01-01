@@ -420,6 +420,14 @@ pub(super) fn app_group(program: &str) -> Option<usize> {
     }
 }
 
+/// Picks a fallback game PID for the Game audio track when the foreground window isn't detected as a
+/// game (e.g. a non-fullscreen VR mirror window or a capture restart while alt-tabbed). Prefers the
+/// live VR window's process, then the last game PID reported by the game loop.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn fallback_game_pid(det_pid: u32, vr_pid: u32, alive: impl Fn(u32) -> bool) -> Option<u32> {
+    [vr_pid, det_pid].into_iter().find(|&p| p != 0 && alive(p))
+}
+
 /// Every ~2 s: works out which processes are the game / voice chat / browsers and starts or
 /// stops a per-app loopback capture for each (whole process tree).
 #[cfg(windows)]
@@ -434,9 +442,18 @@ fn app_supervisor(groups: [Group; 4], stop: Arc<AtomicBool>, rate: u32, ch: u16)
         while !stop.load(Ordering::Relaxed) {
             let procs = crate::winutil::processes_within(0);
             let alive = |pid: u32| procs.iter().any(|p| p.0 == pid);
-            // game: the game in front; kept while it runs and no other game takes over
+            // game: the game in front, else the game Echo already detected (e.g. a VR mirror window
+            // or a game already running across a capture restart); kept while it runs and no other game takes over
             if let Some((pid, stem, title)) = crate::winutil::foreground_pid() {
                 if !is_echo_process(pid) && game_name(&stem, &title, crate::winutil::foreground_fullscreen()).is_some() {
+                    game = Some(pid);
+                }
+            }
+            if game.is_none() {
+                let vr = super::VR_WINDOW.load(Ordering::Relaxed);
+                let vr_pid = if vr != 0 { crate::winutil::window_pid(vr) } else { 0 };
+                let det_pid = super::GAME_PID.load(Ordering::Relaxed);
+                if let Some(pid) = fallback_game_pid(det_pid, vr_pid, |p| alive(p) && !is_echo_process(p)) {
                     game = Some(pid);
                 }
             }
@@ -1444,6 +1461,18 @@ mod ptt_tests {
         assert!(ptt_bit(&bits, 0, false), "game key up, radio still held");
         assert!(!ptt_bit(&bits, 1, false), "both up");
         assert!(!ptt_bit(&bits, 2, false), "a key-up never seen down changes nothing");
+    }
+
+    #[test]
+    fn fallback_game_pid_prefers_live_vr_then_detected() {
+        use super::fallback_game_pid;
+        let live = |p: u32| matches!(p, 100 | 200);
+        assert_eq!(fallback_game_pid(100, 200, live), Some(200));
+        assert_eq!(fallback_game_pid(100, 999, live), Some(100));
+        assert_eq!(fallback_game_pid(100, 0, live), Some(100));
+        assert_eq!(fallback_game_pid(0, 200, live), Some(200));
+        assert_eq!(fallback_game_pid(0, 0, live), None);
+        assert_eq!(fallback_game_pid(888, 999, live), None);
     }
 }
 

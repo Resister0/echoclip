@@ -12,6 +12,11 @@ static GSR_MISSING: AtomicBool = AtomicBool::new(false);
 /// the player never sees it (Blade & Sorcery clip had a pointer in the middle)
 #[allow(dead_code)]
 pub static VR_WINDOW: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
+/// Process id of the game Echo detected right now (0 = none), set by main's game loop.
+/// Lets the Game audio track follow games whose window isn't fullscreen (VR mirror windows,
+/// or games already detected before a capture restart).
+#[allow(dead_code)]
+pub static GAME_PID: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
 /// Starts the zero-copy capture thread; returns ffmpeg input args + pipe name.
 /// What the Windows capture gets from the settings.
