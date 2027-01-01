@@ -290,13 +290,16 @@ mod one_name_tests {
         }
         assert_eq!(game_name_raw("PaintTheTown", "Paint The Town Red", true).as_deref(), Some("Paint The Town Red"), "a game with a name like that");
     }
-    /// 1 Jan 2027: maximised Cursor, Remote Desktop and Screen Snap filled the monitor and Echo wrote them into games.json
+    /// 1 Jan 2027: maximised Cursor on the second monitor filled that screen (no taskbar there) and Echo wrote
+    /// the window title "Grok Build" into games.json as Cursor.exe. Remote Desktop and Screen Snap landed the same way.
     #[test]
     fn a_maximised_desktop_app_is_no_game() {
         for (exe, title) in [("Cursor", "Grok Build 3.37.9"), ("msrdc", "Remote Desktop"), ("screen-snap-gui", "Screen Snap capture"), ("Grok Bot", "Grok")] {
             assert_eq!(game_name_raw(exe, title, true), None, "{exe}");
         }
         assert!(ignored_program("Cursor") && ignored_program("msrdc"));
+        // an unknown editor with the same short title is still no game once the window is known not to be fullscreen
+        assert_eq!(game_name_raw("SomeEditor", "Grok Build 3.37.9", false), None);
     }
     #[test]
     fn a_program_name_never_beats_the_name_seen_before() {
@@ -607,8 +610,9 @@ pub fn backfill_game_icons() {
 }
 
 #[allow(dead_code)]
-/// `fullscreen`: the window covers its whole monitor. Unknown apps only count as games when they do
-/// (so Bitwarden, Lightshot, Echo itself… in a normal window aren't "games").
+/// `fullscreen`: a borderless window covers its whole monitor. Unknown apps only count as games when they do
+/// (so Bitwarden, Lightshot, a maximised editor… aren't "games"). A maximised window on a monitor with no
+/// taskbar covers that monitor too; that is not fullscreen (1 Jan 2027: Cursor became "Grok Build").
 pub(super) fn game_name(stem: &str, title: &str, fullscreen: bool) -> Option<String> {
     let name = game_name_raw(stem, title, fullscreen)?;
     let not = NOT_GAMES.lock().unwrap();

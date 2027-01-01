@@ -899,11 +899,19 @@ pub fn window_size(hwnd: isize) -> (i32, i32) {
     }
 }
 
-/// Does the foreground window cover its whole monitor (fullscreen / borderless game)?
+/// A monitor-sized window counts as a game's full screen only when it is not a normal maximised desktop window.
+/// Maximised apps cover a monitor that has no taskbar (1 Jan 2027: on the second screen, Cursor filled the
+/// monitor and Echo wrote it into games.json under the window title "Grok Build").
+pub fn looks_like_game_fullscreen(covers_monitor: bool, zoomed: bool, caption: bool) -> bool {
+    covers_monitor && !zoomed && !caption
+}
+
+/// Does the foreground window look like a fullscreen or borderless game?
+/// Covering the monitor is not enough: a maximised desktop window does that on a screen with no taskbar.
 pub fn foreground_fullscreen() -> bool {
     use windows::Win32::Foundation::RECT;
     use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
-    use windows::Win32::UI::WindowsAndMessaging::GetWindowRect;
+    use windows::Win32::UI::WindowsAndMessaging::{GetWindowLongPtrW, GetWindowRect, IsZoomed, GWL_STYLE, WS_CAPTION};
     // SAFETY: window and monitor calls with structs Windows fills in.
     unsafe {
         let hwnd = GetForegroundWindow();
@@ -920,7 +928,9 @@ pub fn foreground_fullscreen() -> bool {
             return false;
         }
         let m = mi.rcMonitor;
-        r.left <= m.left && r.top <= m.top && r.right >= m.right && r.bottom >= m.bottom
+        let covers = r.left <= m.left && r.top <= m.top && r.right >= m.right && r.bottom >= m.bottom;
+        let style = GetWindowLongPtrW(hwnd, GWL_STYLE) as u32;
+        looks_like_game_fullscreen(covers, IsZoomed(hwnd).as_bool(), style & WS_CAPTION.0 != 0)
     }
 }
 
@@ -1245,6 +1255,17 @@ pub fn exe_icon_bgra(exe: &str, size: i32) -> Option<Vec<u8>> {
         }
         let _ = DestroyIcon(icons[0]);
         ok.then_some(px)
+    }
+}
+
+#[cfg(test)]
+mod fullscreen_tests {
+    #[test]
+    fn a_maximised_window_that_fills_a_monitor_is_not_a_game() {
+        assert!(!super::looks_like_game_fullscreen(true, true, true), "maximised desktop app");
+        assert!(!super::looks_like_game_fullscreen(true, false, true), "a window with a title bar");
+        assert!(!super::looks_like_game_fullscreen(false, false, false));
+        assert!(super::looks_like_game_fullscreen(true, false, false), "borderless or exclusive fullscreen");
     }
 }
 
