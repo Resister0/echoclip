@@ -26,18 +26,18 @@ import { StorePlayer } from "store_pv.slint"; // 29 Nov 2026: the Storage window
 import { PopupWin, PopNote } from "popup.slint";
 import { GoodbyeWin } from "goodbye.slint";
 export { GoodbyeWin } export { Snd, SndRow } from "tracks.slint"; // Trim > Sound (pl_tracks.rs)
-export { PopupWin, PopNote } // in-game popup window (src/popup.rs)
+export { PopupWin, PopNote } // in-game popup window (src/recording/popup.rs)
 import { Ed, EdSeg, EdTxt, EdTick, EdAud, EdMenu, EditorView } from "editor.slint";
 export { EdCap } from "editor.slint"; // the captions list
 import { EdHome, EdDay, EditorPage } from "ed_home.slint"; export { EdHome, EdDay }
 export { EdClips, EdLib, EdCut } from "ed_clips.slint"; // the editor's Media panel (lib_cards.rs)
-export { EdKeys } from "ed_keys.slint"; export { EdVert } from "ed_vertical.slint";
+export { EdKeys } from "ed_keys.slint"; export { EdVert } from "ed_vertical.slint"; export { EdShape } from "ed_shape.slint";
 export { Login, LoginField } from "cloud.slint"; // inline cloud login fields (Settings > Cloud)
 export { EcmCat, EcmGroup, EcmPlace, EcmTab } from "space.slint";
 import { PickTool, PickSep } from "pickbar.slint"; // the library's selection bar (16 Dec 2026)
 import { Otd, OtdBar } from "otd.slint"; // 10 Nov: "On this day" bar (hdr_home.rs)
 export { Otd }
-export { Fox } from "foxmark.slint"; // the logo in the theme's colours (src/foxmark.rs)
+export { Fox } from "foxmark.slint"; // the logo in the theme's colours (src/window/foxmark.rs)
 export { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
 export { Keys, KeyCap, KeyBar } from "keys.slint"; // keys on clips (pl_actions.rs)
 import { Over } from "over.slint"; // menus over the video, clicks that go on
@@ -59,7 +59,7 @@ import { ListBar, ListPos, RowSpot } from "listbar.slint"; // the clips' own scr
 import { DragBox, DragField, DragShape } from "dragbox.slint"; // a box over the clips picks them
 export { ListPos }
 export { Over }
-import { Fox } from "foxmark.slint"; import { Focus } from "focus.slint"; //keys go back after a close (src/focus.rs)
+import { Fox } from "foxmark.slint"; import { Focus } from "focus.slint"; //keys go back after a close (src/window/focus.rs)
 import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
 // Echo's two fonts, carried in the app so Windows and Linux look the same: Cantarell for all text, JetBrains Mono for
 // times, sizes and addresses. Both are under the SIL Open Font License (ui/fonts/*-OFL.txt).
@@ -73,7 +73,7 @@ import "fonts/Vazirmatn.ttf";
 import "fonts/JetBrainsMono-Regular.ttf";
 import "fonts/JetBrainsMono-SemiBold.ttf";
 import { EdgeLight } from "edgelight.slint"; // the soft light on a menu's top edge
-export { Focus }
+export { Focus } export { Voice } from "voice_rows.slint";
 
 export { Fx, FxPart, Pf, PfBadge, PfClip }
 export { DragBox, Card, GridRow, FOpt, FLine, HoverVid, Lib, CDrag, Shots, Shot, Play, Notes, Note, S, SOpt, SRow, SBox, SNav, ThemeCard, T, Mark, Dlg, DChoice, DItem, HomeState, Upd, UpdOld, Su, SuStep, LangItem, Tour, Cp, Cm, CmItem, Ecm, EcmRow, Ed, EdSeg, EdTxt, EdTick, EdAud, EdMenu }
@@ -153,7 +153,7 @@ component NewFolderBox inherits Rectangle {
             width: parent.width - 16px;
         }
         nfi := TextInput {
-            selection-background-color: T.accent.with-alpha(0.45);
+            selection-background-color: T.pick.with-alpha(0.45);
             selection-foreground-color: T.text;
             x: 8px;
             width: parent.width - 16px;
@@ -452,7 +452,7 @@ export component AppWindow inherits Window {
 
     // ---------- player ----------
     in property <bool> player-open;
-    // recorder header (src/rec_core.rs)
+    // recorder header (src/recording/rec_core.rs)
     in property <string> rec-state: "Starting…";
     in property <string> rec-tip;
     in property <bool> rec-on;
@@ -1118,7 +1118,7 @@ export component AppWindow inherits Window {
                             height: 50px + 8px * navfl.air;
                             shown: root.view == "library" || root.view == "shots" || root.view == "editor";
                             slide: navslide.running;
-                            colorize: navfl.edge-game ? navfl.edge : T.accent;
+                            colorize: navfl.edge-game ? navfl.edge : T.pick;
                         }
                         property <bool> edge-game;
                         // the list as the Editor page has it. Home and Settings leave it as it was: it fades out for them
@@ -1769,7 +1769,7 @@ export component AppWindow inherits Window {
                                         single-line: true;
                                         font-size: T.fs-m;
                                         color: T.text;
-                                        selection-background-color: T.accent.with-alpha(0.45);
+                                        selection-background-color: T.pick.with-alpha(0.45);
                                         selection-foreground-color: T.text;
                                         edited => { root.search(self.text); }
                                         // Echo: Esc in the search box empties it and leaves it
@@ -2233,7 +2233,7 @@ export component AppWindow inherits Window {
                                     vertical-alignment: center;
                                 }
                                 nf := TextInput {
-                                    selection-background-color: T.accent.with-alpha(0.45);
+                                    selection-background-color: T.pick.with-alpha(0.45);
                                     selection-foreground-color: T.text;
                                     x: 8px;
                                     width: parent.width - 16px;
@@ -2483,7 +2483,7 @@ export component AppWindow inherits Window {
         y: 0;
         width: root.width;
         height: root.height;
-        // where each step's thing is (src/tour.rs names them)
+        // where each step's thing is (src/setup/tour.rs names them)
         // the keys that don't fit in the bar aren't there: the frame lay over the microphone and Record in a window on half the
         // screen (24 Dec 2026). All of them, else the first one, else Save clip next to them (tour.rs goes to Settings then)
         property <length> keys: !root.keys-seen ? 0px : hkchips.width <= chipbox.width ? hkchips.width : chipbox.first;
@@ -2801,7 +2801,7 @@ export component AppWindow inherits Window {
     // 10 Nov the player leaves the real bar lit and live, see PlayerView top-h)
     // 9 Nov: the editor's window buttons. Not maximized: always there, right of Export (the editor keeps
     // win-pad free for them). Maximized: the editor bar is untouched (Export at the far right) and the buttons are
-    // folded up out of sight - pushing the mouse against the top edge on the right folds them down over Undo / 9:16 /
+    // folded up out of sight - pushing the mouse against the top edge on the right folds them down over Undo / Crop /
     // Export, so "mouse into the top-right corner + click" closes, the middle one restores. Moving off them folds them
     // back up.
     if root.custom-frame && Ed.open && !Play.full: Rectangle {

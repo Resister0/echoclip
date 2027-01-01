@@ -7,13 +7,13 @@
 use super::*;
 
 /// sample rate of every sound track in the buffer
-const RATE: u32 = 48_000;
+pub(super) const RATE: u32 = 48_000;
 /// ffmpeg's AAC encoder starts every stream with 1024 samples of priming. The sound file is fragmented MP4, and the
 /// final join reads it with a plain -c copy, which doesn't carry that delay along: without this shift every Record's
 /// sound came 21.3 ms late (measured 7 Dec 2026, real ffmpeg 8.1).
 const AAC_PRIMING: u32 = 1024;
 /// a piece with more sound tracks than the first ones within this many pieces restarts the sound (see `Feed::take`)
-const EARLY: u32 = 6;
+pub(super) const EARLY: u32 = 6;
 /// what a Record leaves free on its drive (bytes)
 const SPARE: u64 = 300_000_000;
 pub(super) const SOUND: &str = "audio.m4a";
@@ -119,15 +119,23 @@ pub(super) fn widen(pcm: &[u8], have: usize, want: usize) -> Vec<u8> {
     out
 }
 
-/// the long-running AAC encoder: raw sound in on stdin, every track out into the fragmented MP4 `SOUND`
-struct Encoder {
+/// ffmpeg's filter that puts a piece's `tracks` stereo sounds next to each other in [m]
+pub(super) fn all_in_one(tracks: usize) -> String {
+    let fmt: Vec<String> = (0..tracks).map(|i| format!("[0:a:{i}]aformat=sample_fmts=s16:sample_rates={RATE}:channel_layouts=stereo[f{i}]")).collect();
+    let ins: String = (0..tracks).map(|i| format!("[f{i}]")).collect();
+    if tracks == 1 { format!("{};[f0]anull[m]", fmt[0]) } else { format!("{};{ins}amerge=inputs={tracks}[m]", fmt.join(";")) }
+}
+
+/// the long-running AAC encoder: raw sound in on stdin, every track out into the fragmented MP4 `SOUND`, or into a pipe (liverec.rs)
+pub(super) struct Encoder {
     child: Child,
     stdin: Option<ChildStdin>,
     errs: Option<std::thread::JoinHandle<String>>,
 }
 
 impl Encoder {
-    fn start(dir: &Path, tracks: usize) -> Result<Encoder, String> {
+    /// `dir` = the Record's folder for `SOUND`, None = the pipe that `output` gives
+    pub fn start(dir: Option<&Path>, tracks: usize) -> Result<Encoder, String> {
         let split: String = if tracks == 1 {
             "[0:a]anull[o0]".into()
         } else {
@@ -143,8 +151,11 @@ impl Encoder {
         }
         // fragmented: readable up to the last finished fragment if Echo or the PC stops mid-Record
         c.args(["-c:a", "aac", "-b:a", "160k", "-f", "mp4", "-movflags", "+frag_keyframe+empty_moov+default_base_moof", "-frag_duration", "2000000"])
-            .arg(dir.join(SOUND))
-            .stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped());
+            .stdin(Stdio::piped()).stderr(Stdio::piped());
+        match dir {
+            Some(d) => c.arg(d.join(SOUND)).stdout(Stdio::null()),
+            None => c.args(["-flush_packets", "1", "pipe:1"]).stdout(Stdio::piped()),
+        };
         let mut child = c.spawn().map_err(err)?;
         let stdin = child.stdin.take();
         let errs = child.stderr.take().map(|mut e| std::thread::spawn(move || {
@@ -155,12 +166,45 @@ impl Encoder {
         Ok(Encoder { child, stdin, errs })
     }
 
-    fn write(&mut self, b: &[u8]) -> bool {
+    pub fn output(&mut self) -> Option<std::process::ChildStdout> {
+        self.child.stdout.take()
+    }
+
+    /// for a thread that writes to it; it ends when that is dropped
+    pub fn input(&mut self) -> Option<ChildStdin> {
+        self.stdin.take()
+    }
+
+    pub fn write(&mut self, b: &[u8]) -> bool {
         self.stdin.as_mut().is_some_and(|s| s.write_all(b).is_ok())
     }
 
+    /// `bytes` of silence
+    pub fn silence(&mut self, mut bytes: usize) -> bool {
+        let z = [0u8; 65536];
+        while bytes > 0 {
+            let k = bytes.min(z.len());
+            if !self.write(&z[..k]) {
+                return false;
+            }
+            bytes -= k;
+        }
+        true
+    }
+
+    #[cfg(all(test, unix))]
+    pub fn id(&self) -> u32 {
+        self.child.id()
+    }
+
+    /// it hangs
+    pub fn kill(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+
     /// closes its input and waits for it to finish the file; the error text if it failed
-    fn finish(mut self) -> Result<(), String> {
+    pub fn finish(mut self) -> Result<(), String> {
         drop(self.stdin.take());
         let st = self.child.wait().map_err(err)?;
         let e = self.errs.take().and_then(|h| h.join().ok()).unwrap_or_default();
@@ -175,6 +219,24 @@ impl Drop for Encoder {
             let _ = self.child.wait();
         }
     }
+}
+
+/// adds a line to one of a Record's lists
+pub(super) fn append(dir: &Path, file: &str, line: &str) {
+    if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(dir.join(file)) {
+        let _ = f.write_all(line.as_bytes());
+    }
+}
+
+/// see `Feed::room`; `full` = it had none at the last look
+pub(super) fn room(dir: &Path, piece: &Path, full: &mut bool) -> bool {
+    let need = fs::metadata(piece).map_or(0, |m| m.len()) * 2 + SPARE;
+    let ok = super::free_space(dir).is_none_or(|free| free > need);
+    if ok == *full {
+        *full = !ok;
+        log_line(if ok { "session: there is room again, the Record goes on" } else { "session: the drive is full, the Record waits for room" });
+    }
+    ok
 }
 
 /// One Record's folder while it runs: `v/` the pieces' video, `audio.m4a` all their sound, `raw/` whole pieces once
@@ -200,9 +262,13 @@ impl Feed {
     }
 
     fn append(&self, file: &str, line: &str) {
-        if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(self.dir.join(file)) {
-            let _ = f.write_all(line.as_bytes());
-        }
+        append(&self.dir, file, line);
+    }
+
+    /// it goes on after `n` whole pieces that are in raw/ already
+    pub fn whole_from(&mut self, n: u32) {
+        self.n = n;
+        self.to_raw("the pieces so far are whole");
     }
 
     /// back to an empty start (the first pieces had fewer sound tracks than a later one)
@@ -235,13 +301,7 @@ impl Feed {
     /// Room for this piece? On a full drive it was dropped and counted as taken, and the rest of the Record switched to whole pieces,
     /// which are bigger. The recorder's own buffer may be on the same drive, so some space stays free for it.
     pub fn room(&mut self, piece: &Path) -> bool {
-        let need = fs::metadata(piece).map_or(0, |m| m.len()) * 2 + SPARE;
-        let ok = super::free_space(&self.dir).is_none_or(|free| free > need);
-        if ok == self.full {
-            self.full = !ok;
-            log_line(if ok { "session: there is room again, the Record goes on" } else { "session: the drive is full, the Record waits for room" });
-        }
-        ok
+        room(&self.dir, piece, &mut self.full)
     }
 
     /// Takes one finished buffer piece. `end` = when it was finished (unix seconds), `av1_len` = its listed video
@@ -303,10 +363,7 @@ impl Feed {
         c.args(["-hide_banner", "-loglevel", "error", "-y", "-analyzeduration", "0", "-probesize", "65536", "-i"]).arg(piece)
             .args(["-map", "0:v", "-c:v", "copy", "-f", "mpegts"]).arg(vdir.join(&name));
         if t.tracks > 0 {
-            let fmt: Vec<String> = (0..t.tracks).map(|i| format!("[0:a:{i}]aformat=sample_fmts=s16:sample_rates={RATE}:channel_layouts=stereo[f{i}]")).collect();
-            let ins: String = (0..t.tracks).map(|i| format!("[f{i}]")).collect();
-            let graph = if t.tracks == 1 { format!("{};[f0]anull[m]", fmt[0]) } else { format!("{};{ins}amerge=inputs={}[m]", fmt.join(";"), t.tracks) };
-            c.args(["-filter_complex", &graph, "-map", "[m]", "-f", "s16le", "pipe:1"]);
+            c.args(["-filter_complex", &all_in_one(t.tracks), "-map", "[m]", "-f", "s16le", "pipe:1"]);
         }
         let out = match c.stdout(Stdio::piped()).stderr(Stdio::piped()).output() {
             Ok(o) if o.status.success() => o,
@@ -324,7 +381,7 @@ impl Feed {
             self.tracks = t.tracks.max(1);
         }
         if self.enc.is_none() {
-            match Encoder::start(&self.dir, self.tracks) {
+            match Encoder::start(Some(&self.dir), self.tracks) {
                 Ok(e) => self.enc = Some(e),
                 Err(e) => {
                     log_line(&format!("session: the sound encoder didn't start: {e}"));
@@ -344,21 +401,10 @@ impl Feed {
         let target = ((self.vpos + lead) * RATE as f64).round() as i64;
         let (pad, cut) = place(target, self.written);
         let Some(enc) = self.enc.as_mut() else { return false };
-        let mut ok = true;
-        if pad > 0 {
-            let z = vec![0u8; 65536 - 65536 % frame];
-            let mut left = pad as usize * frame;
-            while left > 0 && ok {
-                let k = left.min(z.len());
-                ok = enc.write(&z[..k]);
-                left -= k;
-            }
-        }
         let from = (cut as usize * frame).min(pcm.len());
-        ok = ok && enc.write(&pcm[from..]);
-        if !ok {
+        if !(enc.silence(pad as usize * frame) && enc.write(&pcm[from..])) {
             let _ = fs::remove_file(vdir.join(&name));
-            self.to_raw("the sound encoder stopped");
+            self.to_raw("the sound encoder stopped"); // English for everybody
             return false;
         }
         self.written += pad as i64 + ((pcm.len() - from) / frame) as i64;
@@ -368,7 +414,7 @@ impl Feed {
             if end > self.written {
                 let n = (end - self.written) as usize * frame;
                 if !enc.write(&vec![0u8; n]) {
-                    self.to_raw("the sound encoder stopped");
+                    self.to_raw("the sound encoder stopped"); // English for everybody
                 }
                 self.written = end;
             }
@@ -389,8 +435,15 @@ impl Feed {
 }
 
 /// the .ts files right in `dir`, in no order
-fn pieces_in(dir: &Path) -> Vec<PathBuf> {
+pub(super) fn pieces_in(dir: &Path) -> Vec<PathBuf> {
     fs::read_dir(dir).map(|rd| rd.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "ts")).collect()).unwrap_or_default()
+}
+
+/// The .ts files in `sub` that belong to the Record in `dir`: after a split the last ones of the part before can still lie there, in another
+/// size or format (liverec.rs `split_here`)
+pub(super) fn own_pieces(dir: &Path, sub: &Path) -> Vec<PathBuf> {
+    let first = liverec::first_of(dir);
+    pieces_in(sub).into_iter().filter(|p| first == 0 || p.file_stem().and_then(|n| n.to_str()?.parse::<u32>().ok()).is_none_or(|n| n >= first)).collect()
 }
 
 /// Somebody else holds the file open, or the drive dropped out: that says nothing about what's in it, so the folder has to stay
@@ -421,7 +474,7 @@ pub(super) fn contents(dir: &Path) -> Result<Pieces, String> {
         found.sort_by(|a, b| a.0.cmp(&b.0));
         v = with_lengths(found);
     }
-    let mut raw = pieces_in(&dir.join("raw"));
+    let mut raw = own_pieces(dir, &dir.join("raw"));
     // a Record from before 2.0.49 kept its whole pieces right in .session
     if raw.is_empty() && v.is_empty() {
         raw = pieces_in(dir);
@@ -581,8 +634,11 @@ fn read_marks(p: &Path) -> Vec<Bookmark> {
 /// running Records' folders: never touched by `recover_records`
 static LIVE: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
 static RECOVERING: AtomicBool = AtomicBool::new(false);
+/// somebody asked while it ran
+static ONCE_MORE: AtomicBool = AtomicBool::new(false);
 
 pub(super) fn set_live(dir: &Path, on: bool) {
+    second::record(dir, on);
     let mut l = LIVE.lock().unwrap_or_else(|e| e.into_inner());
     l.retain(|d| d != dir);
     if on {
@@ -593,12 +649,12 @@ pub(super) fn set_live(dir: &Path, on: bool) {
 /// A saved Record's folder goes. With pieces in it that aren't in the file (`KEEP`) only the saved part of it does.
 pub(super) fn clear(dir: &Path) {
     if !recjoin::only_the_rest(dir) {
-        let _ = fs::remove_dir_all(dir);
+        liverec::gone(dir);
     }
 }
 
 /// a piece's video is HEVC (None: ffprobe couldn't tell)
-fn piece_is_hevc(p: &Path) -> Option<bool> {
+pub(super) fn piece_is_hevc(p: &Path) -> Option<bool> {
     let o = hidden("ffprobe").args(["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=codec_name", "-of", "csv=p=0"]).arg(p).output().ok()?;
     // a .ts piece names it twice (its program, then the stream): "hevc\n\nhevc"
     let out = String::from_utf8_lossy(&o.stdout).to_string();
@@ -607,11 +663,29 @@ fn piece_is_hevc(p: &Path) -> Option<bool> {
 }
 
 impl Recorder {
+    /// `finish_record`, and the file under its name. After an error the folder has everything, and there is nothing half done next to the clips
+    pub(super) fn finish_to(&self, dir: &Path, out: &Path, progress: &dyn Fn(f64, f64)) -> Result<recjoin::Times, String> {
+        let tmp = out.with_extension("saving.tmp");
+        liverec::away(&tmp)?;
+        let r = self.finish_record(dir, &tmp, progress).and_then(|times| liverec::bring(dir, &tmp, out).map(|_| times));
+        match &r {
+            Ok(_) => second::record_ready(dir, out),
+            Err(_) => { let _ = fs::remove_file(&tmp); }
+        }
+        r
+    }
+
     /// Joins a Record's folder into `out`: the encoded part, the whole pieces, or both one after the other. Returns when
     /// the pieces in the file were finished, for the bookmarks. An error leaves every piece where it is.
     pub(super) fn finish_record(&self, dir: &Path, out: &Path, progress: &dyn Fn(f64, f64)) -> Result<recjoin::Times, String> {
-        recjoin::drop_parts(dir);
+        if !liverec::put_back(dir) {
+            return Err("some of its pieces are in use".into()); // English for everybody
+        }
         let _ = fs::remove_file(dir.join(KEEP)); // from a try before this one
+        if liverec::is_live(dir) {
+            return self.finish_live(dir, out, progress);
+        }
+        recjoin::drop_parts(dir);
         let r = self.finish_pieces(dir, out, progress);
         recjoin::drop_parts(dir);
         r
@@ -691,7 +765,7 @@ impl Recorder {
     }
 
     /// "-metadata:s:a:N handler_name=..." naming every track, with the app tracks' apps heard while the pieces were recorded
-    fn track_names(&self, ends: &[f64]) -> Vec<String> {
+    pub(super) fn track_names(&self, ends: &[f64]) -> Vec<String> {
         let span = ends.first().zip(ends.last());
         track_tags(if self.settings().app_tracks { 7 } else { 3 }, |k| match span {
             Some((&a, &b)) if k > 0 => heard_names(k, (a as u64).saturating_sub(SEG as u64), b as u64),
@@ -722,6 +796,7 @@ impl Recorder {
     /// Record's folder. 7 Dec 2026: before this, the next Record deleted the folder and the whole recording was gone.
     pub fn recover_records(&self) -> Vec<String> {
         if RECOVERING.swap(true, Ordering::SeqCst) {
+            ONCE_MORE.store(true, Ordering::SeqCst); // the folder can be a new one (`save_parts`)
             return vec![];
         }
         // Clips on a USB or network drive: right after signing in it can still be missing, and its Records waited for another start, which
@@ -731,15 +806,22 @@ impl Recorder {
             std::thread::sleep(Duration::from_secs(5));
         }
         let root = self.clips_dir().join(".session");
-        let mut dirs: Vec<PathBuf> = fs::read_dir(&root).map(|rd| rd.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect()).unwrap_or_default();
+        let mut dirs: Vec<PathBuf> = [root.clone(), self.clips_dir().join(liverec::HOME)].iter()
+            .flat_map(|r| fs::read_dir(r).map(|rd| rd.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect::<Vec<_>>()).unwrap_or_default()).collect();
         dirs.sort();
         // a Record from before 2.0.49: its pieces right in .session
         if fs::read_dir(&root).is_ok_and(|rd| rd.flatten().any(|e| e.path().extension().is_some_and(|x| x == "ts"))) {
             dirs.insert(0, root.clone());
         }
         let (mut saved, mut tools) = (vec![], false);
-        for d in dirs {
+        for d in dirs.clone() {
             if LIVE.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|l| *l == d) {
+                continue;
+            }
+            if second::left_over(self, &d) {
+                continue;
+            }
+            if !liverec::ready(&d) {
                 continue;
             }
             let (v, raw) = match contents(&d) {
@@ -749,7 +831,7 @@ impl Recorder {
                     continue;
                 }
             };
-            if v.is_empty() && raw.is_empty() {
+            if v.is_empty() && raw.is_empty() && !liverec::is_live(&d) {
                 // a drive that dropped out: a piece that can't be read now isn't an empty one
                 if d != root && pieces_in(&d.join("v")).iter().all(|p| brokenpiece::piece_starts(p).is_ok()) {
                     let _ = fs::remove_dir_all(&d);
@@ -772,9 +854,7 @@ impl Recorder {
                     continue;
                 }
             };
-            let tmp = out.with_extension("saving.tmp");
-            let r = self.finish_record(&d, &tmp, &|_, _| {});
-            match r.and_then(|times| super::rename_patient(&tmp, &out).map(|_| times)) {
+            match self.finish_to(&d, &out, &|_, _| {}) {
                 Ok(times) => {
                     let out = out.to_string_lossy().to_string();
                     log_line(&format!("session: a Record started at {} was cut off, saved after the restart -> {out}", when.format("%Y-%m-%d %H:%M")));
@@ -794,13 +874,20 @@ impl Recorder {
                 }
                 Err(e) if e == "nothing was recorded" && d != root => clear(&d),
                 Err(e) => {
-                    let _ = fs::remove_file(&tmp);
                     // kept for the next start: a full disk may be the reason
                     log_line(&format!("session: a Record started at {} was cut off and couldn't be saved yet: {e}", when.format("%Y-%m-%d %H:%M")));
                 }
             }
         }
+        // one of them became two just now
+        let part = |p: &PathBuf| p.extension().is_some_and(|x| x.to_string_lossy().parse::<u32>().is_ok()) && !dirs.contains(p);
+        if fs::read_dir(self.clips_dir().join(liverec::HOME)).is_ok_and(|rd| rd.flatten().any(|e| part(&e.path()))) {
+            ONCE_MORE.store(true, Ordering::SeqCst);
+        }
         RECOVERING.store(false, Ordering::SeqCst);
+        if ONCE_MORE.swap(false, Ordering::SeqCst) {
+            saved.extend(self.recover_records());
+        }
         saved
     }
 }

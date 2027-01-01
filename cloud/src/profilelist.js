@@ -109,8 +109,10 @@ export async function profileList(env0, p, ask, L) {
   const pins = (pinRows && pinRows.results) || [];
   // the featured clip isn't shown twice
   const pinned = pins.slice(0, pro ? pins.length : PIN_MAX).filter((s) => !lead || s.id !== p.featured).map((s) => clipOf(s, L.shareGame(s)));
-  return { look, left: extra.left, parts: [head, lead, pinned.length ? { k: "pinned", clips: pinned } : null, open.length || ask.g ? clips : null,
-    ...inRows(order.filter((k) => k !== "featured").map((k) => box[k])), p.wall ? { k: "wall" } : null].filter(Boolean) };
+  // the boxes somebody put above "Featured clip" stand above it, the rest under the clips
+  const cut = lead ? order.indexOf("featured") : 0, boxes = (l) => inRows(l.filter((k) => k !== "featured").map((k) => box[k]));
+  return { look, left: extra.left, parts: [head, ...boxes(order.slice(0, cut)), lead, pinned.length ? { k: "pinned", clips: pinned } : null, open.length || ask.g ? clips : null,
+    ...boxes(order.slice(cut)), p.wall ? { k: "wall" } : null].filter(Boolean) };
 }
 
 /// the big clip on top, with the clip's own words and its newest comment

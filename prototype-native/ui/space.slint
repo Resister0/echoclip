@@ -1,7 +1,7 @@
 // The Storage window. On the left every place with its meter and the games there with what each one takes (a click shows only that
 // game's clips); on the right the clips, with a search box, a filter, tips for what could go, and what's ticked at the bottom.
 // It looks like the setup window: the same dark ground, the light from the top of the left column, the lit row.
-// Rust: src/storage.rs (This PC, the looked-at clouds and what the places share), src/cloud.rs (Echo Cloud's list), src/space_find.rs.
+// Rust: src/storage/storage.rs (This PC, the looked-at clouds and what the places share), src/cloud/cloud.rs (Echo Cloud's list), src/storage/space_find.rs.
 import { T, MenuIn, Closing, Btn, Ic, Icon, IconBtn, MenuRow, SlantTicks, HoverC, FindKeys } from "theme.slint";
 import { Tr } from "i18n.slint";
 import { EdgeLight } from "edgelight.slint";
@@ -514,7 +514,7 @@ export component SpaceLayer inherits Rectangle {
                                     text <=> Ecm.query;
                                     font-size: T.fs-m;
                                     color: T.text;
-                                    selection-background-color: T.accent.with-alpha(0.45);
+                                    selection-background-color: T.pick.with-alpha(0.45);
                                     selection-foreground-color: T.text;
                                     vertical-alignment: center;
                                     single-line: true;

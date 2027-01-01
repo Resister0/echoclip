@@ -1,5 +1,5 @@
 // the Screenshots page: pictures in <clips>/Screenshots (Echo's P / screenshot hotkey / player Frame).
-// Click = open it here, the arrow keys go on to the next one; hover = Show in folder / Delete. Rust: src/lib_shots.rs.
+// Click = open it here, the arrow keys go on to the next one; hover = Show in folder / Delete. Rust: src/library/lib_shots.rs.
 import { T, Ic, Icon, IconBtn, Btn, TipArea } from "theme.slint";
 import { Focus } from "focus.slint";
 import { PageBar } from "siderow.slint";
@@ -176,9 +176,9 @@ component ShotTick inherits Rectangle {
     width: 26px;
     height: 26px;
     border-radius: self.height / 2;
-    background: on ? T.accent : #00000066;
+    background: on ? T.pick : #00000066;
     border-width: 2px;
-    border-color: on ? T.accent : #ffffffcc;
+    border-color: on ? T.pick : #ffffffcc;
     opacity: show || on ? 1 : 0;
     animate opacity { duration: T.fade; enabled: T.motion; }
     ta := TouchArea {
@@ -193,7 +193,7 @@ component ShotTick inherits Rectangle {
         width: 14px;
         height: 14px;
         commands: Ic.check;
-        stroke: T.on-accent;
+        stroke: T.on-pick;
         stroke-width: 3px;
     }
 }
@@ -209,7 +209,7 @@ component ShotCard inherits Rectangle {
     background: T.panel;
     border-radius: T.radius;
     border-width: 1phx;
-    border-color: s.picked ? T.accent : hov ? T.accent.with-alpha(0.4) : T.line;
+    border-color: s.picked ? T.pick : hov ? T.accent.with-alpha(0.4) : T.line;
     animate border-color { duration: T.fade; enabled: T.motion && !T.rgb-live; }
     clip: true;
     ta := TouchArea {
@@ -245,7 +245,7 @@ component ShotCard inherits Rectangle {
         }
         // selected: accent tint; something else selected: this one is dimmed (like the clip cards)
         Rectangle {
-            background: s.picked ? T.accent.with-alpha(0.16) : Shots.picked-n > 0 ? (root.hov ? #0a0a0c26 : #0a0a0c73) : transparent;
+            background: s.picked ? T.pick.with-alpha(0.16) : Shots.picked-n > 0 ? (root.hov ? #0a0a0c26 : #0a0a0c73) : transparent;
             animate background { duration: T.fade; enabled: T.motion && !T.rgb-live; }
         }
         ShotTick {
@@ -362,7 +362,7 @@ export component ShotsPage inherits Rectangle {
                     single-line: true;
                     font-size: T.fs-m;
                     color: T.text;
-                    selection-background-color: T.accent.with-alpha(0.45);
+                    selection-background-color: T.pick.with-alpha(0.45);
                     selection-foreground-color: T.text;
                     edited => { Shots.search(self.text); }
                     key-pressed(e) => {

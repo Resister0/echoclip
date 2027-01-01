@@ -68,8 +68,16 @@ fn count_marks(text: &str) {
     if marks > 0 { LOGGED_MARKS.fetch_add(marks, Ordering::Relaxed); }
 }
 
+/// This is the Echo that records the second monitor (secondcap.rs): the log is the first one's, so the lines go there through its output
+pub(super) static SAY: AtomicBool = AtomicBool::new(false);
+
 /// Whole lines in one write: with the line's end in a second one, two threads' lines came out as one line and an empty one
 fn append(path: &Path, text: &str) {
+    if SAY.load(Ordering::Relaxed) {
+        let mut o = std::io::stdout().lock();
+        let _ = o.write_all(text.as_bytes()).and_then(|_| o.flush());
+        return;
+    }
     if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(path) {
         let _ = f.write_all(text.as_bytes());
     }
@@ -156,6 +164,9 @@ impl Later {
 }
 
 fn write_waiting(lines: &[Line], left_out: u32) {
+    if SAY.load(Ordering::Relaxed) {
+        return lines.iter().for_each(|l| append(Path::new(""), &format!("{}\n", l.text)));
+    }
     // opened first: a drive that stands still holds that up already, and only then is it known how late the lines are
     let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(log_path()) else { return };
     let mut text: String = lines.iter().map(|l| late(&l.text, &time_of(l.when), l.since.elapsed())).collect();

@@ -15,7 +15,7 @@
 ;
 ; 24 Dec 2026: an update that looks like a restart. With "/S /UPDATE /SWAP=update-<number> /D=<Echo's folder>" nothing of the
 ; installed Echo is touched and nothing is closed: the new files go into that folder below Echo's, and the Echo that asked
-; for it, which stays open, exchanges the files itself when all of them are there (prototype-native/src/updrun.rs and
+; for it, which stays open, exchanges the files itself when all of them are there (prototype-native/src/setup/updrun.rs and
 ; updswap.rs). How: PREINSTALL turns $INSTDIR to the new folder, so the template's own steps - the "is Echo running"
 ; check, the files, the uninstaller - all mean that one, and POSTINSTALL turns it back and puts the registry right.
 ; The shortcuts aren't touched: /UPDATE makes none, and none points into the new folder. Every other start of this
@@ -327,7 +327,7 @@ FunctionEnd
 ; Echo, which offered the same update again. The stop starts the installed Echo again (above).
 AllowSkipFiles off
 
-; Echo asks once why it is removed (prototype-native/src/goodbye.rs; 25 Dec 2026). Only somebody who removes it by hand is asked: not with
+; Echo asks once why it is removed (prototype-native/src/setup/goodbye.rs; 25 Dec 2026). Only somebody who removes it by hand is asked: not with
 ; /S (winget, the Store), not with /P or /UPDATE (a setup that takes the old version away first). Echo ends itself, after 15 minutes at
 ; the latest, and a file that is gone or can't start doesn't stop anything.
 !macro NSIS_HOOK_PREUNINSTALL

@@ -1299,7 +1299,7 @@ impl Recorder {
             let game_running = self.last_game.lock().unwrap().as_ref().map_or(false, |(_, t)| t.elapsed().as_secs() < 15);
             let every = cfg.cloud_upload == "all" || (cfg.cloud_upload == "game" && !game_running);
             let rel_of = upasked::name_in_cloud;
-            let auto = |c: &ClipInfo| favs.contains(&c.name) || (every && c.modified >= cfg.cloud_since);
+            let auto = |c: &ClipInfo| favs.contains(&c.name) || (every && c.modified >= cfg.cloud_since && !secondfile::is_second(&c.name));
             // cloud-savings: a clip uploaded only for a share link that now counts as backed up (favourite / auto
             // upload): Echo Cloud keeps it when the link expires
             let clips = self.list_clips();

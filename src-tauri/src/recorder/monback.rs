@@ -7,6 +7,7 @@
 //! - only while the stand-in is recorded: nobody without a picked monitor is ever looked at, nor anybody whose picked one was there;
 //! - not while a game is open or a Record runs, and a clip that is being saved is waited for;
 //! - once: when the picked one still isn't found after that start, I stop looking until a start finds it.
+//!
 //! A single game window, the Flatpak (the desktop's own dialog picks there) and a list of monitors that never came say nothing about it.
 
 use super::log_line;

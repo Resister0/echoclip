@@ -88,7 +88,7 @@ impl super::Recorder {
     /// Right after ffmpeg was ended, while its pieces and its words are still there.
     pub(super) fn judge_run(&self) {
         // (a piece in memory only exists once something came)
-        let wrote = super::membuf::list(&self.buf_dir).is_ok_and(|v| v.iter().any(|(_, p)| std::fs::metadata(p).map_or(true, |m| m.len() > 0)));
+        let wrote = super::membuf::list(&self.buf_dir()).is_ok_and(|v| v.iter().any(|(_, p)| std::fs::metadata(p).map_or(true, |m| m.len() > 0)));
         let log = std::fs::read(super::log_path()).unwrap_or_default();
         let from = log.len().min(LOG_FROM.load(Ordering::Relaxed) as usize);
         ended(&Run {

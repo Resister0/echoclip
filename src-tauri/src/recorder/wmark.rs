@@ -40,9 +40,62 @@ pub fn sig_with(sig: String, tag: &str) -> String {
     if tag == "link" { sig } else { format!("{sig}|w{tag}") }
 }
 
+const DRAWN: &str = r"echo logo"; // r: not a text for the translations
+const PLAIN: &str = r"no echo logo";
+
+/// What an export or a montage says about itself in the file, so it's still known after a rename
+pub fn note(logo: bool) -> [String; 2] {
+    ["-metadata".into(), format!("comment={}", if logo { DRAWN } else { PLAIN })]
+}
+
+/// The logo is in this clip's picture already. The one place that says so: share links, copies, GIFs, montages and the editor ask here
+/// before they draw one, else it stood there twice (a share link of an edit, 30 Dec 2026). A file from before the note, or one that is only
+/// in a cloud, goes by its name. Read from the MP4's header: ffprobe took 80 ms, before each share and each copy that lay ready.
+pub fn in_picture(clip: &std::path::Path) -> bool {
+    match super::mp4box::comment(clip).as_deref() {
+        Some(DRAWN) => true,
+        Some(PLAIN) => false,
+        _ => clip.file_stem().is_some_and(|n| named(&n.to_string_lossy())),
+    }
+}
+
+/// Second of the clip its preview picture is from. The logo in an edit has moved in after 2.4 s: at 1 s it's an empty box
+pub fn still_at(inside: bool, secs: Option<f64>) -> f64 {
+    if inside && secs.is_some_and(|s| s > 2.8) { 2.5 } else { 1.0 }
+}
+
+/// "x (edit)", "x (edit 2)" and "Montage ..." (cloud/src/clipfacts.js `logoInside` has the same rule for older apps)
+fn named(stem: &str) -> bool {
+    let n = stem.to_lowercase();
+    n.contains("(edit") || n.starts_with("montage ")
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{height, sig_with, tag};
+    use super::{height, in_picture, named, note, sig_with, still_at, tag};
+
+    #[test]
+    fn a_clip_knows_that_the_logo_is_in_it() {
+        assert!(named("FiveM 2026-12-29 19-33-30 (edit)") && named("x (Edit 2) (trim)") && named("Montage 2026-12-29"));
+        assert!(!named("FiveM 2026-12-29 19-33-30") && !named("x (trim)") && !named("my montage"));
+        assert_eq!((still_at(false, Some(30.0)), still_at(true, Some(30.0)), still_at(true, Some(2.0)), still_at(true, None)), (1.0, 2.5, 1.0, 1.0));
+        let d = std::env::temp_dir().join(format!("echo-wmnote-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let ff = |a: &[&str], out: &std::path::Path| std::process::Command::new("ffmpeg").args(["-v", "error", "-y"]).args(a).arg(out).status().is_ok_and(|s| s.success());
+        let made = |name: &str, logo: Option<bool>| {
+            let (f, n) = (d.join(name), logo.map(note));
+            let mut a = vec!["-f", "lavfi", "-i", "color=black:s=64x64:r=10:d=1"];
+            a.extend(n.iter().flatten().map(String::as_str));
+            ff(&a, &f).then_some(f)
+        };
+        let Some(old) = made("a (edit).mp4", None) else { return eprintln!("no ffmpeg here - skipped") };
+        let (renamed, off, plain) = (made("ace.mp4", Some(true)).unwrap(), made("b (edit).mp4", Some(false)).unwrap(), made("c.mp4", None).unwrap());
+        let cut = d.join("cut.mp4");
+        assert!(ff(&["-i", &renamed.to_string_lossy(), "-c", "copy"], &cut));
+        let got = [&old, &renamed, &off, &plain, &cut, &d.join("gone (edit).mp4")].map(|f| in_picture(f));
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(got, [true, true, false, false, true, true], "by its name, renamed, exported without, a plain clip, cut, only in a cloud");
+    }
 
     #[test]
     fn the_usual_size_is_what_it_always_was() {

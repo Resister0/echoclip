@@ -6,216 +6,238 @@
 slint::include_modules!();
 
 #[macro_use] #[path = "../../src-tauri/src/say.rs"] mod say; // eprintln! that can't crash; stays first
-mod autoclip;
-mod autopick; // the setup's Auto-clips step
-mod engine; // 23 Dec 2026: femtovg or Skia draws Echo
-mod engback;
-mod pcid; // 10 Dec 2026: the random install number for the update check's count
-mod menufade; // 23 Dec 2026: a closed menu fades out
-mod motion; // 8 Dec 2026: Settings > Appearance > Animations
-mod winopen; // 11 Dec 2026: Settings > App Settings > Open maximized
-mod keyshare; // 11 Dec 2026: one key for a clip and a screenshot / recording
-mod uistall; // 7 Dec 2026: stalls of the window thread in the log
-mod pcinfo; // 3 Dec 2026: the "this PC" part of a sent log
-mod icons;
-mod mousekeys; // 10 Dec 2026: mouse buttons as hotkeys (Settings side)
+// recording/ - the app's side of the recorder: auto-clips, the in-game messages, why nothing records
+#[path = "recording/autoclip/mod.rs"] mod autoclip;
+#[path = "recording/watchdog.rs"] mod watchdog; // 16 Dec 2026: the recorder's watchdog is loud once, then quiet
+#[path = "recording/savewait.rs"] mod savewait; // 16 Dec 2026: Quit and Restart wait for a clip being saved
+#[path = "recording/gamecheck.rs"] mod gamecheck;
+#[path = "recording/shutout.rs"] mod shutout; // Echo may not write into the clips folder: the status card and the message
+#[path = "recording/diskwatch.rs"] mod diskwatch; // room on the buffer / clips drive (warning on the status card)
+#[path = "recording/clipcheck.rs"] mod clipcheck; // the first clip after an update is looked at once
+#[path = "recording/firststart.rs"] mod firststart; // the recorder's first start failed: tried again quietly
+#[path = "recording/lib_sound.rs"] mod lib_sound;
+#[path = "recording/idle_rule.rs"] mod idle_rule;
+#[path = "recording/headset.rs"] mod headset; // a Bluetooth headset in call quality, told once
+#[path = "recording/onlywin.rs"] mod onlywin; // "Only the game window": the desktop stays out
+#[path = "recording/noscreen.rs"] mod noscreen; // 21 Dec 2026: Linux, no screen to record yet - try again quietly
+#[path = "recording/rec_core.rs"] mod rec_core;
+#[path = "recording/whynot.rs"] mod whynot; // why nothing is being recorded, for the save key, Record and the status card
+#[path = "recording/recswitches.rs"] mod recswitches; // the recorder's copies of the server's switches
+#[path = "recording/recend.rs"] mod recend; // Linux: gpu-screen-recorder ended by itself, and the "recording with your processor" texts
+#[path = "recording/autorec.rs"] mod autorec; // Record whole games: starts with a game, saves when it closes
+#[path = "recording/popup.rs"] mod popup;
+#[path = "recording/notice.rs"] mod notice; // what the popup says when things come close together: one card, counted
+#[path = "recording/deaths.rs"] mod deaths; // 21 Dec 2026: where you died (CS2, Dota 2), red marks next to the bookmarks
+#[path = "recording/saveprog.rs"] mod saveprog; // 7 Dec 2026: the long recording's "Saving recording…" card with its progress
+// setup/ - from the first start to the removal: the welcome steps, Show me around, updates, the goodbye window
+#[path = "setup/autopick.rs"] mod autopick; // the setup's Auto-clips step
+#[path = "setup/updswap.rs"] mod updswap;
+#[path = "setup/updrun.rs"] mod updrun;
+#[path = "setup/updback.rs"] mod updback; // an update that looks like a restart (Windows)
+#[path = "setup/firstday.rs"] mod firstday; // what a new player is told until their first clip
+#[path = "setup/netget.rs"] mod netget;
+#[path = "setup/updget.rs"] mod updget;
+#[path = "setup/setup.rs"] mod setup;
+#[path = "setup/tour.rs"] mod tour; // "Show me around"
+#[path = "setup/autoupd.rs"] mod autoupd;
+#[path = "setup/goodbye.rs"] mod goodbye; // the uninstaller asks why
+// window/ - the window: tray, focus, motion, dropped files, the drawing engine, themes' extras
+#[path = "window/engine.rs"] mod engine; // 23 Dec 2026: femtovg or Skia draws Echo
+#[path = "window/engback.rs"] mod engback;
+#[path = "window/menufade.rs"] mod menufade; // 23 Dec 2026: a closed menu fades out
+#[path = "window/motion.rs"] mod motion; // 8 Dec 2026: Settings > Appearance > Animations
+#[path = "window/winopen.rs"] mod winopen; // 11 Dec 2026: Settings > App Settings > Open maximized
+#[path = "window/icons.rs"] mod icons;
+#[path = "window/foxmark.rs"] mod foxmark; // the logo at the top left, in the theme's colours
+#[path = "window/navstep.rs"] mod navstep; // where somebody has been, for the mouse's back and forward buttons
+#[path = "window/drop.rs"] mod drop; // drag and drop files onto the window (import / editor)
+#[cfg(target_os = "linux")] #[path = "window/wl_dnd.rs"] mod wl_dnd; // drag and drop on Linux Wayland (winit 0.30 has none there): feeds drop.rs
+#[path = "window/lib_fx.rs"] mod lib_fx; // Settings > Appearance > Background effect
+#[path = "window/focus.rs"] mod focus; //keys go back after a rename / overlay / dialog closes
+#[path = "window/titlebar.rs"] mod titlebar;
+#[path = "window/windrop.rs"] mod windrop; // files dropped on Echo while it runs as administrator
+#[path = "window/uiscale.rs"] mod uiscale; // 11 Nov 2026: 1080p / 1440p look the same (Echo's own size on top of the system's scale)
+#[path = "window/uizoom.rs"] mod uizoom; // 23 Dec 2026: Ctrl and + / - change that size
+#[path = "window/tray.rs"] mod tray;
+#[path = "window/notes.rs"] mod notes; // 2.0.2: the notes at the bottom (kinds, Undo, finished-job buttons, speed + time left)
+#[path = "window/over.rs"] mod over; // menus over the video, clicks that close a menu and go on
+#[cfg(windows)] #[path = "window/menuwin.rs"] mod menuwin; // 11 Nov 2026: menus over the live video in a click-through window of their own
+// health/ - how Echo itself is doing: memory, CPU, crashes, error reports, the anonymous numbers
+#[path = "health/pcid.rs"] mod pcid; // 10 Dec 2026: the random install number for the update check's count
+#[path = "health/uistall.rs"] mod uistall; // 7 Dec 2026: stalls of the window thread in the log
+#[path = "health/pcinfo.rs"] mod pcinfo; // 3 Dec 2026: the "this PC" part of a sent log
+#[path = "health/scroll_bench.rs"] mod scroll_bench;
+#[path = "health/dayone.rs"] mod dayone; // do new people keep Echo, do clips save: three totals
+#[path = "health/perf.rs"] mod perf; // 9 Nov: memory / CPU averages for the admin panel (sent with the update check)
+#[path = "health/gpuload.rs"] mod gpuload; // how busy Echo keeps the graphics card, for the log
+#[path = "health/gpumem.rs"] mod gpumem; // 12 Nov 2026: Echo's graphics-card memory for those numbers (Windows)
+#[path = "health/specs.rs"] mod specs; // 10 Nov: the PC's hardware model names + recording settings, sent with those numbers
+#[path = "health/idle.rs"] mod idle; // 9 Nov: efficiency mode for the UI side while hidden in the tray
+#[path = "health/memtrim.rs"] mod memtrim; // 11 Nov 2026: trim memory again when it grows while hidden (recorder restarts touch driver set-up memory)
+#[path = "health/errsend.rs"] mod errsend; // a serious error, told to echoclip.link in one short line
+#[path = "health/crashback.rs"] mod crashback; // Echo starts again by itself after a crash
+#[path = "health/crashmark.rs"] mod crashmark; // 7 Dec 2026: a crash is counted in the next update check; server off-switches
+// hotkeys/ - the app's side of the save keys: mouse buttons, one key for two things, clip lengths, keys inside Echo
+#[path = "hotkeys/keyshare.rs"] mod keyshare; // 11 Dec 2026: one key for a clip and a screenshot / recording
+#[path = "hotkeys/mousekeys.rs"] mod mousekeys; // 10 Dec 2026: mouse buttons as hotkeys (Settings side)
+#[path = "hotkeys/hk_len.rs"] mod hk_len; // 29 Nov 2026: "Custom…" clip length for a hotkey (90, 1:30, 1m 30s)
+#[path = "hotkeys/showkey.rs"] mod showkey; // 2.0.2: Show / hide Echo hotkey (tray <-> in front, over a game)
+#[path = "hotkeys/ownkeys.rs"] mod ownkeys; // 13 Nov 2026: hotkeys pressed inside Echo's own window (the keyboard hook misses those)
 mod i18n; // 29 Nov 2026: app languages (Tr.t in the .slint files, tr() in Rust)
 mod i18n_ar;
-mod import;
-mod importmedal;
-mod importplaces;
-mod importrun;
-mod importsounds;
-mod scroll_bench;
-mod edrender;
-mod edseek; mod ed_inputs; // where an export starts reading the clip, and how often it opens it
-#[cfg(test)]
-mod ed_export_tests; // real exports: a crossfade and a backwards piece
-mod watchdog; // 16 Dec 2026: the recorder's watchdog is loud once, then quiet
-mod savewait; // 16 Dec 2026: Quit and Restart wait for a clip being saved
-mod updswap; mod updrun; mod updback; // an update that looks like a restart (Windows)
-mod weblink;
-mod folders;
-mod foxmark; // the logo at the top left, in the theme's colours
-mod clipsdir;
-mod cloudtext;
-mod edmath;
+// storage/ - room on the disk: the Storage window, clips saved twice, bringing clips in from Medal and others
+#[path = "storage/import.rs"] mod import;
+#[path = "storage/importmedal.rs"] mod importmedal;
+#[path = "storage/importplaces.rs"] mod importplaces;
+#[path = "storage/importrun.rs"] mod importrun;
+#[path = "storage/importsounds.rs"] mod importsounds;
+#[path = "storage/lib_import.rs"] mod lib_import;
+#[path = "storage/tidy.rs"] mod tidy; // clips saved twice and very short ones, for the Storage window
+#[path = "storage/storage.rs"] mod storage; // 29 Nov 2026: the Storage window - This PC + the places row (Echo Cloud's list is in cloud.rs)
+#[path = "storage/space_find.rs"] mod space_find; // its games on the left and its search
+#[path = "storage/space_pics.rs"] mod space_pics; // its pictures: only for the rows in sight
+#[path = "storage/cleanup.rs"] mod cleanup; // what can go in Echo Cloud's Manage space, and which clip an edit was made from
+// editor/ - the editor: pieces, layers, undo, the preview, montages, the vertical video and the export
+#[path = "editor/edrender.rs"] mod edrender;
+#[path = "editor/edseek.rs"] mod edseek;
+#[path = "editor/ed_inputs.rs"] mod ed_inputs; // where an export starts reading the clip, and how often it opens it
+#[cfg(test)] #[path = "editor/ed_export_tests.rs"] mod ed_export_tests; // real exports: a crossfade and a backwards piece
+#[path = "editor/edmath.rs"] mod edmath;
+#[path = "editor/ed_keys.rs"] mod ed_keys; // keys on clips in the editor and its exports
+#[path = "editor/ed_cam.rs"] mod ed_cam;
+#[path = "editor/ed_place.rs"] mod ed_place;
+#[path = "editor/ed_shape.rs"] mod ed_shape; // the shape the video is cut to: a square, 4:5, 21:9, ...
+#[path = "editor/ed_speed.rs"] mod ed_speed; // how a faster or slower piece sounds
+#[path = "editor/ed_vertical.rs"] mod ed_vertical; // 9:16: the webcam from the clip's picture on top, and the side panel's part
+#[path = "editor/ed_montage.rs"] mod ed_montage; // Quick montage: a few seconds of each picked clip
+#[path = "editor/ed_boxes.rs"] mod ed_boxes; // 16 Dec 2026: the export's blur boxes go before the zoom, as the preview
+#[path = "editor/ed_detach.rs"] mod ed_detach;
+#[path = "editor/ed_srcpics.rs"] mod ed_srcpics; // 16 Dec 2026: timeline pictures for pieces from another file
+#[path = "editor/ed_library.rs"] mod ed_library; // 16 Dec 2026: Edit together + Media's list of your clips
+#[path = "editor/ed_burst.rs"] mod ed_burst; // one undo step per slider drag or typing burst
+#[path = "editor/ed_session.rs"] mod ed_session; // 15 Dec 2026: one editor export at a time; its end closes only its own session
+#[path = "editor/ed_snap.rs"] mod ed_snap; // 6 Dec 2026: editor stage - snap guides and the Centre buttons
+#[path = "editor/ed_tracks.rs"] mod ed_tracks; // 7 Dec 2026: editor export keeps the separate sound tracks; MP4 sound-track count
+#[path = "editor/ed_play.rs"] mod ed_play; // 6 Dec 2026: editor play head - Space no longer jumps to the end, drags seek without lag
+#[path = "editor/ed_logo.rs"] mod ed_logo; // no logo over the one an edited clip has already
+#[path = "editor/ed_lanes.rs"] mod ed_lanes; // 6 Dec 2026: editor lanes - empty video lanes, drop a piece in any lane, boxes in the text lanes
+#[path = "editor/ed_clipboard.rs"] mod ed_clipboard; // editor Ctrl+C / Ctrl+V of texts, captions, boxes and layers
+#[path = "editor/ed_capmove.rs"] mod ed_capmove; // 3 Dec 2026: captions list - drag a caption to another place in the order
+#[path = "editor/ed_textbmp.rs"] mod ed_textbmp; // 3 Dec 2026: editor texts over pasted pictures / layers in the preview
+#[path = "editor/editor.rs"] mod editor;
+#[path = "editor/ed_bench.rs"] mod ed_bench; // 11 Nov 2026: test hook ECHO_TL_BENCH - timeline scrolling, measured
+#[path = "editor/edui.rs"] mod edui;
+#[path = "editor/paste.rs"] mod paste; // Ctrl+V in the editor: pictures and files from the clipboard
+#[path = "editor/pl_media.rs"] mod pl_media;
+#[path = "editor/blur_gpu.rs"] mod blur_gpu; // editor blur boxes in the preview, as a GPU shader
+#[path = "editor/pl_layer.rs"] mod pl_layer; // editor video layers (PiP) in the preview
+#[path = "editor/pl_sticker.rs"] mod pl_sticker;
+#[path = "editor/ed_sound.rs"] mod ed_sound; // how loud a clip's tracks are, kept
+// pc/ - what Echo asks of the PC around it: internet, log file, folders, starting with the PC, Linux-only pieces
+#[path = "pc/weblink.rs"] mod weblink;
+#[path = "pc/folders.rs"] mod folders;
+#[path = "pc/pcstart.rs"] mod pcstart; // Start with your PC, on for new installs
+#[path = "pc/oldicon.rs"] mod oldicon; // Windows' own copy of Echo's icon, after a new picture
+#[path = "pc/lib_pick.rs"] mod lib_pick;
+#[path = "pc/lib_net.rs"] mod lib_net;
+#[path = "pc/admintask.rs"] mod admintask; // Windows: the task that starts Echo as administrator, in full
+#[cfg(any(target_os = "linux", test))] #[path = "pc/startentry.rs"] mod startentry; // Linux: whose autostart entry is it?
+#[path = "pc/adminrun.rs"] mod adminrun; // Windows: Settings > App Settings > Run as administrator (keys reach games that run as admin)
+#[cfg(target_os = "linux")] #[path = "pc/linuxhelp.rs"] mod linuxhelp; // the recording program or shortcuts missing: told once, `--save`
+#[cfg(target_os = "linux")] #[path = "pc/linux.rs"] mod linux; // ffmpeg lookup, Trash fallback, DnD tip, Flatpak first start, menu entry, pickers
+// settings/ - the Settings pages, what their buttons do and the dialogs' logic
+#[path = "settings/clipsdir.rs"] mod clipsdir;
+#[path = "settings/add_app.rs"] mod add_app; // Settings > Audio > Add an app: its texts, rows and answers (dialogs in lib_set.rs)
+#[path = "settings/add_game.rs"] mod add_game; // Settings > Games > Add a game: the pick list and answers (dialogs in lib_set.rs)
+#[path = "settings/lib_set.rs"] mod lib_set;
+#[path = "settings/voicetest.rs"] mod voicetest; // Settings > Hotkeys > Echo Clip It: the Test button
+#[path = "settings/lib_color.rs"] mod lib_color;
+#[path = "settings/settings.rs"] mod settings;
+#[path = "settings/monlist.rs"] mod monlist; // Settings' list of monitors
+#[path = "settings/sound_devs.rs"] mod sound_devs; // 10 Dec 2026: the output devices sound is recorded from (GitHub #6)
+#[path = "settings/bitratehint.rs"] mod bitratehint; // 8 Dec 2026: Settings > Quality's bitrate line (clean from about N Mbps, a warning below)
+#[path = "settings/rowfit.rs"] mod rowfit; // how many clips fit in a row
+// player/ - playing one clip: the video, seek strip, speed, zoom, trim, sound tracks, save a copy or a GIF
+#[cfg(target_os = "linux")] #[path = "player/moretls.rs"] mod moretls; // the player next to NVIDIA's driver
+#[path = "player/mpv.rs"] mod mpv;
+#[path = "player/mpv_watch.rs"] mod mpv_watch;
+#[path = "player/osd.rs"] mod osd;
+#[path = "player/pl_actions.rs"] mod pl_actions;
+#[path = "player/trim_join.rs"] mod trim_join; // a trim between two keyframes, quick and with nothing left over
+#[path = "player/pl_cuts.rs"] mod pl_cuts; // 9 Nov: cut out parts on the player's strip (Shift+drag, X)
+#[path = "player/speed.rs"] mod speed; // 2 Dec 2026: the SPEED menu's ticks and typed values
+#[path = "player/pl_clock.rs"] mod pl_clock;
+#[path = "player/pl_seek.rs"] mod pl_seek; // 10 Nov: paced, non-blocking seeks while dragging on the strip / the trim ends
+#[path = "player/sheet_tiles.rs"] mod sheet_tiles; // 11 Nov 2026: the player's seek pictures as 60 small images (the whole sheet per picture = ~400 MB VRAM)
+#[path = "player/firstpic.rs"] mod firstpic; // the first picture of a clip: slow, or doesn't this way of drawing work here
+#[path = "player/pl_zoom.rs"] mod pl_zoom;
+#[path = "player/sheets.rs"] mod sheets;
+#[path = "player/keys.rs"] mod keys; // keys on clips: noting (echo-core keytrail), saving, what's down at a moment
+#[path = "player/pl_tracks.rs"] mod pl_tracks; // Trim > Audio: the clip's sounds one by one
+#[cfg(windows)] #[path = "player/winvideo.rs"] mod winvideo;
+// cloud/ - Echo Cloud and your own clouds: share links, downloads, the plan, signing in
+#[path = "cloud/cloudtext.rs"] mod cloudtext;
+#[path = "cloud/discord_signin.rs"] mod discord_signin;
+#[path = "cloud/web_hand.rs"] mod web_hand; // 3 Dec 2026: open echoclip.link pages signed in (one-time code)
+#[path = "cloud/cloud.rs"] mod cloud;
+#[path = "cloud/ec_plan.rs"] mod ec_plan;
+#[path = "cloud/link_gate.rs"] mod link_gate;
+#[path = "cloud/cloud_bin.rs"] mod cloud_bin;
+#[path = "cloud/cloud_live.rs"] mod cloud_live; // cloud player overlay, background upload progress, space warnings
+#[path = "cloud/game_sync.rs"] mod game_sync; // 12 Nov 2026: cloud-games - game folders + icons with clips in Echo Cloud show on every PC of the account
+#[path = "cloud/clip_thumbs.rs"] mod clip_thumbs; // 12 Nov 2026: cloud-only clips show their real card picture (kept on the Echo Cloud account)
+#[path = "cloud/dl_smooth.rs"] mod dl_smooth; // 10 Nov: cloud download bars move evenly (rclone hands bytes over in 1 MiB lumps)
+#[path = "cloud/site_names.rs"] mod site_names; // a clip renamed on echoclip.link gets that name here too
 pub use folders::{open_folder, show_in_folder};
-mod gamecheck;
-mod lib_bar; // the clips list's scrollbar
-mod ed_keys; // keys on clips in the editor and its exports
-mod ed_cam; mod ed_place; mod ed_vertical; // 9:16: the webcam from the clip's picture on top, and the side panel's part
-mod ed_montage; // Quick montage: a few seconds of each picked clip
-mod ed_boxes; // 16 Dec 2026: the export's blur boxes go before the zoom, as the preview
-mod ed_detach;
-mod ed_srcpics; // 16 Dec 2026: timeline pictures for pieces from another file
-mod ed_library; // 16 Dec 2026: Edit together + Media's list of your clips
-mod ed_burst; // one undo step per slider drag or typing burst
-mod ed_session; // 15 Dec 2026: one editor export at a time; its end closes only its own session
-mod ed_snap; // 6 Dec 2026: editor stage - snap guides and the Centre buttons
-mod ed_tracks; // 7 Dec 2026: editor export keeps the separate sound tracks; MP4 sound-track count
-mod ed_play; // 6 Dec 2026: editor play head - Space no longer jumps to the end, drags seek without lag
-mod ed_lanes; // 6 Dec 2026: editor lanes - empty video lanes, drop a piece in any lane, boxes in the text lanes
-mod ed_clipboard; // editor Ctrl+C / Ctrl+V of texts, captions, boxes and layers
-mod ed_capmove; // 3 Dec 2026: captions list - drag a caption to another place in the order
-mod ed_textbmp; // 3 Dec 2026: editor texts over pasted pictures / layers in the preview
-mod discord_signin;
-mod web_hand; // 3 Dec 2026: open echoclip.link pages signed in (one-time code)
-mod editor;
-mod ed_bench; // 11 Nov 2026: test hook ECHO_TL_BENCH - timeline scrolling, measured
-mod edui;
-mod library;
-mod lib_cards;
-mod navstep; // where somebody has been, for the mouse's back and forward buttons
-mod navlight; // the colours of the light on the sidebar's open row
-mod lib_del; // Echo's delete dialogs + progress
-mod lib_prefs; // remembered sort / view / filters, "Longest" probes lengths
-mod lib_thumbs; // 10 Nov: card pictures that were never made (black card)
-mod lib_merge; // folder right-click "Merge into …"
-mod diskwatch; // room on the buffer / clips drive (warning on the status card)
-mod drop; // drag and drop files onto the window (import / editor)
-mod pcstart; // Start with your PC, on for new installs
-mod oldicon; // Windows' own copy of Echo's icon, after a new picture
-mod copy_home; // Home's Copy for Discord fits Discord
-mod clipcheck; // the first clip after an update is looked at once
-mod dayone; // do new people keep Echo, do clips save: three totals
-mod firststart; // the recorder's first start failed: tried again quietly
-mod firstday; // what a new player is told until their first clip
-mod paste; // Ctrl+V in the editor: pictures and files from the clipboard
-#[cfg(target_os = "linux")]
-mod wl_dnd; // drag and drop on Linux Wayland (winit 0.30 has none there): feeds drop.rs
-mod lib_shots;
-mod lib_import;
-mod tidy; // clips saved twice and very short ones, for the Storage window
-mod add_app; // Settings > Audio > Add an app: its texts, rows and answers (dialogs in lib_set.rs)
-mod add_game; // Settings > Games > Add a game: the pick list and answers (dialogs in lib_set.rs)
-mod hk_len; // 29 Nov 2026: "Custom…" clip length for a hotkey (90, 1:30, 1m 30s)
-mod storage; // 29 Nov 2026: the Storage window - This PC + the places row (Echo Cloud's list is in cloud.rs)
-mod space_find; // its games on the left and its search
-mod space_pics; // its pictures: only for the rows in sight
-mod cleanup; // what can go in Echo Cloud's Manage space, and which clip an edit was made from
-mod lib_pick;
-mod lib_sound;
-mod lib_net;
-mod netget; mod updget;
-mod lib_set;
-mod cloud;
-mod community;
-mod ec_plan;
-mod home_play;
-mod link_gate;
-mod idle_rule;
-mod cloud_bin;
-mod cloud_live; // cloud player overlay, background upload progress, space warnings
-mod setup;
-mod tour; // "Show me around"
-mod voicetest; // Settings > Hotkeys > Echo Clip It: the Test button
-mod lib_color;
-mod lib_fx; // Settings > Appearance > Background effect
-mod file_name; // a clip's new name as a file name (quotes become curly ones)
-mod badge_when; // the date line over a profile badge
-mod lib_badges; // a profile's badges as the server sends them
-mod lib_profile; // Settings > Echo Profile editing
-mod page_acts; // what a press on a person's page does, its pictures
-mod getclip; // a clip from the Community page into the Downloads folder
-mod page_glow; // the light around a page's boxes
-mod page_song; // the song on a person's page
-mod page_vid; // a page's one moving picture
-mod pagelook; // a person's page: the server's list, checked
-mod lib_profile_look; // a person's wall, their small card, the moderation window
-mod profile_look; // the colours at the top of a profile (no window code)
-mod mpv;
-mod mpv_watch;
-mod osd;
-mod pl_media;
-mod blur_gpu; // editor blur boxes in the preview, as a GPU shader
-mod pl_layer; // editor video layers (PiP) in the preview
-mod pl_sticker;
-mod pl_actions; mod clip_work;
-mod ed_sound; // how loud a clip's tracks are, kept
-mod trim_join; // a trim between two keyframes, quick and with nothing left over
-mod pl_cuts; // 9 Nov: cut out parts on the player's strip (Shift+drag, X)
-mod speed; // 2 Dec 2026: the SPEED menu's ticks and typed values
-mod pl_clock;
-mod pl_seek; // 10 Nov: paced, non-blocking seeks while dragging on the strip / the trim ends
-mod perf; // 9 Nov: memory / CPU averages for the admin panel (sent with the update check)
-mod gpuload; // how busy Echo keeps the graphics card, for the log
-mod gpumem; // 12 Nov 2026: Echo's graphics-card memory for those numbers (Windows)
-mod game_sync; // 12 Nov 2026: cloud-games - game folders + icons with clips in Echo Cloud show on every PC of the account
-mod clip_thumbs; // 12 Nov 2026: cloud-only clips show their real card picture (kept on the Echo Cloud account)
-mod specs; // 10 Nov: the PC's hardware model names + recording settings, sent with those numbers
-mod hover_vid; // 9 Nov: card hover preview = the real clip (was a flipbook)
-mod discord; // 9 Nov: Echo's Discord status ("Playing Echo")
-mod gamepic; // 26 Dec: the game's icon in it
-mod foldicon; // which picture a folder has
-mod dragbox; // dragging a box over the clips picks them
-mod steampic; // a game's icon from Steam
-mod idle; // 9 Nov: efficiency mode for the UI side while hidden in the tray
-mod memtrim; // 11 Nov 2026: trim memory again when it grows while hidden (recorder restarts touch driver set-up memory)
-mod sheet_tiles; // 11 Nov 2026: the player's seek pictures as 60 small images (the whole sheet per picture = ~400 MB VRAM)
-mod firstpic; // the first picture of a clip: slow, or doesn't this way of drawing work here
-mod focus; //keys go back after a rename / overlay / dialog closes
-mod home_inbox; // 11 Nov 2026: Home "Inbox" - the clip on show (new ones first), pager, details, Your games
-mod hdr_home; // 10 Nov: header chips (KDE keys), "On this day" + milestones, Record button, error toasts -> log
+// library/ - the Library: the list of clips and its cards, folders, search, delete, small pictures
+#[path = "library/lib_bar.rs"] mod lib_bar; // the clips list's scrollbar
+#[path = "library/library.rs"] mod library;
+#[path = "library/lib_cards.rs"] mod lib_cards;
+#[path = "library/navlight.rs"] mod navlight; // the colours of the light on the sidebar's open row
+#[path = "library/lib_del.rs"] mod lib_del; // Echo's delete dialogs + progress
+#[path = "library/lib_prefs.rs"] mod lib_prefs; // remembered sort / view / filters, "Longest" probes lengths
+#[path = "library/lib_thumbs.rs"] mod lib_thumbs; // 10 Nov: card pictures that were never made (black card)
+#[path = "library/lib_merge.rs"] mod lib_merge; // folder right-click "Merge into …"
+#[path = "library/lib_shots.rs"] mod lib_shots;
+#[path = "library/file_name.rs"] mod file_name; // a clip's new name as a file name (quotes become curly ones)
+#[path = "library/clip_work.rs"] mod clip_work;
+#[path = "library/hover_vid.rs"] mod hover_vid; // 9 Nov: card hover preview = the real clip (was a flipbook)
+#[path = "library/foldicon.rs"] mod foldicon; // which picture a folder has
+#[path = "library/dragbox.rs"] mod dragbox; // dragging a box over the clips picks them
+#[path = "library/steampic.rs"] mod steampic; // a game's icon from Steam
+#[path = "library/diskscan.rs"] mod diskscan; // what the library reads from the clips folder
+#[path = "library/bgwork.rs"] mod bgwork; //, blocking work moved off the UI thread
+#[path = "library/undo.rs"] mod undo; // 2.0.2: Undo on the notes (deleted clips back from the Trash, moved clips back)
+// discord/ - Discord: copies small enough to send there, and Playing Echo with the game's icon
+#[path = "discord/copy_home.rs"] mod copy_home; // Home's Copy for Discord fits Discord
+#[path = "discord/discord.rs"] mod discord; // 9 Nov: Echo's Discord status ("Playing Echo")
+#[path = "discord/gamepic.rs"] mod gamepic; // 26 Dec: the game's icon in it
+#[path = "discord/copy.rs"] mod copy;
+#[path = "discord/copynote.rs"] mod copynote; // says what a size-fitted copy gave up to fit
+// community/ - the Community pages: the feed, one clip with comments, search, posting, moderation
+#[path = "community/community.rs"] mod community;
+#[path = "community/getclip.rs"] mod getclip; // a clip from the Community page into the Downloads folder
+// home/ - the Home page: the clip on show, the new ones, On this day
+#[path = "home/home_play.rs"] mod home_play;
+#[path = "home/home_inbox.rs"] mod home_inbox; // 11 Nov 2026: Home "Inbox" - the clip on show (new ones first), pager, details, Your games
+#[path = "home/hdr_home.rs"] mod hdr_home; // 10 Nov: header chips (KDE keys), "On this day" + milestones, Record button, error toasts -> log
+// profile/ - Echo Profile and people's pages: badges, boxes, the wall, the song, the background
+#[path = "profile/badge_when.rs"] mod badge_when; // the date line over a profile badge
+#[path = "profile/lib_badges.rs"] mod lib_badges; // a profile's badges as the server sends them
+#[path = "profile/lib_profile.rs"] mod lib_profile; // Settings > Echo Profile editing
+#[path = "profile/page_acts.rs"] mod page_acts; // what a press on a person's page does, its pictures
+#[path = "profile/page_glow.rs"] mod page_glow; // the light around a page's boxes
+#[path = "profile/page_song.rs"] mod page_song; // the song on a person's page
+#[path = "profile/page_vid.rs"] mod page_vid; // a page's one moving picture
+#[path = "profile/pagelook.rs"] mod pagelook; // a person's page: the server's list, checked
+#[path = "profile/lib_profile_look.rs"] mod lib_profile_look; // a person's wall, their small card, the moderation window
+#[path = "profile/profile_look.rs"] mod profile_look; // the colours at the top of a profile (no window code)
 
 thread_local! {
     /// Echo's window is the one in front (winit Focused) - hover previews only then
     static WIN_FOCUSED: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
 }
-mod copy;
-mod copynote; // says what a size-fitted copy gave up to fit
-mod dl_smooth; // 10 Nov: cloud download bars move evenly (rclone hands bytes over in 1 MiB lumps)
-mod autoupd;
-mod diskscan; // what the library reads from the clips folder
-mod bgwork; //, blocking work moved off the UI thread
 // Echo's real recorder (echo-core), in-game popup, tray
-mod headset; // a Bluetooth headset in call quality, told once
-mod onlywin; // "Only the game window": the desktop stays out
-mod noscreen; // 21 Dec 2026: Linux, no screen to record yet - try again quietly
-mod rec_core;
-mod whynot; // why nothing is being recorded, for the save key, Record and the status card
-mod admintask; // Windows: the task that starts Echo as administrator, in full
-#[cfg(any(target_os = "linux", test))]
-mod startentry; // Linux: whose autostart entry is it?
-mod recswitches; // the recorder's copies of the server's switches
-mod recend; // Linux: gpu-screen-recorder ended by itself, and the "recording with your processor" texts
-mod autorec; // Record whole games: starts with a game, saves when it closes
-mod site_names; // a clip renamed on echoclip.link gets that name here too
-mod showkey; // 2.0.2: Show / hide Echo hotkey (tray <-> in front, over a game)
-mod ownkeys; // 13 Nov 2026: hotkeys pressed inside Echo's own window (the keyboard hook misses those)
-mod errsend; // a serious error, told to echoclip.link in one short line
-mod titlebar;
-mod windrop; // files dropped on Echo while it runs as administrator
-mod adminrun; // Windows: Settings > App Settings > Run as administrator (keys reach games that run as admin)
-mod pl_zoom;
-mod popup;
-mod notice; // what the popup says when things come close together: one card, counted
-mod uiscale; // 11 Nov 2026: 1080p / 1440p look the same (Echo's own size on top of the system's scale)
-mod uizoom; // 23 Dec 2026: Ctrl and + / - change that size
-mod tray;
-#[cfg(target_os = "linux")]
-mod linuxhelp; // the recording program or shortcuts missing: told once, `--save`
-#[cfg(target_os = "linux")]
-mod linux; // ffmpeg lookup, Trash fallback, DnD tip, Flatpak first start, menu entry, pickers
-mod settings; mod monlist; // Settings' list of monitors
-mod sound_devs; // 10 Dec 2026: the output devices sound is recorded from (GitHub #6)
-mod sheets;
-mod undo; // 2.0.2: Undo on the notes (deleted clips back from the Trash, moved clips back)
-mod bitratehint; // 8 Dec 2026: Settings > Quality's bitrate line (clean from about N Mbps, a warning below)
-mod notes; // 2.0.2: the notes at the bottom (kinds, Undo, finished-job buttons, speed + time left)
-mod over; // menus over the video, clicks that close a menu and go on
-mod deaths; // 21 Dec 2026: where you died (CS2, Dota 2), red marks next to the bookmarks
-mod keys; // keys on clips: noting (echo-core keytrail), saving, what's down at a moment
-mod goodbye; // the uninstaller asks why
-mod rowfit; // how many clips fit in a row
-mod pl_tracks; // Trim > Audio: the clip's sounds one by one
-mod crashback; // Echo starts again by itself after a crash
-mod crashmark; // 7 Dec 2026: a crash is counted in the next update check; server off-switches
-mod saveprog; // 7 Dec 2026: the long recording's "Saving recording…" card with its progress
-#[cfg(windows)]
-mod winvideo;
-#[cfg(windows)]
-mod menuwin; // 11 Nov 2026: menus over the live video in a click-through window of their own
 
 use slint::{ComponentHandle, GraphicsAPI, Model, ModelRc, RenderingState, Rgb8Pixel, SharedPixelBuffer, SharedString, VecModel};
 use std::cell::{Cell, RefCell};
@@ -625,6 +647,7 @@ fn apply_theme(a: &AppWindow, st: &settings::Store) {
     t.set_muted(p.muted);
     t.set_dim(p.dim);
     t.set_accent(p.accent);
+    lib_color::buttons(&t, &p);
     t.set_accent2(p.accent2);
     t.set_hi(p.hi);
     t.set_g0(p.grad[0]);
@@ -878,6 +901,8 @@ fn unhandled(what: &str) {
 fn main() {
     #[cfg(target_os = "linux")]
     linux::answer_selftest(); // before early_env (linux.rs)
+    // Windows: this Echo only records the second monitor. Before `early`, or it would undo an update that is just changing Echo's files
+    if echo_core::recorder::secondcap::helper() { return; }
     if goodbye::wanted() {
         return goodbye::run();
     }

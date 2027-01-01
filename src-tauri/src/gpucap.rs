@@ -1779,6 +1779,7 @@ impl Encoder {
             mft.ProcessMessage(MFT_MESSAGE_NOTIFY_START_OF_STREAM, 0).map_err(e("START_OF_STREAM"))?;
             // (the dark-scene cap changes the max QP: not with a recording's own rate control)
             let max_qp = own.is_none() && api.as_ref().map_or(false, |a| a.IsSupported(&CODECAPI_AVEncVideoMaxQP).is_ok());
+            crate::encsteps::ready();
             Ok(Encoder { end, mft, api, events, _mgr: mgr, mean_bps: avg_target, max_qp })
         }
     }
@@ -1788,13 +1789,13 @@ impl Encoder {
         if qp != 51 && TEST_REFUSE_MAX_QP.load(Ordering::Relaxed) {
             return false;
         }
-        self.api.as_ref().map_or(false, |a| unsafe { a.SetValue(&CODECAPI_AVEncVideoMaxQP, &VARIANT::from(qp)).is_ok() }) // SAFETY: SetValue on the encoder's own ICodecAPI.
+        crate::encsteps::change(|| self.api.as_ref().map_or(false, |a| unsafe { a.SetValue(&CODECAPI_AVEncVideoMaxQP, &VARIANT::from(qp)).is_ok() })) // SAFETY: SetValue on the encoder's own ICodecAPI.
     }
 
     /// Ask for an IDR frame (segments can only be cut on keyframes).
     fn force_key(&self) {
         if let Some(api) = &self.api {
-            unsafe { set_codec(api, &CODECAPI_AVEncVideoForceKeyFrame, 1) }; // SAFETY: the encoder's own ICodecAPI.
+            crate::encsteps::change(|| unsafe { set_codec(api, &CODECAPI_AVEncVideoForceKeyFrame, 1) }); // SAFETY: the encoder's own ICodecAPI.
         }
     }
 

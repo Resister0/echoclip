@@ -89,7 +89,7 @@
 "3117b8994a": "gpu-screen-recorder",
 "32aeca380a": "<span>© 2026 EchoClip · kortweg \"Echo\" · Open source (GPL-3.0)</span>\n<span>Discord, Medal, Windows en andere productnamen zijn van hun eigenaars. EchoClip heeft geen band met hen.</span>",
 "332b9002c5": "Linux en Steam Deck",
-"3363b06774": "Zelfde pc (Ryzen 7 9800X3D, Radeon RX 9070 XT, 32 GB), FiveM aan, beide apps met hun replay buffer aan, 60 seconden, 9 november 2026. Geheugen is de privéwerkset van alle processen van de app in Taakbeheer, inclusief de encoder; CPU is het aandeel van de hele processor. De encoder van Medal draait als eigen proces (<a href=\"/medalencoder-exe\">MedalEncoder.exe</a>), dus de regel van Medal zelf kan in Taakbeheer 0 % tonen. Jouw cijfers hangen af van je pc en instellingen.",
+"ffa208c6da": "Zelfde pc (Ryzen 7 9800X3D, Radeon RX 9070 XT, 32 GB), FiveM aan, beide apps met hun replay buffer aan, 60 seconden, 9 november 2026. Geheugen is de privéwerkset van alle processen van de app in Taakbeheer, inclusief de encoder; CPU is het aandeel van de hele processor. De encoder van Medal draait als eigen proces (<a href=\"/medalencoder-exe\">MedalEncoder.exe</a>), dus de regel van Medal zelf kan in Taakbeheer 0 % tonen. Jouw cijfers hangen af van je pc en instellingen.",
 "336bea00f4": "<span class=\"t-label\">Delen</span><a href=\"/#share\">Kopiëren voor Discord</a><a href=\"/features#sharing\">Deellinks</a>",
 "34460dab1a": "<a href=\"/features\">Functies</a>",
 "349cb548df": "<img alt=\"\" height=\"20\" loading=\"lazy\" src=\"/img/app/game-cs.webp\" width=\"20\"/>Counter-Strike 2<em>2</em>",
@@ -209,7 +209,7 @@
 "74e1e92917": "EchoClip downloaden",
 "750cd25ab4": "Vrienden hebben geen app of account nodig",
 "753a22b2eb": "Meldingen",
-"755701d21e": "Ga met je muis over een clip om de knoppen te zien, net als in Echo: Kopiëren kiest een grootte die op Discord past, de wolkknop maakt een deellink. De pagina Editor en de Instellingen gaan ook open. <a class=\"ec-link-ink\" href=\"/screenshots/library.webp?v=6\">Open de volledige schermafbeelding</a>.",
+"4bce9155fd": "Ga met je muis over een clip om de knoppen te zien, net als in Echo: Kopiëren kiest een grootte die op Discord past, de wolkknop maakt een deellink. De pagina Editor en de Instellingen gaan ook open. <a class=\"ec-link-ink\" href=\"/screenshots/library.webp?v=7\">Open de volledige schermafbeelding</a>.",
 "7565b3d04a": "<a class=\"btn btn--primary primary\" href=\"#options\">Bekijk de opties</a>\n<a class=\"btn btn--secondary\" href=\"#pick\">Welke kies je</a>",
 "756c0493b0": "<b>Windows:</b> Windows 10 (versie 1903 of nieuwer) of Windows 11, 64-bits, en een videokaart met een video-encoder: vrijwel elke NVIDIA-, AMD- of Intel-GPU van de laatste acht jaar. <b>Linux:</b> een huidige 64-bits distributie; voor volledige compatibiliteit nieuwer dan Ubuntu 22.04. De Flatpak heeft alles bij zich; de AppImage gebruikt gpu-screen-recorder en ffmpeg van je systeem. De replay buffer heeft wat schijfruimte nodig: ongeveer 2 GB voor 10 minuten in de standaardkwaliteit.",
 "75f298b1d5": "<a href=\"/guidelines\">Richtlijnen</a>",
@@ -378,7 +378,7 @@
 "d52345c45b": "250 GB nemen",
 "d52799ed20": "<span role=\"rowheader\">CPU tijdens het opnemen (zelfde test-pc)</span><span role=\"cell\">~0.6 %</span><span role=\"cell\">~1.2 %</span>",
 "d628c09b4a": "EchoClip downloaden - gratis game clips opnemen op Windows en Linux",
-"d6caa244d7": "Zelfde pc (Ryzen 7 9800X3D, Radeon RX 9070 XT, 32 GB), FiveM aan, beide apps met hun replay buffer aan, 60 seconden, 9 november 2026. Geheugen is de privéwerkset van alle processen van de app in Taakbeheer, inclusief de encoder. Jouw cijfers zullen anders zijn.",
+"2d3b1e2793": "Zelfde pc (Ryzen 7 9800X3D, Radeon RX 9070 XT, 32 GB), FiveM aan, beide apps met hun replay buffer aan, 60 seconden, 9 november 2026. Geheugen is de privéwerkset van alle processen van de app in Taakbeheer, inclusief de encoder. Jouw cijfers kunnen anders zijn.",
 "d6f405967e": "<a aria-current=\"page\" class=\"nav__link\" href=\"/pricing\">Steun Echo</a>",
 "d6fbc9d2bd": "Importeren",
 "d8522f9c1f": "<b>Outplayed: 12 clips (1.4 GB)</b><small>Videos\\Overwolf\\Outplayed</small>",
@@ -459,5 +459,6 @@
 "ff663b416e": "Clips op al je pc's",
 "ff66783ed9": "<b>Echo Cloud</b>\n<small>Aanmelden met je e-mailadres</small>",
 "ff945ccfc0": "Op de Echo-Discord: daar is een hulpforum, een plek voor ideeën en een kanaal voor nieuwe versies. In Echo geeft Instellingen → Help → Logbestand verzenden je een link om daar te plakken, zodat problemen snel gevonden worden.",
-"ffd8e3bf99": "Deellinks die gewoon in Discord spelen"
+"ffd8e3bf99": "Deellinks die gewoon in Discord spelen",
+"9367a1fb46": "Trailer bekijken"
 }

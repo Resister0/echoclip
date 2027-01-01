@@ -1,6 +1,6 @@
 // A person's page in Echo: the same list of parts the website draws (cloud/src/profilelist.js), each kind with its own
 // drawing here. What stands on the page, the order, the colours and the sizes come from the server, so a change there shows
-// here without a new Echo. src/lib_profile.rs (mod page) fetches it and hands it over, src/pagelook.rs checks every value first.
+// here without a new Echo. src/profile/lib_profile.rs (mod page) fetches it and hands it over, src/profile/pagelook.rs checks every value first.
 // This file has the data and the small pieces; ui/page_view.slint puts them together.
 import { T, Icon, Ic } from "theme.slint";
 import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
@@ -47,7 +47,7 @@ export global Pg {
     in property <bool> open;
     in property <string> state;          // "loading" / "ready" / "error"
     in property <string> err;
-    in-out property <int> take-keys;     // one more = the page gets the keyboard (src/focus.rs, after a dialog)
+    in-out property <int> take-keys;     // one more = the page gets the keyboard (src/window/focus.rs, after a dialog)
     in property <bool> live;             // the window is in front and nothing is played: things may move
     in property <[PgPic]> pics;          // every picture of the page; the parts name theirs by its place here
     in property <PgLook> look;
@@ -75,7 +75,7 @@ export global Pg {
     in property <float> song-part;
     in property <int> song-vol: 60;      // 0 to 100, the same on every page
     // the clips
-    in property <[PgClip]> clips;        // every row the page has, the ones of another game too (src/page_acts/flow.rs)
+    in property <[PgClip]> clips;        // every row the page has, the ones of another game too (src/profile/flow.rs)
     in property <int> clips-shown;
     in-out property <bool> flow;         // the clips are on their way to another place
     in property <[PgGame]> games;
@@ -100,9 +100,9 @@ export global Pg {
     callback act(string, string);
     // a picture came near the window or left it again
     callback want(int, bool);
-    // the light around a box: a blur and a corner in px (src/page_glow.rs)
-    pure callback light(float, float) -> image;
-    in property <image> spot;            // a soft round light, for the banner
+    // the light around a box: a blur, a corner in px and its colour (src/profile/page_glow.rs: never `colorize`)
+    pure callback light(float, float, color) -> image;
+    pure callback spot(color) -> image;  // a soft round light, for the banner
     // the words under a number: the page's list only names them
     pure public function word(k: string) -> string {
         return k == "view" ? Tr.t("view") : k == "views" ? Tr.t("views") : k == "like" ? Tr.t("like") : k == "likes" ? Tr.t("likes")
@@ -232,8 +232,7 @@ export component PgLight inherits Rectangle {
         y: -root.out;
         width: root.width + 2 * root.out;
         height: root.height + 2 * root.out;
-        source: Pg.light(root.blur / 1px, root.r / 1px);
-        colorize: root.c;
+        source: Pg.light(root.blur / 1px, root.r / 1px, root.c);
     }
 }
 

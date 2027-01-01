@@ -32,7 +32,7 @@ header .bar>.ac{margin-left:auto}header .bar>.top+.ac{margin-left:8px}@media(max
 .ac :focus-visible{outline:2px solid #a996ff;outline-offset:2px}
 .fnote{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:70;width:min(560px,calc(100vw - 32px));display:flex;gap:16px;align-items:flex-start;padding:18px 18px 18px 22px;border-radius:20px;border:1px solid #ffffff24;background:#18181b;box-shadow:0 18px 50px #000a;color:#efefef;font:15px/1.5 "Host Grotesk",system-ui,sans-serif;text-align:left}
 .fnote b{display:block;font-size:16px;font-weight:500;margin-bottom:2px}.fnote p{margin:0;color:#c4c4c4}.fnote span>div{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
-.fnote a.go{display:inline-flex;align-items:center;text-decoration:none}.fnote .go{min-height:40px;padding:0 18px;border-radius:99px;border:0;background:#6a4cf5;color:#fff;font:inherit;font-weight:500;cursor:pointer}.fnote .go:hover{background:#7c5cff}
+.fnote a.go{display:inline-flex;align-items:center;text-decoration:none}.fnote .go{min-height:40px;padding:0 18px;border-radius:99px;border:0;background:#4c57f6;color:#fff;font:inherit;font-weight:500;cursor:pointer}.fnote .go:hover{background:#5c66f7}
 .fnote .x{flex:none;width:36px;height:36px;margin:-6px -6px 0 auto;border-radius:50%;border:0;background:none;color:#c4c4c4;cursor:pointer;display:grid;place-items:center}.fnote .x:hover{background:#ffffff14;color:#efefef}
 .fnote svg{width:18px;height:18px;stroke:currentColor;stroke-width:2;fill:none;stroke-linecap:round}.fnote :focus-visible{outline:2px solid #a996ff;outline-offset:2px}`;
   document.head.append(css);

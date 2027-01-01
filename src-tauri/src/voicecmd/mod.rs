@@ -10,14 +10,15 @@
 //! the language's localized phrase) fires the callback. Everything stays on this PC.
 //!
 //! Split across child modules: `listen` (20 ms frames, 16 kHz resample, VAD), `hear` (whisper -> command),
-//! `test` (Settings > Test Echo Clip It), `mic` (own mic capture), `matcher` and `fold` (command phrases in the
-//! 21 languages).
+//! `test` (Settings > Test Echo Clip It), `mic` (own mic capture), `phrases` (the list in Settings and which one was
+//! said), `matcher` and `fold` (Echo's own phrases in the 21 languages).
 
 mod fold;
 mod hear;
 mod listen;
 mod matcher;
 mod mic;
+mod phrases;
 mod test;
 
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -29,7 +30,8 @@ use listen::{listen_loop, push_mono, Listen};
 use mic::mic_loop;
 
 pub use matcher::{clip_command, is_clip_command};
-pub use test::{test_cancel, test_start, test_take};
+pub use phrases::{check, list, said, No, VoicePhrase, MOST};
+pub use test::{level, test_cancel, test_session, test_start, test_take};
 
 /// on / off (Settings > Hotkeys > Echo Clip It)
 static ON: AtomicBool = AtomicBool::new(false);
@@ -41,8 +43,10 @@ static RATE: AtomicU32 = AtomicU32::new(0);
 static LISTEN: Mutex<Option<Listen>> = Mutex::new(None);
 /// mono 32-bit mic samples not looked at yet (capped at 4 s)
 static INPUT: Mutex<Vec<f32>> = Mutex::new(Vec::new());
-/// the action for a matched command (saving a clip, set by rec_core::start_hotkeys)
-static CALLBACK: OnceLock<Box<dyn Fn() + Send + Sync>> = OnceLock::new();
+/// the phrases that save a clip (Settings > Hotkeys > Voice; empty = the ones Echo comes with)
+static PHRASES: Mutex<Vec<VoicePhrase>> = Mutex::new(Vec::new());
+/// the action for a matched command (saving a clip, set by rec_core::start_hotkeys); gets the phrase's seconds, 0 = the first clip key's
+static CALLBACK: OnceLock<Box<dyn Fn(u32) + Send + Sync>> = OnceLock::new();
 /// the newest finished utterance waiting for whisper: an older one whisper hasn't started yet is replaced, so
 /// talking never piles up work
 struct Pending {
@@ -61,7 +65,7 @@ static PREPARING: AtomicBool = AtomicBool::new(false);
 static LAST_FIRE: Mutex<Option<Instant>> = Mutex::new(None);
 
 /// the clip-saving action, registered once at start
-pub fn on_command(cb: Box<dyn Fn() + Send + Sync>) {
+pub fn on_command(cb: Box<dyn Fn(u32) + Send + Sync>) {
     let _ = CALLBACK.set(cb);
 }
 
@@ -73,7 +77,7 @@ static OWN_MIC_ON: AtomicBool = AtomicBool::new(false);
 
 /// listening for the switch, or for a test while the switch is off
 fn active() -> bool {
-    ON.load(Ordering::Relaxed) || test::TESTING.load(Ordering::Relaxed)
+    ON.load(Ordering::Relaxed) || test::TESTING.load(Ordering::Relaxed) || test::SESSION.load(Ordering::Relaxed)
 }
 
 /// blocks an off worker without polling until the switch or a test turns on
@@ -133,7 +137,8 @@ pub fn set_lang(lang: &str) {
 /// or go quiet. Called whenever the settings change (rec_core::register_hotkeys). `mic_name` is the microphone chosen
 /// in Settings ("" = system default); the switch no longer depends on the mic being recorded in clips. `lang` is
 /// Echo's UI language ("" / unknown = English): it picks the speech model and the localized command phrase.
-pub fn configure(on: bool, mic_name: &str, lang: &str) {
+pub fn configure(on: bool, mic_name: &str, lang: &str, phrases: &[VoicePhrase]) {
+    *PHRASES.lock().unwrap_or_else(|e| e.into_inner()) = phrases.to_vec();
     *MIC_NAME.lock().unwrap_or_else(|e| e.into_inner()) = mic_name.to_string();
     ON.store(on, Ordering::Relaxed);
     if on {
@@ -175,7 +180,7 @@ fn ensure_started() {
     }
 }
 
-fn fire() {
+fn fire(seconds: u32) {
     if !ON.load(Ordering::Relaxed) {
         return;
     }
@@ -187,7 +192,7 @@ fn fire() {
     drop(last);
     crate::recorder::log_line("voice: heard the clip command - saving a clip");
     if let Some(cb) = CALLBACK.get() {
-        cb();
+        cb(seconds);
     }
 }
 
@@ -311,7 +316,7 @@ mod state_tests {
             Some(Listen { rate: 48000, pending: vec![0.1; 480], ..Default::default() });
         *INPUT.lock().unwrap_or_else(|e| e.into_inner()) = vec![0.2; 8];
         *PENDING.lock().unwrap_or_else(|e| e.into_inner()) = Some(Pending { pcm: vec![3], test: None });
-        configure(false, "USB Mic", "es");
+        configure(false, "USB Mic", "es", &[]);
         assert_eq!(*MIC_NAME.lock().unwrap_or_else(|e| e.into_inner()), "USB Mic");
         assert!(INPUT.lock().unwrap_or_else(|e| e.into_inner()).is_empty());
         assert!(PENDING.lock().unwrap_or_else(|e| e.into_inner()).is_none());
@@ -323,7 +328,7 @@ mod state_tests {
         }
         // another language changed through configure(false) also clears
         *PENDING.lock().unwrap_or_else(|e| e.into_inner()) = Some(Pending { pcm: vec![4], test: None });
-        configure(false, "USB Mic", "fr");
+        configure(false, "USB Mic", "fr", &[]);
         assert_eq!(lang_now(), "fr");
         assert!(PENDING.lock().unwrap_or_else(|e| e.into_inner()).is_none());
 

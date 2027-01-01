@@ -4,6 +4,9 @@
 //! and leaves Intel graphics alone. Windows may refuse either without administrator rights; the log says what it
 //! allowed. Done once per process.
 
+/// the Echo that records the second monitor stays behind the game and the first one (recorder/secondcap.rs)
+pub static LOW: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 #[cfg_attr(not(windows), allow(dead_code))]
 /// the log line for what Windows said: `class` = the class that worked (None = none did), `thread` = the device's result
 pub fn text(class: Option<&str>, thread_ok: bool) -> String {
@@ -20,7 +23,7 @@ pub fn raise(device: &windows::Win32::Graphics::Direct3D11::ID3D11Device, vendor
     extern "system" {
         fn D3DKMTSetProcessSchedulingPriorityClass(process: windows::Win32::Foundation::HANDLE, class: i32) -> i32;
     }
-    if vendor == 0x8086 {
+    if vendor == 0x8086 || LOW.load(Ordering::Relaxed) {
         return; // Intel: OBS skips it too
     }
     static DONE: AtomicBool = AtomicBool::new(false);

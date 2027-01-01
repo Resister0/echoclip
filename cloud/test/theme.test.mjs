@@ -61,6 +61,14 @@ test("an older profile maps onto the theme 1:1", () => {
   assert.equal(themeOf({ ring: 0, theme: sq }).av.frame, "none");
 });
 
+// 1 Jan 2027: as high as the whole page, the picture was blown up until only its middle was left
+test("a picture behind the whole page is as big as the window, whichever of the two old switches is on", () => {
+  const css = (full, fixed) => themeCss(cleanTheme({ page: { full, fixed } }), { color: "#7c5cff", pro: true, bg: true });
+  assert.match(css(true, false), /\.bgclip\{position:fixed;inset:0;height:auto\}/);
+  assert.equal(css(true, false), css(true, true)); assert.equal(css(false, true), css(true, true));
+  assert.doesNotMatch(css(false, false), /\.bgclip\{/);
+});
+
 test("the older columns follow the theme", () => {
   assert.deepEqual(themeColumns(cleanTheme({ av: { frame: "glow" }, name: { style: "grad" } })), { grad: 1, ring: 1, ringstyle: "glow" });
   assert.deepEqual(themeColumns(cleanTheme({ av: { frame: "square", turn: false } })), { grad: 0, ring: 1, ringstyle: "still" });
@@ -204,6 +212,7 @@ test("a page's two colours are its look's, else the profile's own", () => {
   assert.deepEqual(of({}), { main: "#2fa8e0", second: "" });
   assert.deepEqual(of({}, { color2: "#f0192e" }), { main: "#2fa8e0", second: "#f0192e" });
   assert.deepEqual(of({}, { color2: "#f0192e" }, false), { main: "#2fa8e0", second: "" }, "the second colour is part of Premium");
+  assert.deepEqual(of({ head: { c1: "#c81e2e" } }, { color2: "#f0192e" }), { main: "#c81e2e", second: "#f0192e" }, "the header draws it next to the look's colour");
   assert.deepEqual(of({ btn: { bg: "#c81e2e" } }), { main: "#c81e2e", second: "" }, "only the buttons were coloured");
   assert.equal(of({ head: { c1: "#0a0a0a" } }).main, "#2fa8e0", "one too dark to see is passed over");
   assert.deepEqual(pageColours({ color: "red;}", theme: "{broken" }, true), { main: "#7c5cff", second: "" });

@@ -2,6 +2,7 @@
 //! 1) evdev: read /dev/input/event* directly (user must be in the `input` group) - keys are set in Echo.
 //! 2) X11 without /dev/input (the Flatpak on Xfce, Cinnamon, MATE): the X server's raw key events - keys set in Echo.
 //! 3) fallback: XDG GlobalShortcuts portal (KDE asks once to confirm / lets you change the keys).
+//!
 //! Same API as hotkey.rs on Windows: set(), set_ptt_keys(), start(). Mouse buttons (Mouse3-5) work with evdev only.
 
 use std::collections::HashMap;
@@ -439,8 +440,11 @@ fn key_event(code: u16, val: i32) {
     let meta = d[125] || d[126];
     drop(d);
     if let Ok(c) = COMBOS.lock() {
-        let ids: Vec<u32> = c.iter().filter(|c| c.key == code && c.ctrl == ctrl && c.alt == alt && c.shift == shift && c.meta == meta).map(|c| c.seconds).collect();
+        use crate::hotmatch::{mods, on_press};
+        let set: Vec<(u8, u32)> = c.iter().filter(|c| c.key == code).map(|c| (mods(c.ctrl, c.alt, c.shift, c.meta), c.seconds)).collect();
         drop(c);
+        // Esc, Tab, Enter, Space, F4: the desktop's own keys with Alt
+        let ids = if set.is_empty() { vec![] } else { on_press(&set, mods(ctrl, alt, shift, meta), matches!(code, 1 | 15 | 28 | 57 | 62 | 96)).0 };
         let hot = !ids.is_empty();
         fire(ids);
         crate::keytrail::note(|g| crate::keytrail::linux_kind(code, g), true, hot);

@@ -34,7 +34,7 @@ pub mod gpuprio; // Echo's graphics work ahead of a game that keeps the card ful
 #[path = "../../../src-tauri/src/encsteps.rs"]
 pub mod encsteps; // how long each step of the Windows encoder loop takes, for the per-minute log line; tests run everywhere
 #[path = "../../../src-tauri/src/enclight.rs"]
-pub mod enclight; // NVIDIA's encoder at a lighter setting (Dev channel); tests run everywhere
+pub mod enclight; // NVIDIA's encoder at a lighter setting (Beta and Dev channels); tests run everywhere
 #[path = "../../../src-tauri/src/encshut.rs"]
 pub mod encshut; // ends the Windows encoder in the order Media Foundation asks for; tests run everywhere
 #[path = "../../../src-tauri/src/encwatch.rs"]
@@ -55,6 +55,8 @@ pub mod framesteps; // how evenly a clip's frames come, for the log after save /
 pub mod oldpic; // leaves out a screen picture older than the one before (gpucap); tests run everywhere
 #[path = "../../../src-tauri/src/hdrwatch.rs"]
 pub mod hdrwatch; // when to ask Windows whether HDR was switched while it records (gpucap); tests run everywhere
+#[path = "../../../src-tauri/src/hotmatch.rs"]
+pub mod hotmatch; // which hotkeys a press runs, and presses Windows' hook never got; tests run everywhere
 #[path = "../../../src-tauri/src/pttwatch.rs"]
 pub mod pttwatch; // push-to-talk whose key-up Windows kept (hotkey.rs); tests run everywhere
 #[path = "../../../src-tauri/src/vsynclock.rs"]
@@ -63,6 +65,8 @@ pub mod vsynclock; // keeps the Windows screen capture between the monitor's ref
 pub mod failtext; // why an encoder try failed, for the admin page
 #[path = "../../../src-tauri/src/diskcheck.rs"]
 pub mod diskcheck; // room for the replay buffer and the next clip
+#[path = "../../../src-tauri/src/bufplace.rs"]
+pub mod bufplace; // the replay buffer on a drive the person picked
 #[path = "../../../src-tauri/src/logprivacy.rs"]
 pub mod logprivacy; // Send log leaves out the home folder and the account name in paths
 #[path = "../../../src-tauri/src/storagecap.rs"]

@@ -57,12 +57,21 @@ pub(super) fn no_grab(e: &std::io::Error) {
 /// it started and ended: which program that was, and what can help
 pub(super) fn grab_ended(why: &str) -> String {
     if let Some(full) = no_room(why) { return full; }
-    let more = if crate::linuxutil::gsr_missing() { format!(". Installing gpu-screen-recorder can help: {}", crate::linuxutil::install_cmd("gpu-screen-recorder")) } else { String::new() };
+    let more = if crate::linuxutil::gsr_missing() && crate::linuxutil::store_has_gsr(&crate::linuxutil::os_release()) { format!(". Installing gpu-screen-recorder can help: {}", crate::linuxutil::install_cmd("gpu-screen-recorder")) } else { String::new() };
     format!("Recorder failed to start: ffmpeg's screen grab stopped ({why}){more}")
 }
 
 /// gpu-screen-recorder started and ended by itself
 pub(super) fn gsr_ended(why: &str) -> String {
+    #[cfg(target_os = "linux")]
+    if let Some(v) = crate::linuxutil::flatpak_without_driver().filter(|_| why.contains(crate::gsrwatch::NO_GL)) {
+        return format!("Recorder failed to start: Echo's Flatpak has no matching part for your NVIDIA driver ({v}) - run \"flatpak update\" in a terminal and restart Echo. If it stays, use Echo's AppImage (echoclip.link/linux)");
+    }
+    // the picture is drawn by the processor: after a driver update without a restart, or with no driver at all (an RTX 5080, 31 Dec 2026)
+    #[cfg(target_os = "linux")]
+    if why.contains("llvmpipe") && !crate::linuxutil::in_flatpak() {
+        return format!("Recorder failed to start: your graphics driver isn't running - restart the PC. If that doesn't help, install the driver again ({why})");
+    }
     no_room(why).unwrap_or_else(|| format!("Recorder failed to start: gpu-screen-recorder stopped ({why})"))
 }
 
@@ -149,6 +158,8 @@ mod room_tests {
         let why = "exit status: 1: Failed to write file: write() failed: No space left on device";
         let t = gsr_ended(why);
         assert!(t.contains("is full. Free up space") && t.contains(why), "{t}");
+        #[cfg(target_os = "linux")]
+        assert!(gsr_ended("exit status: 1: failed to load opengl (your opengl environment is not properly setup. It's using llvmpipe").contains("driver isn't running"));
         assert_eq!(gsr_ended("signal: 6 (SIGABRT)"), "Recorder failed to start: gpu-screen-recorder stopped (signal: 6 (SIGABRT))");
     }
 }
@@ -173,5 +184,24 @@ mod tests {
         #[cfg(target_os = "linux")]
         assert!(grab_ended("exit status: 1").contains("ffmpeg's screen grab stopped (exit status: 1)"));
         assert!(no_buffer(std::io::Error::from_raw_os_error(30)).contains("replay buffer") && !no_buffer(std::io::Error::from_raw_os_error(30)).contains(".cache"));
+    }
+
+    /// The real thing, on a PC without gpu-screen-recorder (GitHub's Ubuntu 24.04, under Xvfb): an `ffmpeg` in front of the real one plays
+    /// the graphics chip and refuses or hangs as soon as it's asked for. ECHO_TEST_BUF = the scratch home, so it never runs by itself
+    #[test]
+    #[ignore = "needs an X11 screen of its own, and no gpu-screen-recorder"]
+    fn a_chip_that_refuses_still_gets_recorded() {
+        let home = PathBuf::from(std::env::var_os("ECHO_TEST_BUF").expect("ECHO_TEST_BUF"));
+        assert!(crate::diskcheck::buffer_dir().starts_with(&home) && std::env::temp_dir().starts_with(&home), "not in the scratch home");
+        let r = Recorder::new(Settings { clips_dir: home.join("clips").to_string_lossy().into_owned(), mic: false, ..Settings::default() });
+        let t = Instant::now();
+        let said = r.start();
+        eprintln!("start: {said:?} after {:.1} s, mode {}", t.elapsed().as_secs_f32(), r.mode.lock().unwrap());
+        std::thread::sleep(Duration::from_secs(8));
+        let (age, sick) = (r.buffer_age(), r.health());
+        r.stop();
+        assert_eq!(said, Ok(()));
+        assert!(age.is_some_and(|a| a < 5.0), "no piece in the buffer");
+        assert_eq!(sick, None);
     }
 }

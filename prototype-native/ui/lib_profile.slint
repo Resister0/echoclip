@@ -1,7 +1,7 @@
 // 9 Nov: Settings > Echo Profile = Echo's renderProfile (ui/index.html #profbody) - make a
 // profile, picture, name / @name / bio / colour, clips on your page (pins), your share links, delete. Following,
 // likes and comments live on the website now.
-// Rust: src/lib_profile.rs (all through Echo's own ec_profile / profile_avatar). Styles = Echo's .pf* CSS.
+// Rust: src/profile/lib_profile.rs (all through Echo's own ec_profile / profile_avatar). Styles = Echo's .pf* CSS.
 import { T, Btn, Icon, TipArea, Ic } from "theme.slint";
 import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
 import { AtName } from "at_name.slint";
@@ -289,26 +289,28 @@ component Slots inherits Rectangle {
                     horizontal-alignment: center;
                     vertical-alignment: center;
                 }
-                if spot.filled && sa.has-hover: Rectangle {
-                    background: #00000080;
-                    Rectangle {
-                        width: rt.preferred-width + 20px;
-                        height: 26px;
-                        border-radius: T.r-s;
-                        background: ra.has-hover ? T.bad : #000000c0;
-                        rt := Text {
-                            text: Tr.t("Remove");
-                            font-size: T.fs-s;
-                            font-weight: 600;
-                            color: white;
-                        }
-                        ra := TouchArea {
-                            mouse-cursor: pointer;
-                            clicked => { Pf.act("unpin", Pf.on-page[i].id); }
+                // the button lies inside the area that watches the mouse: next to it, the area on top took every press
+                sa := TouchArea {
+                    if spot.filled && sa.has-hover: Rectangle {
+                        background: #00000080;
+                        Rectangle {
+                            width: rt.preferred-width + 20px;
+                            height: 26px;
+                            border-radius: T.r-s;
+                            background: ra.has-hover ? T.bad : #000000c0;
+                            rt := Text {
+                                text: Tr.t("Remove");
+                                font-size: T.fs-s;
+                                font-weight: 600;
+                                color: white;
+                            }
+                            ra := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { Pf.act("unpin", Pf.on-page[i].id); }
+                            }
                         }
                     }
                 }
-                sa := TouchArea { }
             }
             Text {
                 height: 26px;
@@ -411,7 +413,7 @@ component LinkRow inherits TouchArea {
                 Btn {
                     small: true;
                     text: Tr.t("Copy link");
-                    clicked => { Pf.act("copy", root.c.url); }
+                    clicked => { Pf.act("copy", root.c.id); }
                 }
             }
         }
@@ -526,7 +528,7 @@ component LinkOpen inherits Rectangle {
                     small: true;
                     primary: true;
                     text: Tr.t("Copy link");
-                    clicked => { Pf.act("copy", root.c.url); }
+                    clicked => { Pf.act("copy", root.c.id); }
                 }
                 if root.c.idx >= 0: Btn {
                     small: true;

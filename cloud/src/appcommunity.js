@@ -18,6 +18,7 @@ import { nameInk } from "./theme.js";
 import { smallFrame } from "./applook.js";
 import { forgetLooks, lookFree } from "./badges.js";
 import { titleOf } from "./cliptext.js";
+import { casesOf } from "./look.js";
 import { dbKey } from "./dbretry.js";
 import { extras, keepFor } from "./extras.js";
 import { noteCommunity, noteSignedIn } from "./comuse.js";
@@ -30,7 +31,7 @@ const COLOR = /^#[0-9a-f]{6}$/i;
 let free = new Set();
 /// a person: @name, name, colour, the colours their name is written in, their picture's address and the frame around it
 export const personOf = (p) => ({ h: p.handle, name: p.pname || p.name || p.handle, col: COLOR.test(p.color || "") ? p.color : "#7c5cff", ink: nameInk(p), pic: p.avatar ? `/u/${p.handle}/avatar.jpg?v=${p.avatar}` : "", ...smallFrame(p, !!p.sup || free.has(p.uid || p.user_id)) });
-export const cardOf = (s) => ({ id: s.id, title: titleOf(s) || "Clip", game: s.game || "", dur: s.dur || 0, pic: s.thumb ? `/s/${s.id}.jpg` : "", views: s.views || 0, likes: s.likes || 0, comments: s.comments || 0, at: s.public_at || 0, by: personOf(s) });
+export const cardOf = (s) => ({ id: s.id, title: titleOf(s) || "Clip", game: s.game || "", dur: s.dur || 0, pic: s.thumb ? `/s/${s.id}.jpg` : "", views: s.views || 0, likes: s.likes || 0, comments: s.comments || 0, at: s.public_at || s.created || 0, by: personOf(s) });
 const gameOf = (g) => ({ name: g.game, n: g.n, people: g.people, week: g.week || 0, icon: g.icon ? `/g/${g.icon}.png` : "", pic: g.pic ? `/s/${g.pic}.jpg` : "", at: g.at || [] });
 
 /// every game with public clips, the busiest first. at = when its newest clips came, so Echo can say how many are new since
@@ -80,17 +81,25 @@ async function clips(env, q) {
   return { ...out, game: { name: game, n: size?.n || 0, people: size?.people || 0, icon: icon ? `/g/${icon}.png` : "", pic: rows[0]?.thumb ? `/s/${rows[0].id}.jpg` : "" }, talk, ...who };
 }
 
+/// A clip its owner put on their page (pinned, featured, a best moment) plays in Echo too when it only has a link: everybody can
+/// open it from there. One that is locked, run out or taken down never does, nor one a moderator took off Community (-1).
+/// Two "?" = the clip's id, the time
+const ON_PAGE = `SELECT s.*, ${WHO}, p.featured, p.cases, EXISTS (SELECT 1 FROM pins x WHERE x.share_id = s.id AND x.user_id = s.user_id) AS pinned
+  FROM shares s JOIN profiles p ON p.user_id = s.user_id WHERE s.id = ? AND s.public = 0 AND s.hidden = 0 AND s.gate IS NULL AND s.kind != 'image' AND (s.expires = 0 OR s.expires > ?)`;
+const onPage = (s) => !!s.pinned || s.featured === s.id || casesOf(s).moments.some((m) => m.id === s.id);
+
 /// one clip for Echo's own page of it. The clip has to be read; the rest comes empty when it can't be, which is a value
 /// every Echo knows
 async function oneClip(env, id, L, extra) {
-  const s = await env.DB.prepare(`SELECT s.*, ${WHO} FROM shares s JOIN profiles p ON p.user_id = s.user_id WHERE s.id = ? AND ${LIVE}`).bind(id, now()).first();
+  const s = await env.DB.prepare(`SELECT s.*, ${WHO} FROM shares s JOIN profiles p ON p.user_id = s.user_id WHERE s.id = ? AND ${LIVE}`).bind(id, now()).first()
+    || await env.DB.prepare(ON_PAGE).bind(id, now()).first().then((x) => (x && onPage(x) ? x : null));
   if (!s) return null;
   const [fans, icon, sides, marks] = await Promise.all([
     extra("followers", () => env.DB.prepare("SELECT COUNT(*) AS n FROM follows WHERE followee = ?").bind(s.user_id).first(), null),
     extra("the game's icon", () => gameIconOf(env, s.game), ""),
     extra("the clips next to it", () => clipSides(env, s), []),
     extra("badges", async () => { const p = await env.DB.prepare("SELECT * FROM profiles WHERE user_id = ?").bind(s.user_id).first(); return p ? L.badgesFor(env, p) : null; }, null)]);
-  return { clip: { ...cardOf(s), about: s.about || "", w: s.w || 0, h: s.h || 0, fps: s.fps || 0, kbps: s.kbps || 0, icon: icon ? `/g/${icon}.png` : "", fans: fans?.n || 0, slug: s.slug || s.id, talk: !!s.talk, marks },
+  return { clip: { ...cardOf(s), about: s.about || "", w: s.w || 0, h: s.h || 0, fps: s.fps || 0, kbps: s.kbps || 0, icon: icon ? `/g/${icon}.png` : "", fans: fans?.n || 0, slug: s.slug || s.id, talk: !!s.talk, public: s.public === 1, marks },
     sides: sides.filter((x) => x.rows.length).map((x) => ({ k: x.k, clips: x.rows.map((c) => ({ ...cardOf(c), icon: x.icons[c.game] ? `/g/${x.icons[c.game]}.png` : "" })) })) };
 }
 

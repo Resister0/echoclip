@@ -11,7 +11,7 @@ import { FxLayer } from "lib_fx.slint"; // 11 Nov 2026: the background effect be
 import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
 import { EdgeLight } from "edgelight.slint"; // the soft light on a menu's top edge
 import { CardBox } from "cardlook.slint"; import { Inv, InviteBadges, InviteHide, InviteLink } from "invite.slint"; // the share link's card, the invite badges and link
-import { SegBox, SegPart } from "segs.slint"; // choice rows as one box cut into flat parts
+import { VoiceName, VoiceMeter } from "voice_rows.slint"; import { SegBox, SegPart } from "segs.slint"; // choice rows as one box cut into flat parts
 
 export struct SOpt {
     value: string,
@@ -103,7 +103,7 @@ export global S {
 }
 
 // Echo's colour picker for custom themes (saturation/value square, hue bar, R G B) + RGB mode: double-click
-// the round preview = the colour cycles through the rainbow (asked: "like Vape v4"). Rust: src/lib_color.rs.
+// the round preview = the colour cycles through the rainbow (asked: "like Vape v4"). Rust: src/settings/lib_color.rs.
 export global Cp {
     in-out property <bool> open;
     in property <string> key;        // theme_accent / theme_bg / theme_hi
@@ -457,7 +457,7 @@ component SField inherits Rectangle {
     border-color: ti.has-focus ? T.accent : T.line;
     background: T.bg;
     ti := TextInput {
-        selection-background-color: T.accent.with-alpha(0.45);
+        selection-background-color: T.pick.with-alpha(0.45);
         selection-foreground-color: T.text;
         x: 10px;
         width: parent.width - 20px;
@@ -608,7 +608,8 @@ export component RowView inherits TouchArea {
                     Text { text: root.r.label; font-size: T.fs-m; font-weight: 600 + T.fw; color: T.text; }
                     InviteHide { over: root.has-hover; }
                 }
-                if root.r.label != "" && root.r.key != "invites": Text {
+                if root.r.kind == "voice": VoiceName { say: root.r.label; edit => { S.act(root.r.act); } }
+                if root.r.label != "" && root.r.key != "invites" && root.r.kind != "voice": Text {
                     text: root.r.label;
                     font-size: T.fs-m;
                     font-weight: 600 + T.fw;
@@ -742,7 +743,7 @@ export component RowView inherits TouchArea {
                 toggled(v) => { S.set(root.r.key2, v ? "true" : "false"); }
             }
             // a sound: which one, hear it, on or off
-            if root.r.kind == "sound": SSelect {
+            if root.r.kind == "sound" || (root.r.kind == "voice" && root.r.key != ""): SSelect {
                 y: (parent.height - self.height) / 2;
                 opts: root.r.opts;
                 value: root.r.value;
@@ -755,7 +756,7 @@ export component RowView inherits TouchArea {
                 tip: Tr.t("Preview");
                 clicked => { S.act(root.r.act); }
             }
-            if root.r.kind == "sound": SSwitch {
+            if root.r.kind == "sound" || (root.r.kind == "voice" && root.r.key != ""): SSwitch {
                 y: (parent.height - self.height) / 2;
                 on: root.r.on;
                 toggled(v) => { S.set(root.r.key, v ? "true" : "false"); }
@@ -898,6 +899,7 @@ export component RowView inherits TouchArea {
             }
         }
         }
+        if root.r.key == "voice_meter": VoiceMeter { mic: root.r.value; audio => { S.pick("audio"); } }
         if root.r.key == "invites" && Inv.link-room: Rectangle { height: 54px; InviteLink { x: 0; y: 12px; width: min(parent.width, 460px); } }
         // Echo's #megarow - the login fields + Connect under the title / help (was one dialog per field)
         if root.r.kind == "login": HorizontalLayout {
@@ -927,7 +929,7 @@ export component RowView inherits TouchArea {
                         overflow: elide;
                     }
                     ti := TextInput {
-                        selection-background-color: T.accent.with-alpha(0.45);
+                        selection-background-color: T.pick.with-alpha(0.45);
                         selection-foreground-color: T.text;
                         x: 10px;
                         width: parent.width - 20px;
@@ -1110,7 +1112,7 @@ export component RowView inherits TouchArea {
             if root.r.value == "": SegPart {
                 horizontal-stretch: 1;
                 on: true;
-                picked: T.accent.with-alpha(0.12);
+                picked: T.pick.with-alpha(0.12);
                 Text {
                     text: Tr.t("Custom");
                     font-size: T.fs-s;
@@ -1376,13 +1378,13 @@ component SNavBtn inherits Rectangle {
     height: 32px;
     border-top-right-radius: T.r-m;
     border-bottom-right-radius: T.r-m;
-    background: on ? @linear-gradient(90deg, T.accent.with-alpha(0.25) 0%, T.accent.with-alpha(0.03) 100%) : transparent;
+    background: on ? @linear-gradient(90deg, T.pick.with-alpha(0.25) 0%, T.pick.with-alpha(0.03) 100%) : transparent;
     opacity: faded ? 0.45 : 1;
     // 30 Nov 2026: the mouse-over glow comes in fast and fades out slowly, so moving up and down the list leaves a
     // soft trail behind the mouse
     property <bool> glow: !root.on && ta.has-hover;
     // the icon and the word fade back the same way
-    property <color> ink: root.on ? T.accent-text : root.glow ? T.text : T.dim;
+    property <color> ink: root.on ? (T.pick == T.accent ? T.accent-text : T.hi-text) : root.glow ? T.text : T.dim;
     animate ink { duration: root.glow || root.on ? 70ms : 520ms; easing: ease-out; enabled: T.motion; }
     property <color> word: root.on || root.glow ? T.text : T.muted;
     animate word { duration: root.glow || root.on ? 70ms : 520ms; easing: ease-out; enabled: T.motion; }
@@ -1396,7 +1398,7 @@ component SNavBtn inherits Rectangle {
     if root.on: Rectangle {
         x: 0;
         width: 2px;
-        background: T.accent;
+        background: T.pick;
     }
     // the mouse-over line is a faint copy of the open one (same place and height), so a click only makes it brighter;
     // a short gray line that faded out while the violet one appeared looked odd
@@ -1568,7 +1570,7 @@ component ColorPop inherits Rectangle {
             border-width: 1phx;
             border-color: #ffffff40;
             ti := TextInput {
-                selection-background-color: T.accent.with-alpha(0.45);
+                selection-background-color: T.pick.with-alpha(0.45);
                 selection-foreground-color: T.text;
                 x: 4px;
                 width: parent.width - 8px;
@@ -1739,7 +1741,7 @@ export component SettingsNav inherits Rectangle {
                     }
                     FindKeys { x: parent.width - self.width - 7px; width: self.preferred-width; on: sq.text == "" && !sq.has-focus; }
                     sq := TextInput {
-                        selection-background-color: T.accent.with-alpha(0.45);
+                        selection-background-color: T.pick.with-alpha(0.45);
                         selection-foreground-color: T.text;
                         x: 33px;
                         width: parent.width - 44px;
@@ -2118,7 +2120,7 @@ export component SettingsPage inherits Rectangle {
     }
     // Echo Profile: Discard / Save while something isn't saved (lib_profile.slint)
     if S.sec == "profile": ProfileBar { }
-    // a person's page over it (src/lib_profile.rs, mod page)
+    // a person's page over it (src/profile/lib_profile.rs, mod page)
     if Pg.open && S.sec == "profile": PageView { width: 100%; height: 100%; }
     // "Press keys…" - clicking anywhere else cancels (Echo); the wheel still scrolls under it
     if S.listening: TouchArea {

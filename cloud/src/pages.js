@@ -39,7 +39,7 @@ h2{font-weight:500;font-size:17px;letter-spacing:-.01em}
 .fine{font-size:14px;color:#c4c4c4}
 .acts{display:flex;flex-wrap:wrap;gap:12px;margin-top:32px}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 20px;border:0;border-radius:10px;font:500 16px/1 "Host Grotesk",system-ui,sans-serif;text-decoration:none;color:#efefef;background:transparent;cursor:pointer;transition:transform .15s,background .15s}
-.btn.p{background:var(--p-action,#6a4cf5);color:#fff}.btn.p:hover{background:var(--p-accent,#7c5cff)}.btn.s{box-shadow:inset 0 0 0 1px #ffffff2b}.btn.s:hover{background:#ffffff12}
+.btn.p{background:var(--p-action,#4c57f6);color:#fff}.btn.p:hover{background:color-mix(in srgb,var(--p-action,#4c57f6) 91%,#fff)}.btn.s{box-shadow:inset 0 0 0 1px #ffffff2b}.btn.s:hover{background:#ffffff12}
 .btn:active{transform:scale(.98)}
 .cls{display:grid;grid-template-columns:1fr 1fr;gap:20px}
 .cl>span{position:relative;display:block;aspect-ratio:16/9;border-radius:14px;overflow:hidden;box-shadow:0 0 0 1px #ffffff1f;background:#151515}

@@ -388,7 +388,7 @@ fn gpu_input(i: usize, stop: &Arc<AtomicBool>, _failed: &Arc<AtomicBool>, cfg: &
                     } else if let Some(who) = load.as_mut().filter(|_| line.starts_with("speed=")).and_then(|w| w.due()) {
                         log_line(&format!("x11grab: {} s in: {fps_line}, {line}; {who}", began.elapsed().as_secs()));
                     }
-                    if line.starts_with("frame=") {
+                    if crate::gsrwatch::counted(&line) {
                         crate::gsrwatch::pictures(run);
                     } else if !line.is_empty() && !progress_line(&line) {
                         crate::grablp::line(&line);
@@ -437,6 +437,7 @@ fn gpu_input(i: usize, stop: &Arc<AtomicBool>, _failed: &Arc<AtomicBool>, cfg: &
                     if crate::grablp::ended(grab, soft, pictures) {
                         log_line("x11grab: the graphics chip has no normal encoder - once more with its low-power one");
                     }
+                    if grab && !soft { crate::gsrwatch::chip_ended(run, st.code()); }
                     crate::gsrwatch::ended(run, st.to_string());
                 }
                 return;
@@ -461,11 +462,12 @@ fn gpu_input(_: usize, _: &Arc<AtomicBool>, _: &Arc<AtomicBool>, _: &Settings, _
     None
 }
 
-/// Can this ffmpeg take the sound on the time-of-day clock (-itsoffset)? Only 8+: it starts the encoded sound at 0
+/// Can this ffmpeg take the sound on the time-of-day clock (-itsoffset)? Only 8.1+: it starts the encoded sound at 0
 /// again, next to the video. ffmpeg 7 and older (Ubuntu 24.04 = 6.1, the AppImage uses the system's) keep the sound
 /// ~1.8 billion seconds after the video, so the muxer waits for ever: no sound in any piece, ffmpeg stops reading the
 /// sound after a few seconds and every save failed with "Cannot determine format of input stream 0:1" (6 Dec 2026,
-/// reproduced with 7.1). Without the offset both start at 0 - what 8+ ends up writing anyway.
+/// reproduced with 7.1). 8.0 (Ubuntu 26.04) keeps it too: a clip's sound lay hours after its picture (1 Jan 2027).
+/// Without the offset both start at 0 - what 8.1+ ends up writing anyway.
 /// The sound rate Echo records at: the speakers' rate, at most 48 kHz (logged when it's lowered)
 pub(super) fn audio_rate(device: u32) -> u32 {
     if device > 48000 {
@@ -474,8 +476,8 @@ pub(super) fn audio_rate(device: u32) -> u32 {
     device.clamp(8000, 48000)
 }
 
-pub(super) fn wall_clock_audio_ok(ffmpeg_major: u32) -> bool {
-    ffmpeg_major >= 8
+pub(super) fn wall_clock_audio_ok(ffmpeg: (u32, u32)) -> bool {
+    ffmpeg >= (8, 1)
 }
 
 impl Recorder {
@@ -497,7 +499,8 @@ impl Recorder {
         }
         let _steps = super::startsteps::begin();
         crate::outsize::starts(self.session_secs().is_some());
-        let r = self.start_held();
+        let mut r = self.start_held();
+        if r.is_err() && self.drive_refuses_ffmpeg() { r = self.start_held(); }
         self.keep_start_error(&r);
         r
     }
@@ -515,13 +518,16 @@ impl Recorder {
         let rec_mode = REC_MODE.load(Ordering::Relaxed);
         let cfg = if rec_mode { self.settings().for_recording() } else { self.settings() };
         super::aftergame::started();
-        super::oldruns::restart(&self.buf_dir, super::oldruns::Seen {
+        let buf_secs = if rec_mode { self.settings().rec_buffer_seconds() } else { cfg.buffer_seconds() };
+        self.place_buffer(&cfg, buf_secs);
+        super::oldruns::restart(&self.buf_dir(), super::oldruns::Seen {
             monitor: cfg.monitor.clone(), capture: cfg.capture.clone(), window: self.window.load(Ordering::Relaxed), desktop: cfg.desktop_audio, mic: cfg.mic, fps: cfg.fps,
-        }, if rec_mode { self.settings().rec_buffer_seconds() } else { cfg.buffer_seconds() });
+        }, buf_secs);
         // 16 Dec 2026: the buffer doesn't need the clips folder - a USB / network drive not there yet at login stopped the
         // first start, and nothing tried again all session. A save makes the folder (and says so when it can't)
         if let Err(e) = fs::create_dir_all(&cfg.clips_dir) {
             log_line(&format!("start: the clips folder isn't there yet ({e}) - recording anyway, saves make it"));
+            super::keptclips::at_start(&cfg.clips_dir, &e);
         }
         // keep the previous session's log for troubleshooting - only on the first start of this Echo run:
         // recorder restarts (device changed, unhealthy, settings) keep writing to the same log, so the reason
@@ -628,10 +634,10 @@ impl Recorder {
             let try_pos = fs::metadata(log_path()).map(|m| m.len()).unwrap_or(0);
             *crate::recorder::FIRST_PICTURE.lock().unwrap() = None;
             super::writewatch::new_try();
-            super::membuf::close(&self.buf_dir);
-            super::oldruns::empty(&self.buf_dir);
-            crate::diskcheck::drop_old_buffer(&self.buf_dir); // the /tmp one of older Echos (RAM on tmpfs)
-            fs::create_dir_all(&self.buf_dir).map_err(super::startwhy::no_buffer)?;
+            super::membuf::close(&self.buf_dir());
+            super::oldruns::empty(&self.buf_dir());
+            crate::diskcheck::drop_old_buffer(&self.buf_dir()); // the /tmp one of older Echos (RAM on tmpfs)
+            fs::create_dir_all(self.buf_dir()).map_err(super::startwhy::no_buffer)?;
             let (stop, failed) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));
             let mut pipe_name = None;
             let video: Vec<String> = if mode == "gpu" || cfg!(not(windows)) {
@@ -743,7 +749,7 @@ impl Recorder {
             let inside = if mode == SOFTWARE_MODE { "h264" } else { cfg.codec.as_str() };
             let secs = if rec_mode { self.settings().rec_buffer_seconds() } else { cfg.buffer_seconds() };
             if cfg.buffer_in == "memory" {
-                super::membuf::open(&self.buf_dir, secs, crate::diskcheck::buffer_need(secs, cfg.bitrate_mbps, tracks as u32, inside));
+                super::membuf::open(&self.buf_dir(), secs, crate::diskcheck::buffer_need(secs, cfg.bitrate_mbps, tracks as u32, inside));
             }
             let mut child = self.spawn(video, inside, offset, rate, ch, secs, tracks, nr).inspect_err(|_| stop.store(true, Ordering::Relaxed))?;
             if let Some(stdin) = child.stdin.take() {
@@ -753,14 +759,14 @@ impl Recorder {
                 // Windows stamps every picture with the time of day: the sound has to count on the same clock
                 let wall = cfg!(windows) && offset.is_some();
                 let gsr = pipe_name.clone().filter(|_| own_times);
-                if !super::membuf::in_memory(&self.buf_dir) {
-                    super::drivestop::watch(stop.clone(), self.buf_dir.clone());
+                if !super::membuf::in_memory(&self.buf_dir()) {
+                    super::drivestop::watch(stop.clone(), self.buf_dir());
                 }
                 if super::nothread::refused(move || audio_thread(stdin, s, rate, ch, audio_start, wall, gsr, d, m, mn, v, apps)) {
                     super::nothread::give_up(&stop, &mut child, pipe_name.clone())?;
                 }
             }
-            let sure = super::recstart::watch(&mut child, &self.buf_dir, mode, rec_mode);
+            let sure = super::recstart::watch(&mut child, &self.buf_dir(), mode, rec_mode);
             super::startwhy::ffmpeg_quit(&mut child, try_pos);
             // Over a pipe, a running ffmpeg isn't proof: it also keeps running while it waits for a picture that never
             // comes. On an RX 9060 XT (Dec 2026) the card's encoder took frames and gave nothing back, ffmpeg waited,
@@ -772,8 +778,11 @@ impl Recorder {
             // Linux: gpu-screen-recorder says itself that pictures come, or ends (gsrwatch.rs). ffmpeg would go on waiting.
             #[cfg(target_os = "linux")]
             if !sure {
-                crate::gsrwatch::settle(Duration::from_secs(5));
-                let hangs = crate::gsrask::grab_instead(&|| super::recstart::has_bytes(&self.buf_dir));
+                let there = crate::gsrwatch::settle(Duration::from_secs(5));
+                if !there && mode != SOFTWARE_MODE && crate::linuxutil::x11_grab() && crate::gsrwatch::chip_hangs(Duration::from_secs(10)) {
+                    log_line("x11grab: no picture from the graphics chip after 15 s - the processor is tried");
+                }
+                let hangs = crate::gsrask::grab_instead(&|| super::recstart::has_bytes(&self.buf_dir()));
                 if let Some(end) = crate::gsrwatch::end() {
                     log_line(&format!("{mode}: gpu-screen-recorder ended ({end:?}) - nothing is recorded this way"));
                 }
@@ -823,11 +832,11 @@ impl Recorder {
             // a moment for ffmpeg's last error lines (and the capture thread's) to reach the log
             std::thread::sleep(Duration::from_millis(if piped { 600 } else { 200 }));
             note_fail(&mut fails, mode, try_pos);
-            if super::membuf::refused(&self.buf_dir, try_pos) {
+            if super::membuf::refused(&self.buf_dir(), try_pos) {
                 next -= 1;
                 continue;
             }
-            // a dev build asks NVIDIA's encoder for less effort (enclight.rs): not a word against the graphics card until it failed without that too
+            // NVIDIA's encoder is asked for less effort (enclight.rs): not a word against the graphics card until it failed without that too
             if mode == "gpu" && FIRST_PICTURE.lock().is_ok_and(|p| p.is_none()) && crate::enclight::again() {
                 log_line("--- gpu: no picture with less encoder effort - the same mode again with the encoder's own ---");
                 next -= 1;
@@ -890,7 +899,7 @@ impl Recorder {
             "-thread_queue_size".into(), "8192".into(),
             "-f".into(), "s16le".into(), "-ar".into(), rate.to_string(), "-ac".into(), (ch as usize * tracks).to_string(),
         ];
-        if let Some(t0) = audio_offset.filter(|_| wall_clock_audio_ok(super::save::ffmpeg_major())) {
+        if let Some(t0) = audio_offset.filter(|_| wall_clock_audio_ok(super::save::ffmpeg_version())) {
             // gpu mode: video carries wall-clock timestamps; put audio on the same clock.
             args.extend(["-itsoffset".into(), format!("{t0:.6}")]);
         }
@@ -935,7 +944,7 @@ impl Recorder {
         if container == "matroska" {
             // each finished piece's video cut times, for exact joins (save.rs listed_lengths)
             tail.extend::<Vec<String>>(vec![
-                "-segment_list".into(), self.buf_dir.join(super::save::PIECE_LIST).to_string_lossy().into_owned(),
+                "-segment_list".into(), self.buf_dir().join(super::save::PIECE_LIST).to_string_lossy().into_owned(),
                 "-segment_list_type".into(), "csv".into(), "-segment_list_size".into(), wrap.to_string(),
             ]);
         }
@@ -944,7 +953,7 @@ impl Recorder {
         cmd.args(no_tqs(args))
             .args(no_tqs(video))
             .args(&tail)
-            .arg(super::membuf::target(&self.buf_dir))
+            .arg(super::membuf::target(&self.buf_dir()))
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
             .stderr(log)
@@ -961,6 +970,7 @@ impl Recorder {
     /// server). Left running, it kept tools\rclone.exe locked so the installer couldn't replace it.
     pub fn shutdown(&self) {
         self.stop();
+        super::second::quit();
         self.stop_serve();
     }
 
@@ -972,8 +982,8 @@ impl Recorder {
             super::recstart::let_go();
             #[cfg(windows)]
             self.judge_run();
-            super::plaincodec::ended(&self.buf_dir);
-            super::membuf::stopped(&self.buf_dir);
+            super::plaincodec::ended(&self.buf_dir());
+            super::membuf::stopped(&self.buf_dir());
         }
         log_flush(); // not inside: the lock on `child` is held there
     }
@@ -1005,6 +1015,9 @@ impl Recorder {
             if age > 20.0 && !super::drivewait::holds() { // (looking at the folder can have waited for the drive too)
                 return Some(format!("no new recording data for {age:.0} s"));
             }
+        }
+        if let Some(secs) = self.never_wrote() {
+            return Some(format!("nothing was written since it started {secs} s ago"));
         }
         if let Some(why) = super::askagain::due() {
             return Some(why);
@@ -1095,7 +1108,7 @@ impl Recorder {
 
     /// Seconds since ffmpeg last sent something for the replay buffer (None = no buffer yet).
     pub fn buffer_age(&self) -> Option<f64> {
-        let newest = super::membuf::newest(&self.buf_dir)?;
+        let newest = super::membuf::newest(&self.buf_dir())?;
         Some(SystemTime::now().duration_since(newest).map(|d| d.as_secs_f64()).unwrap_or(0.0))
     }
 
@@ -1123,6 +1136,9 @@ impl Recorder {
             r.push(("Save a clip".into(), false, e));
             return r;
         }
+        // the test clip goes into the temp folder: whether real ones get into the clips folder is asked by itself
+        let no = super::sidewrite::echo_can(Path::new(&cfg.clips_dir)).err().map(|e| joinwhy::no_clips(&cfg.clips_dir, &e).text);
+        r.push(("Clips folder".into(), no.is_none(), no.unwrap_or_else(|| "Echo can write there".into())));
         r.push(("Save a clip".into(), true, format!("{:.1} MB for ~5 s", fs::metadata(&out).map(|m| m.len()).unwrap_or(0) as f64 / 1e6)));
         // video
         let probe = hidden("ffprobe")
@@ -1188,8 +1204,8 @@ impl Recorder {
             log_line(&format!("selftest: audio writer last wrote {} ms ago, recorder running {} s",
                 if wrote > 0 { now_ms().saturating_sub(wrote) as i64 } else { -1 },
                 now_ms().saturating_sub(REC_STARTED_MS.load(Ordering::Relaxed)) / 1000));
-            let segs = super::membuf::list(&self.buf_dir).unwrap_or_default();
-            let (segs, _files) = super::membuf::files(&self.buf_dir, segs[segs.len().saturating_sub(2)..].to_vec()).unwrap_or_default();
+            let segs = super::membuf::list(&self.buf_dir()).unwrap_or_default();
+            let (segs, _files) = super::membuf::files(&self.buf_dir(), segs[segs.len().saturating_sub(2)..].to_vec()).unwrap_or_default();
             let v = ffmpeg().arg("-version").output().map(|o| String::from_utf8_lossy(&o.stdout).lines().next().unwrap_or("").to_string()).unwrap_or_default();
             log_line(&format!("selftest: {v}"));
             // the newest finished segment (the very newest is still being written)
@@ -1308,11 +1324,12 @@ pub(crate) fn gsr_size_limit(h: u32) -> String {
 
 #[cfg(test)]
 mod ts_tests {
-    /// Ubuntu 24.04's ffmpeg 6.1 (and 7.x) got no sound into the buffer with the time-of-day offset
+    /// Ubuntu 24.04's ffmpeg 6.1 (and 7.x, and 26.04's 8.0.1) got no sound into the buffer with the time-of-day offset
     #[test]
     fn old_ffmpeg_gets_the_sound_without_the_time_of_day_offset() {
-        assert!(!super::wall_clock_audio_ok(6) && !super::wall_clock_audio_ok(7) && !super::wall_clock_audio_ok(0));
-        assert!(super::wall_clock_audio_ok(8) && super::wall_clock_audio_ok(9) && super::wall_clock_audio_ok(99));
+        let ok = |s: &str| super::wall_clock_audio_ok(crate::recorder::save::version_in(&format!("ffmpeg version {s} Copyright")));
+        assert!(!["6.1.1-3ubuntu5", "n7.1", "8.0.1-3ubuntu2", "8.0", "what"].into_iter().any(ok));
+        assert!(["8.1.3", "9.0.2-essentials_build-www.gyan.dev", "N-112345-gabc"].into_iter().all(ok));
     }
 
     /// ffmpeg takes the rule, and a steady 60 fps stream comes out with every step exactly one frame
@@ -1454,7 +1471,7 @@ mod buffer_tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let es = dir.join("frames.ivf");
-        if !ok(ff().args(["-f", "lavfi", "-i", "testsrc2=s=320x240:r=60:d=6", "-c:v", "libsvtav1", "-preset", "12",
+        if !ok(ff().args(["-f", "lavfi", "-i", "testsrc2=s=320x240:r=60:d=6", "-c:v", "libsvtav1", "-preset", "10", "-svtav1-params", "lp=2",
             "-g", "120", "-f", "ivf"]).arg(&es)) {
             eprintln!("this ffmpeg can't encode AV1 - skipped");
             let _ = std::fs::remove_dir_all(&dir);
@@ -1492,7 +1509,7 @@ mod buffer_tests {
         let made = Command::new(&ff)
             .args(["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=320x240:r=144:d=6",
                 "-f", "lavfi", "-i", "sine=r=48000:d=6", "-map", "0:v", "-map", "1:a", "-map", "1:a",
-                "-c:v", "libsvtav1", "-preset", "12", "-g", "288", "-c:a", acodec, "-strict", "-2", "-ac", "2",
+                "-c:v", "libsvtav1", "-preset", "10", "-svtav1-params", "lp=2", "-g", "288", "-c:a", acodec, "-strict", "-2", "-ac", "2",
                 "-f", "segment", "-segment_time", "2", "-reset_timestamps", "1", "-segment_format", container,
                 "-segment_list_type", "csv", "-segment_list"])
             .arg(dir.join(super::super::save::PIECE_LIST)).arg(dir.join("seg_%04d.ts")).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success());

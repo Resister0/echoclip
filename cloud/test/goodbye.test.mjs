@@ -64,7 +64,7 @@ test("the admin page gets the reasons and the words, and old ones go", async () 
 });
 
 test("the app, the server and the admin page know the same reasons", () => {
-  const app = readFileSync(new URL("../../prototype-native/src/goodbye.rs", import.meta.url), "utf8"), page = readFileSync(new URL("../site/admin-pages.js", import.meta.url), "utf8");
+  const app = readFileSync(new URL("../../prototype-native/src/setup/goodbye.rs", import.meta.url), "utf8"), page = readFileSync(new URL("../site/admin-pages.js", import.meta.url), "utf8");
   const inApp = [...app.slice(app.indexOf("const REASONS"), app.indexOf("];", app.indexOf("const REASONS"))).matchAll(/\("([a-z]+)", "([^"]+)"\)/g)];
   assert.deepEqual(inApp.map((m) => m[1]), [...WHY, "again"]);
   for (const [, key, text] of inApp) if (key !== "again") assert.ok(page.includes(`${key}: "${text}"`), key);

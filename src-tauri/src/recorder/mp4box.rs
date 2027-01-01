@@ -42,6 +42,20 @@ fn find(f: &mut File, from: u64, to: u64, kind: &[u8; 4]) -> Option<(u64, u64)> 
     boxes(f, from, to).into_iter().find(|b| &b.0 == kind).map(|b| (b.1, b.2))
 }
 
+/// The file's comment (moov > udta > meta > ilst > ©cmt), as ffmpeg's `-metadata comment=` writes it
+pub fn comment(path: &Path) -> Option<String> {
+    let mut f = File::open(path).ok()?;
+    let len = f.metadata().ok()?.len();
+    let (s, e) = find(&mut f, 0, len, b"moov")?;
+    let (s, e) = find(&mut f, s, e, b"udta")?;
+    let (s, e) = find(&mut f, s, e, b"meta")?;
+    let (s, e) = find(&mut f, s + 4, e, b"ilst")?; // meta has 4 bytes of version before its boxes
+    let (s, e) = find(&mut f, s, e, b"\xa9cmt")?;
+    let (s, e) = find(&mut f, s, e, b"data")?;
+    let text = part(&mut f, s + 8, e.checked_sub(s + 8).filter(|n| *n < 4096)?)?; // 8 bytes of kind and language first
+    String::from_utf8(text).ok()
+}
+
 /// The first video track's codec as its 4-letter MP4 name ("avc1", "hvc1", "hev1", "av01"); None = not an MP4 this
 /// reader understands (the caller asks ffprobe then).
 pub fn video_fourcc(path: &Path) -> Option<[u8; 4]> {
@@ -209,7 +223,7 @@ fn numbers(f: &mut File, at: u64, end: u64, per: u64) -> Option<Vec<u32>> {
     let mut b = vec![0u8; long as usize];
     f.seek(SeekFrom::Start(at + 4)).ok()?;
     f.read_exact(&mut b).ok()?;
-    Some(b.chunks_exact(4).map(|c| u32::from_be_bytes([c[0], c[1], c[2], c[3]])).collect())
+    Some(b.as_chunks::<4>().0.iter().map(|c| u32::from_be_bytes(*c)).collect())
 }
 
 /// Some(true / false) when the header says; None = only ffprobe can tell
@@ -236,6 +250,9 @@ mod tests {
                 "-c:v", enc, "-c:a", "aac"]);
             if fast {
                 c.args(["-movflags", "+faststart"]);
+            }
+            if enc == "libsvtav1" {
+                c.args(["-svtav1-params", "lp=2"]);
             }
             if !c.arg(&out).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success()) {
                 continue;

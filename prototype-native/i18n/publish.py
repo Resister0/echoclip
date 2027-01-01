@@ -1,6 +1,6 @@
 """Put the app's language packs on the site, so Echo picks up new translations WITHOUT an app update. 29 Nov 2026.
     cd ~/Desktop/Sonela/Echo/prototype-native && python3 i18n/publish.py
-then deploy echo-cloud (cd ~/Desktop/Sonela/Echo/cloud && npx wrangler deploy).
+then deploy echo-cloud (cd ~/Desktop/Sonela/Echo/cloud && bash deploy.sh).
 
 A pack whose texts changed since it was last published gets version + 1 (here AND in the site copy, so the next app
 build has it built in too). The site gets cloud/site/app-lang/<code>.json + versions.json {code: version}.

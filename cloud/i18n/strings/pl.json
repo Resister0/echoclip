@@ -89,7 +89,7 @@
 "3117b8994a": "gpu-screen-recorder",
 "32aeca380a": "<span>© 2026 EchoClip · w skrócie „Echo” · Open source (GPL-3.0)</span>\n<span>Discord, Medal, Windows i inne nazwy produktów należą do ich właścicieli. EchoClip nie jest z nimi powiązany.</span>",
 "332b9002c5": "Linux i Steam Deck",
-"3363b06774": "Ten sam komputer (Ryzen 7 9800X3D, Radeon RX 9070 XT, 32 GB), włączony FiveM, każda aplikacja z włączonym buforem powtórek, 60 sekund, 9 listopada 2026. Pamięć to prywatny zestaw roboczy wszystkich procesów aplikacji w Menedżerze zadań, razem z koderem; CPU to udział w całym procesorze. Koder Medala działa jako osobny proces (<a href=\"/medalencoder-exe\">MedalEncoder.exe</a>), więc sam wiersz Medala w Menedżerze zadań może pokazywać 0 %. Twoje liczby będą inne, zależnie od komputera i ustawień.",
+"ffa208c6da": "Ten sam komputer (Ryzen 7 9800X3D, Radeon RX 9070 XT, 32 GB), włączony FiveM, każda aplikacja z włączonym buforem powtórek, 60 sekund, 9 listopada 2026. Pamięć to prywatny zestaw roboczy wszystkich procesów aplikacji w Menedżerze zadań, razem z koderem; CPU to udział w całym procesorze. Koder Medala działa jako osobny proces (<a href=\"/medalencoder-exe\">MedalEncoder.exe</a>), więc sam wiersz Medala w Menedżerze zadań może pokazywać 0 %. Twoje liczby mogą być inne, zależnie od komputera i ustawień.",
 "336bea00f4": "<span class=\"t-label\">Udostępnij</span><a href=\"/#share\">Kopiuj dla Discorda</a><a href=\"/features#sharing\">Linki do udostępniania</a>",
 "34460dab1a": "<a href=\"/features\">Funkcje</a>",
 "349cb548df": "<img alt=\"\" height=\"20\" loading=\"lazy\" src=\"/img/app/game-cs.webp\" width=\"20\"/>Counter-Strike 2<em>2</em>",
@@ -209,7 +209,7 @@
 "74e1e92917": "Pobierz EchoClip",
 "750cd25ab4": "Znajomi nie potrzebują aplikacji ani konta",
 "753a22b2eb": "Powiadomienia",
-"755701d21e": "Najedź myszą na klip, aby zobaczyć jego przyciski, jak w Echo: Kopiuj wybiera rozmiar pasujący do Discorda, a przycisk chmury tworzy link do udostępnienia. Otwiera się też strona Edytor i Ustawienia. <a class=\"ec-link-ink\" href=\"/screenshots/library.webp?v=6\">Otwórz pełny zrzut ekranu</a>.",
+"4bce9155fd": "Najedź myszą na klip, aby zobaczyć jego przyciski, jak w Echo: Kopiuj wybiera rozmiar pasujący do Discorda, a przycisk chmury tworzy link do udostępnienia. Otwiera się też strona Edytor i Ustawienia. <a class=\"ec-link-ink\" href=\"/screenshots/library.webp?v=7\">Otwórz pełny zrzut ekranu</a>.",
 "7565b3d04a": "<a class=\"btn btn--primary primary\" href=\"#options\">Zobacz opcje</a>\n<a class=\"btn btn--secondary\" href=\"#pick\">Co wybrać?</a>",
 "756c0493b0": "<b>Windows:</b> Windows 10 (wersja 1903 lub nowsza) albo Windows 11, 64-bitowy, i karta graficzna z koderem wideo - praktycznie każda karta NVIDIA, AMD lub Intel z ostatnich ośmiu lat. <b>Linux:</b> aktualna 64-bitowa dystrybucja; dla pełnej zgodności nowsza niż Ubuntu 22.04. Flatpak ma ze sobą wszystko, czego potrzebuje; AppImage korzysta z gpu-screen-recorder i ffmpeg z systemu. Bufor powtórek potrzebuje trochę miejsca na dysku: około 2 GB na 10 minut w standardowej jakości.",
 "75f298b1d5": "<a href=\"/guidelines\">Zasady</a>",
@@ -378,7 +378,7 @@
 "d52345c45b": "Weź 250 GB",
 "d52799ed20": "<span role=\"rowheader\">CPU podczas nagrywania (ten sam komputer testowy)</span><span role=\"cell\">~0.6 %</span><span role=\"cell\">~1.2 %</span>",
 "d628c09b4a": "Pobierz EchoClip - darmowy program do klipów z gier na Windows i Linuksa",
-"d6caa244d7": "Ten sam komputer (Ryzen 7 9800X3D, Radeon RX 9070 XT, 32 GB), włączony FiveM, każda aplikacja z włączonym buforem powtórek, 60 sekund, 9 listopada 2026. Pamięć to prywatny zestaw roboczy wszystkich procesów aplikacji w Menedżerze zadań, razem z koderem. Twoje liczby będą inne.",
+"2d3b1e2793": "Ten sam komputer (Ryzen 7 9800X3D, Radeon RX 9070 XT, 32 GB), włączony FiveM, każda aplikacja z włączonym buforem powtórek, 60 sekund, 9 listopada 2026. Pamięć to prywatny zestaw roboczy wszystkich procesów aplikacji w Menedżerze zadań, razem z koderem. Twoje liczby mogą być inne.",
 "d6f405967e": "<a aria-current=\"page\" class=\"nav__link\" href=\"/pricing\">Wesprzyj Echo</a>",
 "d6fbc9d2bd": "Importuj",
 "d8522f9c1f": "<b>Outplayed: 12 clips (1.4 GB)</b><small>Videos\\Overwolf\\Outplayed</small>",
@@ -459,5 +459,6 @@
 "ff663b416e": "Klipy na wszystkich komputerach",
 "ff66783ed9": "<b>Echo Cloud</b>\n<small>Zaloguj się adresem e-mail</small>",
 "ff945ccfc0": "Na Discordzie Echo jest forum pomocy, miejsce na pomysły i kanał z nowymi wersjami. W Echo Ustawienia → Pomoc → Wyślij log daje link, który możesz tam wkleić, dzięki czemu szybko znajdziemy problem.",
-"ffd8e3bf99": "Linki, które odtwarzają się prosto na Discordzie"
+"ffd8e3bf99": "Linki, które odtwarzają się prosto na Discordzie",
+"9367a1fb46": "Obejrzyj zwiastun"
 }

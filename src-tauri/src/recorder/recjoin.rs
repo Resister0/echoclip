@@ -239,6 +239,7 @@ pub(super) fn only_the_rest(dir: &Path) -> bool {
         let _ = fs::remove_file(dir.join(LENS));
         let _ = fs::remove_file(dir.join(SOUND));
         let _ = fs::remove_dir_all(dir.join("v"));
+        liverec::clear_growing(dir);
         let _ = fs::remove_file(dir.join(KEEP));
     }
     true
@@ -407,7 +408,7 @@ mod tests {
         fs::write(&junk, b).unwrap();
         let cfg = crate::settings::Settings { clips_dir: root.join("clips").to_string_lossy().into(), app_tracks: false, ..Default::default() };
         let mut rec = Recorder::new(cfg);
-        rec.buf_dir = buf;
+        rec.buf = crate::bufplace::Place::new(buf);
         for (name, bad) in [("empty", &empty), ("junk", &junk), ("middle", &junk), ("encoded", &junk)] {
             let dir = root.join(name);
             fs::create_dir_all(&dir).unwrap();

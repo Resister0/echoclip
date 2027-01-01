@@ -52,10 +52,15 @@ fn pictures(root: &Path, c: &Case) -> Option<Vec<Vec<u8>>> {
     cmd.args(["-v", "error", "-y", "-f", "lavfi", "-i", &src, "-pix_fmt", "yuv420p", "-c:v", enc, "-bf", "0", "-g", &g, "-keyint_min", &g]);
     match c.codec {
         "hevc" => cmd.args(["-preset", "ultrafast", "-x265-params", "log-level=none:bframes=0:repeat-headers=1"]),
-        "av1" => cmd.args(["-preset", "12"]),
+        "av1" => cmd.args(["-preset", "10", "-svtav1-params", "lp=2"]),
         _ => cmd.args(["-preset", "ultrafast", "-x264-params", "repeat-headers=1"]),
     };
     if !cmd.args(["-f", raw]).arg(&es).stderr(Stdio::null()).status().is_ok_and(|s| s.success()) {
+        return None;
+    }
+    // Ubuntu 26.04's SVT-AV1 (2.3.0) makes a last picture no decoder takes, now and then: nothing a save could mend.
+    // rawvideo: it has no times, and `null` complained about those of a good clip with 144 pictures a second
+    if !maker().args(["-v", "error", "-f", raw, "-i"]).arg(&es).args(["-f", "rawvideo", "-"]).stdout(Stdio::null()).output().is_ok_and(|o| o.status.success() && o.stderr.is_empty()) {
         return None;
     }
     let sizes = Command::new("ffprobe").args(["-v", "error", "-f", raw, "-i"]).arg(&es).args(["-show_entries", "packet=size", "-of", "csv=p=0"]).output().ok()?;
@@ -144,16 +149,16 @@ fn streams(f: &Path) -> Vec<(String, f64, f64)> {
 #[ignore]
 fn cases_inside_scratch() {
     let Some(root) = brokenpiece::tests::scratch() else { return };
-    if !wall_clock_audio_ok(save::ffmpeg_major()) {
+    if save::ffmpeg_major() < 8 {
         return skipped(r"no ffmpeg 8 or newer here");
     }
     for c in &CASES {
-        let Some(pics) = pictures(&root, c) else { skipped(&format!(r"{}: this ffmpeg has no encoder for it", c.name)); continue };
+        let Some(pics) = pictures(&root, c) else { skipped(&format!(r"{}: this ffmpeg has no encoder for it that works", c.name)); continue };
         assert!(pics.len() + 5 > SECS * c.fps, "{}: {} pictures", c.name, pics.len());
         let buf = root.join(format!("buf-{}", c.name));
         fs::create_dir_all(&buf).unwrap();
         let mut rec = Recorder::new(Settings { clips_dir: root.join("clips").to_string_lossy().into(), codec: c.codec.into(), fps: c.fps as u32, app_tracks: true, ..Default::default() });
-        rec.buf_dir = buf.clone();
+        rec.buf = crate::bufplace::Place::new(buf.clone());
         let at = record(&rec, &root, c, &pics);
         let secs = at[at.len() - 1];
         let log = || fs::read_to_string(log_path()).unwrap_or_default();

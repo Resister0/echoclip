@@ -391,7 +391,7 @@ impl Recorder {
             // took 16.0 s, now 9.4 s, picture 0.13 dB PSNR lower (not visible), file 1.6 % bigger. An all-GPU path
             // (AMF decode + vpp_amf colour) was slower (18.7 s) and came out darker, so the colour stays on the CPU.
             || run(&[&["-c:v", "h264_amf", "-frame_skipping", "0", "-quality", "balanced", "-rc", "qvbr", "-qvbr_quality_level", "22"][..], &aenc[..]].concat())
-            || run(&[&["-c:v", "h264_nvenc", "-preset", "p5", "-cq", "22"][..], &aenc[..]].concat())
+            || run(&[&["-c:v", "h264_nvenc", "-preset", "p5", "-rc", "vbr", "-cq", "22", "-b:v", "0"][..], &aenc[..]].concat())
             || run(&[&["-c:v", "h264_qsv", "-global_quality", "22"][..], &aenc[..]].concat())
             // Linux: the GPU through VA-API (AMD/Intel) before the much slower CPU encoder
             || (cfg!(target_os = "linux") && run(&[&["-c:v", "h264_vaapi", "-rc_mode", "CQP", "-qp", "22"][..], &aenc[..]].concat()))
@@ -513,13 +513,13 @@ impl Recorder {
             fc += &format!("[v{i}][a{i}]");
         }
         fc += &format!("concat=n={}:v=1:a=1[v0][a]", paths.len());
-        // 11 Nov 2026: an editor export ("... (edit)") or a montage already carries the watermark - a 2nd one
-        // was drawn on top of it
-        let marked = paths.iter().any(|p| {
-            let n = Path::new(p).file_stem().map(|s| s.to_string_lossy().to_lowercase()).unwrap_or_default();
-            n.contains("(edit") || n.starts_with("montage ")
-        });
-        match (!marked).then(|| self.watermark_graph("v0", "v", h)).flatten() {
+        // 11 Nov 2026: an editor export or a montage already carries the watermark - a 2nd one was drawn on top of it. With one such clip among
+        // many the logo is drawn: most of the montage was without
+        let have = paths.iter().filter(|p| super::wmark::in_picture(Path::new(p))).count();
+        let marked = have * 2 >= paths.len();
+        let logo = (!marked).then(|| self.watermark_graph("v0", "v", h)).flatten();
+        let note = super::wmark::note(have > 0 || logo.is_some());
+        match logo {
             Some(w) => fc += &format!(";{w}"),
             None => fc += ";[v0]null[v]",
         }
@@ -542,7 +542,7 @@ impl Recorder {
                 c.arg("-i").arg(p);
             }
             let o = c.args(["-filter_complex", &fc, "-map", "[v]", "-map", "[a]"]).args(enc)
-                .args(["-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", "-f", "mp4"]).arg(&tmp)
+                .args(["-c:a", "aac", "-b:a", "192k"]).args(&note).args(["-movflags", "+faststart", "-f", "mp4"]).arg(&tmp)
                 .stdout(Stdio::null()).stderr(Stdio::piped()).output().map_err(err)?;
             if o.status.success() && fs::metadata(&tmp).map_or(false, |m| m.len() > 0) {
                 fs::rename(&tmp, &out).map_err(err)?;
@@ -575,8 +575,9 @@ impl Recorder {
         };
         let tmp = dir.join(format!("{stem}.giftmp"));
         let mut last = String::new();
+        let marked = super::wmark::in_picture(&src);
         for (w, fps) in [(640, 20), (480, 15), (360, 12), (270, 10)] {
-            let head = match self.watermark_graph("g0", "g1", w * 9 / 16) {
+            let head = match (!marked).then(|| self.watermark_graph("g0", "g1", w * 9 / 16)).flatten() {
                 Some(x) => format!("[0:v]fps={fps},scale={w}:-2:flags=lanczos[g0];{x};[g1]"),
                 None => format!("[0:v]fps={fps},scale={w}:-2:flags=lanczos,"),
             };
@@ -636,8 +637,8 @@ impl Recorder {
                     return Ok(out.to_string_lossy().into());
                 }
             }
-            let segs = super::membuf::list(&self.buf_dir).unwrap_or_default();
-            let (segs, _files) = super::membuf::files(&self.buf_dir, segs[segs.len().saturating_sub(2)..].to_vec())?;
+            let segs = super::membuf::list(&self.buf_dir()).unwrap_or_default();
+            let (segs, _files) = super::membuf::files(&self.buf_dir(), segs[segs.len().saturating_sub(2)..].to_vec())?;
             // the newest segment is still being written: take the last frame of the one before it if needed
             for (_, seg) in segs.iter().rev().take(2) {
                 let ok = ffmpeg().args(["-hide_banner", "-loglevel", "error", "-y", "-sseof", "-0.5", "-i"]).arg(seg)

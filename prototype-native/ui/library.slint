@@ -75,7 +75,7 @@ export struct FLine {
     opts: [FOpt],
 }
 
-// 9 Nov: the hover preview = the real clip playing (src/hover_vid.rs), like Echo's <video> on Windows
+// 9 Nov: the hover preview = the real clip playing (src/library/hover_vid.rs), like Echo's <video> on Windows
 export global HoverVid {
     in-out property <int> row: -1;       // view row of the card that plays it (-1 = none)
     in-out property <image> frame;
@@ -507,9 +507,9 @@ component PickTick inherits Rectangle {
     width: size;
     height: size;
     border-radius: size / 2;
-    background: on ? T.accent : #00000066;
+    background: on ? T.pick : #00000066;
     border-width: 2px;
-    border-color: on ? T.accent : #ffffffcc;
+    border-color: on ? T.pick : #ffffffcc;
     opacity: show || on ? 1 : 0;
     animate opacity { duration: T.fade; enabled: T.motion; }
     ta := TouchArea {
@@ -524,7 +524,7 @@ component PickTick inherits Rectangle {
         width: 14px;
         height: 14px;
         commands: Ic.check;
-        stroke: T.on-accent;
+        stroke: T.on-pick;
         stroke-width: 3px;
     }
 }
@@ -629,7 +629,7 @@ component NameLine inherits Rectangle {
         background: T.bg;
         property <bool> done;
         ti := TextInput {
-            selection-background-color: T.accent.with-alpha(0.45);
+            selection-background-color: T.pick.with-alpha(0.45);
             selection-foreground-color: T.text;
             x: 5px;
             width: parent.width - 10px;
@@ -804,7 +804,7 @@ component Thumb inherits Rectangle {
     // selected: accent tint; something else selected: this one is dimmed
     Rectangle {
         // while selecting, the pictures of NOT selected cards fade to 55 %
-        background: data.picked ? T.accent.with-alpha(0.16) : Lib.picking ? (hov ? #0a0a0c26 : #0a0a0c73) : transparent;
+        background: data.picked ? T.pick.with-alpha(0.16) : Lib.picking ? (hov ? #0a0a0c26 : #0a0a0c73) : transparent;
         animate background { duration: T.fade; enabled: T.motion && !T.rgb-live; }
     }
     if data.dur != "" && data.job == "": Badge {
@@ -1050,9 +1050,9 @@ component CardButtons inherits HorizontalLayout {
         }
         cloudpop := PopupWindow {
             // drops down from the button's left edge, just below it (like the Copy menu)
-            x: cloudbtn.x;
+            x: T.on-px(parent.absolute-position.x, cloudbtn.x, 1phx);
             // above the button near the window bottom (like Echo's menus)
-            y: cloudbtn.absolute-position.y + cloudbtn.height + 6px + cloudpopb.preferred-height + 8px > Over.win-h ? cloudbtn.y - cloudpopb.preferred-height - 6px : cloudbtn.y + cloudbtn.height + 6px;
+            y: T.on-px(parent.absolute-position.y, cloudbtn.absolute-position.y + cloudbtn.height + 6px + cloudpopb.preferred-height + 8px > Over.win-h ? cloudbtn.y - cloudpopb.preferred-height - 6px : cloudbtn.y + cloudbtn.height + 6px, 1phx);
             // own size: Slint tests clicks against it (none = every click 'outside')
             width: cloudpopb.preferred-width;
             height: cloudpopb.preferred-height;
@@ -1063,7 +1063,8 @@ component CardButtons inherits HorizontalLayout {
                 width: 0px;
                 height: 0px;
                 focus-changed-event => {
-                    if (!self.has-focus) {
+                    // (typing a name for the link takes the keys too, the menu stays)
+                    if (!self.has-focus && !Cm.typing) {
                         Lib.menu-closing = true;
                     }
                 }
@@ -1146,9 +1147,9 @@ component CardButtons inherits HorizontalLayout {
             }
         }
         cm := PopupWindow {
-            x: 0;
+            x: T.on-px(parent.absolute-position.x, 0, 1phx);
             // Echo flips the menu above the button when it would run past the window bottom
-            y: cg.absolute-position.y + cg.height + 6px + cmb.preferred-height + 8px > Over.win-h ? -cmb.preferred-height - 6px : cg.height + 6px;
+            y: T.on-px(parent.absolute-position.y, cg.absolute-position.y + cg.height + 6px + cmb.preferred-height + 8px > Over.win-h ? -cmb.preferred-height - 6px : cg.height + 6px, 1phx);
             // own size: Slint tests clicks against it (none = every click 'outside', fell through)
             width: cmb.preferred-width;
             height: cmb.preferred-height;
@@ -1241,7 +1242,7 @@ export component CardView inherits Rectangle {
             background: T.panel.mix(T.bg, 0.7); // 30 Nov 2026: a touch darker, like the rest of the new look
             border-radius: T.radius;
             border-width: 1phx;
-            border-color: data.picked ? T.accent.with-alpha(0.9) : hov ? T.accent.with-alpha(0.4) : T.line;
+            border-color: data.picked ? T.pick.with-alpha(0.9) : hov ? T.accent.with-alpha(0.4) : T.line;
             animate border-color { duration: T.lift; enabled: T.motion && !T.rgb-live; }
             drop-shadow-blur: hov ? 34px : 0;
             drop-shadow-offset-y: hov ? 14px : 0;
@@ -1396,7 +1397,7 @@ export component ListCard inherits Rectangle {
             background: T.panel.mix(T.bg, 0.7); // 30 Nov 2026: a touch darker, like the rest of the new look
             border-radius: T.radius;
             border-width: 1phx;
-            border-color: data.picked ? T.accent.with-alpha(0.9) : hov ? T.accent.with-alpha(0.4) : T.line;
+            border-color: data.picked ? T.pick.with-alpha(0.9) : hov ? T.accent.with-alpha(0.4) : T.line;
             animate border-color { duration: T.lift; enabled: T.motion && !T.rgb-live; }
             clip: true;
             HorizontalLayout {
@@ -1507,8 +1508,8 @@ component FChip inherits Rectangle {
     width: hl.preferred-width;
     border-radius: T.r-m;
     border-width: 1phx;
-    border-color: o.on ? T.accent.with-alpha(0.7) : ta.has-hover ? T.line : transparent;
-    background: o.on ? T.accent.with-alpha(0.2) : T.panel2;
+    border-color: o.on ? T.pick.with-alpha(0.7) : ta.has-hover ? T.line : transparent;
+    background: o.on ? T.pick.with-alpha(0.2) : T.panel2;
     animate background, border-color { duration: 120ms; enabled: T.motion && !T.rgb-live; }
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -1624,7 +1625,7 @@ export component FilterPanel inherits MenuIn {
                         single-line: true;
                         font-size: T.fs-s;
                         color: T.text;
-                        selection-background-color: T.accent.with-alpha(0.45);
+                        selection-background-color: T.pick.with-alpha(0.45);
                         selection-foreground-color: T.text;
                         edited => { root.search(self.text); }
                         key-pressed(e) => {

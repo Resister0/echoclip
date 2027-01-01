@@ -4,7 +4,7 @@
 //! the write to ffmpeg. Each step is timed; once a minute the log line says the slowest single step (and the next
 //! slowest), the average of each, and how many frames were inside the encoder at once. Tests run everywhere.
 
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::time::Instant;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -54,10 +54,45 @@ pub fn take_worst() -> String {
     WORST.lock().map(|mut w| std::mem::take(&mut *w).1).unwrap_or_default()
 }
 
+/// What the encoder is asked for right now, for a crash report: two PCs with Vega graphics broke at the same place in AMD's encoder (27 and
+/// 31 Dec 2026), and "while an encoder ran" didn't say in which call. 0 = nothing, 1 to 6 = a step, then the two below.
+static DOING: AtomicUsize = AtomicUsize::new(0);
+const SETUP: usize = N + 1;
+const CHANGE: usize = N + 2;
+const RAN: [&str; N + 3] = ["while an encoder ran", "while an encoder ran (waiting for it)", "while an encoder ran (screen grab)", // English for everybody
+    "while an encoder ran (conversion)", "while an encoder ran (frame in)", "while an encoder ran (frame out)", "while an encoder ran (write)", // English for everybody
+    "while an encoder was set up", "while an encoder ran (new setting)"]; // English for everybody
+
+/// only reads a number, so a program that is going down can ask too
+pub fn doing() -> &'static str {
+    RAN[DOING.load(Ordering::Relaxed).min(N + 2)]
+}
+
+/// an encoder exists and is being set up, until `ready`
+pub fn setup() {
+    DOING.store(SETUP, Ordering::Relaxed);
+}
+
+pub fn ready() {
+    DOING.store(0, Ordering::Relaxed);
+}
+
+/// a setting is changed while it runs
+pub fn change<T>(f: impl FnOnce() -> T) -> T {
+    under(CHANGE, f)
+}
+
+fn under<T>(what: usize, f: impl FnOnce() -> T) -> T {
+    DOING.store(what, Ordering::Relaxed);
+    let r = f();
+    ready();
+    r
+}
+
 /// runs `f` and counts how long it took under `s`
 pub fn time<T>(s: Step, f: impl FnOnce() -> T) -> T {
     let t0 = Instant::now();
-    let r = f();
+    let r = under(s as usize + 1, f);
     took(s, t0.elapsed().as_micros() as u64);
     r
 }
@@ -147,7 +182,24 @@ mod tests {
     }
 
     #[test]
+    fn a_crash_report_can_name_the_step() {
+        assert_eq!(RAN[0], "while an encoder ran");
+        assert_eq!(RAN[Step::Wait as usize + 1], "while an encoder ran (waiting for it)");
+        assert_eq!(RAN[Step::Drain as usize + 1], "while an encoder ran (frame out)");
+        assert_eq!(RAN[Step::Write as usize + 1], "while an encoder ran (write)");
+        assert_eq!((RAN[SETUP], RAN[CHANGE]), ("while an encoder was set up", "while an encoder ran (new setting)"));
+    }
+
+    #[test]
     fn frames_inside_the_encoder_are_counted_and_the_minute_starts_again() {
+        reset();
+        // (here because the number is shared too)
+        assert_eq!(time(Step::Feed, doing), "while an encoder ran (frame in)");
+        assert_eq!(change(doing), "while an encoder ran (new setting)");
+        assert_eq!(doing(), "while an encoder ran", "over when the call is back");
+        setup();
+        assert_eq!(doing(), "while an encoder was set up");
+        ready();
         reset();
         time(Step::Feed, || ());
         fed();

@@ -334,6 +334,7 @@ pub static X11GRAB_OFF: std::sync::atomic::AtomicBool = std::sync::atomic::Atomi
 ///   desktops keep the portal; Echo outside the Flatpak keeps gpu-screen-recorder (its helper asks for the rights there).
 ///   17 Dec 2026: "NVIDIA" = every connected monitor is on an NVIDIA card - a hybrid laptop whose panel is on the Intel
 ///   / AMD chip (PRIME) had the NVIDIA driver loaded, skipped the grab, and gsr's KMS path never recorded.
+///
 /// 23 Dec 2026: also Echo outside the Flatpak when gpu-screen-recorder isn't installed (Linux Mint 22 and Ubuntu 24.04 don't have it in
 /// their stores). It only needs ffmpeg. Looked for at every start, so gpu-screen-recorder is used once it's there.
 /// And when gpu-screen-recorder answers nothing and gives no picture (gsrask.rs).
@@ -347,6 +348,23 @@ pub fn x11_grab_if(needed: bool) -> bool {
     let nvidia = std::path::Path::new("/proc/driver/nvidia/version").exists() && nvidia_screen_from(&drm_outputs());
     x11_grab_from(needed, x11_session(), nvidia,
         X11GRAB_OFF.load(std::sync::atomic::Ordering::Relaxed))
+}
+
+/// A Flatpak brings NVIDIA's driver files along itself, one package for each driver version. After an update of the PC's driver the old
+/// package doesn't fit any more, and nothing in the Flatpak can use the card. Some = this Flatpak has none for the driver that runs.
+pub fn flatpak_without_driver() -> Option<String> {
+    let text = std::fs::read_to_string("/proc/driver/nvidia/version").ok().filter(|_| in_flatpak())?;
+    let gl = format!("/usr/lib/{}-linux-gnu/GL", std::env::consts::ARCH);
+    let there: Vec<String> = std::fs::read_dir(gl).ok()?.flatten().map(|e| e.file_name().to_string_lossy().into()).collect();
+    no_driver_for(&text, &there)
+}
+
+/// `there` = the driver packages this Flatpak sees. "host" is a system that lends its own driver.
+fn no_driver_for(version: &str, there: &[String]) -> Option<String> {
+    let number = |w: &&str| w.contains('.') && w.starts_with(|c: char| c.is_ascii_digit()) && w.chars().all(|c| c.is_ascii_digit() || c == '.');
+    let v = version.lines().next()?.split_whitespace().find(number)?;
+    let own = format!("nvidia-{}", v.replace('.', "-"));
+    (!there.iter().any(|t| *t == own || t == "host")).then(|| v.into())
 }
 
 /// gpu-screen-recorder isn't in any of the PATH's folders
@@ -438,9 +456,19 @@ pub fn immutable_os() -> bool {
 /// How to install `pkg` here, for messages like "install wl-clipboard (sudo apt install wl-clipboard)": the command of
 /// this distro's package manager, from /etc/os-release. 8 Dec 2026: an Ubuntu player was told to run "sudo dnf install".
 pub fn install_cmd(pkg: &str) -> String {
-    // the Flatpak's /etc/os-release is its runtime's; the PC's own is under /run/host
+    install_for(&os_release(), immutable_os(), pkg)
+}
+
+/// the PC's own /etc/os-release: the Flatpak's is its runtime's, the PC's is under /run/host
+pub fn os_release() -> String {
     let host = if in_flatpak() { std::fs::read_to_string("/run/host/os-release").ok() } else { None };
-    install_for(&host.or_else(|| std::fs::read_to_string("/etc/os-release").ok()).unwrap_or_default(), immutable_os(), pkg)
+    host.or_else(|| std::fs::read_to_string("/etc/os-release").ok()).unwrap_or_default()
+}
+
+/// Can gpu-screen-recorder be installed by its name? Not on Ubuntu 22.04 and 24.04 and what is built on them (Linux Mint 21 and 22): a
+/// Mint player was told a command that finds nothing (1 Jan 2027; looked up in 24.04's own list). Mint names its Ubuntu in UBUNTU_CODENAME.
+pub fn store_has_gsr(os_release: &str) -> bool {
+    !os_release.lines().filter_map(|l| l.strip_prefix("UBUNTU_CODENAME=")).any(|v| ["focal", "jammy", "noble"].contains(&v.trim_matches('"')))
 }
 
 fn install_for(os_release: &str, immutable: bool, pkg: &str) -> String {
@@ -757,7 +785,34 @@ pub fn show_in_folder(path: &std::path::Path) -> bool {
 }
 
 #[cfg(test)]
+mod driver_tests {
+    use super::no_driver_for;
+
+    #[test]
+    fn a_flatpak_without_the_running_driver_is_noticed() {
+        let closed = "NVRM version: NVIDIA UNIX x86_64 Kernel Module  565.77  Wed Nov 27 23:33:08 UTC 2024\nGCC version:  gcc version 14.2.1";
+        let open = "NVRM version: NVIDIA UNIX Open Kernel Module for x86_64  580.95.05  Release Build  (builder@host)";
+        let has = |l: &[&str]| l.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(no_driver_for(closed, &has(&["default", "lib", "nvidia-565-77"])), None);
+        assert_eq!(no_driver_for(open, &has(&["default", "nvidia-580-95-05"])), None);
+        assert_eq!(no_driver_for(open, &has(&["default", "nvidia-580-82-09"])).as_deref(), Some("580.95.05"), "the PC's driver is newer");
+        assert_eq!(no_driver_for(closed, &has(&["default", "lib"])).as_deref(), Some("565.77"));
+        assert_eq!(no_driver_for(closed, &has(&["default", "host"])), None, "the system lends its own");
+        assert_eq!(no_driver_for("something else", &has(&["default"])), None, "not understood: say nothing");
+    }
+}
+
+#[cfg(test)]
 mod install_tests {
+    #[test]
+    fn a_command_that_finds_nothing_isnt_suggested() {
+        let mint = "NAME=\"Linux Mint\"\nVERSION=\"22.3 (Zena)\"\nID=linuxmint\nID_LIKE=\"ubuntu debian\"\nUBUNTU_CODENAME=noble";
+        assert!(!super::store_has_gsr(mint) && !super::store_has_gsr("ID=ubuntu\nUBUNTU_CODENAME=\"jammy\""));
+        for other in ["ID=nobara", "ID=arch", "ID=debian\nVERSION_CODENAME=forky", "ID=ubuntu\nUBUNTU_CODENAME=resolute", ""] {
+            assert!(super::store_has_gsr(other), "{other}");
+        }
+    }
+
     #[test]
     fn background_work_runs_behind_the_game() {
         let mut c = std::process::Command::new("sh");

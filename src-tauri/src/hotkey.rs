@@ -145,11 +145,33 @@ pub fn set(list: &[(String, u32)]) -> Vec<String> {
 /// hook calls it). 11 Dec 2026: one key can have several jobs (a clip and a screenshot) - each runs on its own thread.
 /// true = the press is one of Echo's hotkeys (keys on clips leaves it out)
 fn run_combo(vk: usize, ctrl: bool, alt: bool, shift: bool, win: bool) -> bool {
-    let Ok(c) = COMBOS.try_lock() else { return false };
-    let ids: Vec<u32> = c.iter().filter(|c| c.vk == vk && c.ctrl == ctrl && c.alt == alt && c.shift == shift && c.win == win).map(|c| c.seconds).collect();
-    drop(c);
+    let held = crate::hotmatch::mods(ctrl, alt, shift, win);
+    if let Ok(c) = COMBOS.try_lock() {
+        let set = on_key(&c, vk);
+        drop(c);
+        return run_set(&set, vk, held);
+    }
+    // somebody reads or changes the list this very moment: the press waits on a thread of its own, it was lost before
+    std::thread::spawn(move || {
+        let set = on_key(&COMBOS.lock().unwrap_or_else(|e| e.into_inner()), vk);
+        run_set(&set, vk, held);
+    });
+    false
+}
+
+/// the hotkeys on one key: their modifiers and what they do
+fn on_key(c: &[Combo], vk: usize) -> Vec<(u8, u32)> {
+    c.iter().filter(|c| c.vk == vk).map(|c| (crate::hotmatch::mods(c.ctrl, c.alt, c.shift, c.win), c.seconds)).collect()
+}
+fn run_set(set: &[(u8, u32)], vk: usize, held: u8) -> bool {
+    if set.is_empty() { return false; }
+    // Tab, Enter, Esc, Space, F4: Windows' own keys with Alt
+    let (ids, more) = crate::hotmatch::on_press(set, held, matches!(vk, 0x09 | 0x0D | NUMPAD_ENTER | 0x1B | 0x20 | 0x73));
     if ids.is_empty() { return false; }
-    if !paused() && first_fire() { run_all(ids); }
+    if !paused() && first_fire() {
+        run_all(ids);
+        if more { std::thread::spawn(|| crate::recorder::log_line("hotkey: pressed with another modifier held (Shift, Ctrl or Alt), it counts in a game")); }
+    }
     true
 }
 
@@ -239,6 +261,51 @@ fn ptt_loop() {
     }
 }
 
+/// when the hook last saw each key go down (`Second` in hotmatch.rs), and the hook's thread, for a new hook at once
+static SEEN: [std::sync::atomic::AtomicU64; 256] = [const { std::sync::atomic::AtomicU64::new(0) }; 256];
+static HOOK_THREAD: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+fn ms() -> u64 {
+    static T0: OnceLock<std::time::Instant> = OnceLock::new();
+    T0.get_or_init(std::time::Instant::now).elapsed().as_millis() as u64 + 60_000
+}
+
+/// Windows quietly drops a keyboard hook that once answered too slowly, and the save key was dead for up to 80 s (the watchdog in
+/// `start`). While a game is in front this reads the hotkeys' own keys next to the hook: a press the hook didn't get runs from here, and
+/// the hook is put in again. Only the keys that are set, nothing else. An administrator's game hides its keys from this too.
+fn backup_loop() {
+    use std::sync::atomic::Ordering::Relaxed;
+    use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT};
+    // SAFETY: GetAsyncKeyState only reads the global key state
+    let held = |v: u16| unsafe { GetAsyncKeyState(v as i32) as u16 & 0x8000 != 0 };
+    let mut keys: Vec<(usize, crate::hotmatch::Second)> = vec![];
+    let mut read = 0u32;
+    loop {
+        if crate::hotmatch::BACKUP_OFF.load(Relaxed) || !crate::hotmatch::in_game() {
+            keys.clear();
+            read = 0;
+            std::thread::sleep(std::time::Duration::from_millis(500));
+            continue;
+        }
+        // the list again every 2 s
+        if read % 80 == 0 {
+            let mut now: Vec<usize> = COMBOS.lock().unwrap_or_else(|e| e.into_inner()).iter().map(|c| c.vk).filter(|v| *v != NUMPAD_ENTER && !MOUSE_VKS.contains(v)).collect();
+            now.sort_unstable();
+            now.dedup();
+            if !now.iter().eq(keys.iter().map(|k| &k.0)) { keys = now.into_iter().map(|v| (v, Default::default())).collect(); }
+        }
+        read = read.wrapping_add(1);
+        for (vk, s) in &mut keys {
+            // Windows' key state has one code for Enter and NumpadEnter, the hook notes them apart
+            if *vk == 0x0D { continue; }
+            if !s.look(held(*vk as u16), SEEN[*vk & 0xFF].load(Relaxed), ms()) { continue; }
+            run_combo(*vk, held(VK_CONTROL.0), held(VK_MENU.0), held(VK_SHIFT.0), held(VK_LWIN.0) || held(VK_RWIN.0));
+            // SAFETY: a message without pointers to the hook's own thread; a thread that is gone makes it fail
+            let _ = unsafe { PostThreadMessageW(HOOK_THREAD.load(Relaxed), WM_APP, WPARAM(0), LPARAM(0)) };
+        }
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    }
+}
+
 unsafe extern "system" fn hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
     if code >= 0 {
         LAST_KEY_AT.store(unix_now(), std::sync::atomic::Ordering::Relaxed);
@@ -247,6 +314,7 @@ unsafe extern "system" fn hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
         let msg = w.0 as u32;
         let down = msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN;
         let up = msg == WM_KEYUP || msg == WM_SYSKEYUP;
+        if down { SEEN[vk & 0xFF].store(ms(), std::sync::atomic::Ordering::Relaxed); }
         if down || up { ptt_event(vk, down); }
         if let (Ok(mut d), Ok(mut last)) = (DOWN.try_lock(), LAST.try_lock()) {
             let now = k.time;
@@ -278,6 +346,7 @@ pub fn start(cb: Box<dyn Fn(u32) + Send + Sync>) {
     LAST_KEY_AT.store(unix_now(), std::sync::atomic::Ordering::Relaxed);
     std::thread::spawn(mouse_loop);
     std::thread::spawn(ptt_loop);
+    std::thread::spawn(backup_loop);
     // SAFETY: the hook proc only reads the event Windows hands it and passes every key on; this thread runs the message loop the hook needs.
     std::thread::spawn(|| unsafe {
         // refused (a PC out of resources while signing in): tried again, or Echo had no keys until it was restarted
@@ -295,17 +364,19 @@ pub fn start(cb: Box<dyn Fn(u32) + Send + Sync>) {
         // watchdog, every 20 s: Windows quietly removes a keyboard hook after a hard stall. Someone is using
         // the PC but the hook saw no key for a minute -> put a fresh one in (a few microseconds of work)
         let _ = SetTimer(None, 0, 20_000, None);
+        HOOK_THREAD.store(windows::Win32::System::Threading::GetCurrentThreadId(), std::sync::atomic::Ordering::Relaxed);
         let mut logged: Option<std::time::Instant> = None;
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, None, 0, 0).as_bool() {
-            if msg.message == WM_TIMER {
-                if key_age() > 60 && crate::winutil::idle_seconds() < 20 {
+            let missed = msg.message == WM_APP; // backup_loop saw a press that never came here
+            if missed || msg.message == WM_TIMER {
+                if missed || key_age() > 60 && crate::winutil::idle_seconds() < 20 {
                     if let Ok(n) = SetWindowsHookExW(WH_KEYBOARD_LL, Some(hook), None, 0) {
                         let _ = UnhookWindowsHookEx(hk);
                         hk = n;
                         if logged.map_or(true, |t| t.elapsed().as_secs() > 3600) {
                             logged = Some(std::time::Instant::now());
-                            crate::recorder::log_line("hotkey: no keys seen for a minute while the PC is in use - keyboard hook renewed");
+                            crate::recorder::log_line(if missed { "hotkey: Windows had dropped the keyboard hook, the press counted anyway - hook renewed" } else { "hotkey: no keys seen for a minute while the PC is in use - keyboard hook renewed" });
                         }
                     }
                 }

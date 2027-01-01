@@ -64,6 +64,8 @@ test("an hour later the page gets the build as it is now, and the old copy with 
   jobs = [job("release", "completed", "success")]; slow = 60;
   const old = await lastBuild(env, ctx, gh, 8200, 20);
   assert.deepEqual([old.state, old.age], ["building", 3600]);
+  // a page with nothing on it yet doesn't wait at all (30 Dec 2026: GitHub was over half of the time until it was there)
+  const at = Date.now(), first = await lastBuild(env, ctx, gh, 8200, 0); assert.deepEqual([first.state, first.age, Date.now() - at < 40], ["building", 3600, true]);
   await Promise.all(later);
   assert.equal((await lastBuild(env, ctx, gh, 8210)).state, "out", "the slow answer is there for the next look");
 });

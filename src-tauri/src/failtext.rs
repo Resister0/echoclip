@@ -10,6 +10,10 @@ const INFO: &[&str] = &[
     // this capture works; why the other one didn't took the place of the real error (an RTX 4060, 23 Dec 2026)
     "gpu: recording the monitor with",
     // written once in each run of Echo, so they stood in the first failed try only (an RX 470, 22 Dec 2026)
+    // gpu-screen-recorder in a Flatpak looks for a helper that isn't there and goes on without it, and Wayland alone is no fault: both
+    // stood in the reports where the reason belongs (five PCs, 25-31 Dec 2026)
+    "gsr error: WaylandHostBridge", "gsr warning: WaylandHostBridge", // English for everybody
+    "gsr warning: failed to connect to the X server", // English for everybody
     "gpu: priority", "ffmpeg: '", "ffmpeg: Echo's own copy",
 ];
 
@@ -24,6 +28,10 @@ const BAD: &[&str] = &[
 const AFTER: &[&str] = &[
     r"ffmpeg quit with exit code", r"ffmpeg stopped reading", r"Error opening output", r"Error while opening encoder",
     r"Could not open encoder", r"Conversion failed", r"Task finished with error", r"Terminating thread", r"Nothing was written",
+    // Echo's own capture ended, so the pipe ffmpeg reads was gone (an RX 7900 XT, 30 Dec 2026)
+    r"Error opening input",
+    // gpu-screen-recorder: the line before it says why
+    crate::gsrwatch::NO_GL,
 ];
 
 fn bad(line: &str) -> bool {
@@ -142,6 +150,13 @@ mod tests {
             "cpu: [h264_amf] CreateComponent(AMFVideoEncoderVCE_AVC) failed with error 30");
         assert_eq!(one_reason("gpu: pipe:: Invalid data found when processing input / ffmpeg quit with exit code -1094995529 / gpu: ffmpeg stopped reading after 3 frames (41 KB sent)"),
             "gpu: pipe:: Invalid data found when processing input");
+        // the capture found no monitor, and ffmpeg then misses its pipe
+        assert_eq!(one_reason("gpu: gpu: failed: No monitor found / [in#1] Error opening input: No such file or directory / Error opening input file <path>"), "gpu: failed: No monitor found");
+        assert_eq!(one_reason("gpu: Error opening input file <path>"), "gpu: Error opening input file <path>", "all there is");
+        // an RTX 4060 Ti in Echo's Flatpak
+        let gsr = "gsr error: gsr_egl_create_display_from_window failed: eglInitialize failed\ngsr error: WaylandHostBridge: gsr-wayland-bridge did not return a wayland fd\ngsr error: failed to load opengl\n";
+        assert_eq!(one_reason(&format!("gpu: {}", boil(gsr))), "gpu: gsr error: gsr_egl_create_display_from_window failed: eglInitialize failed");
+        assert_eq!(boil("gsr warning: failed to connect to the X server. Assuming wayland is running without Xwayland\ngsr error: failed to load opengl"), "gsr error: failed to load opengl");
         // nothing better
         assert_eq!(one_reason("cpu-qsv: ffmpeg quit with exit code -1073741819"), "cpu-qsv: ffmpeg quit with exit code -1073741819");
         assert_eq!(one_reason("cpu: no error text"), "cpu: no error text");

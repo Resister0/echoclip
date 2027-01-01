@@ -47,7 +47,7 @@ export global Su {
 export global Tour {
     in-out property <int> step: -1;   // -1 = not running
     in property <int> count: 6;
-    in property <string> at;          // the thing in the frame (src/tour.rs)
+    in property <string> at;          // the thing in the frame (src/setup/tour.rs)
     in property <string> title;
     in property <string> text;
     callback next();
@@ -85,7 +85,7 @@ component LangSearch inherits Rectangle {
         height: parent.height;
     }
     ti := TextInput {
-        selection-background-color: T.accent.with-alpha(0.45);
+        selection-background-color: T.pick.with-alpha(0.45);
         selection-foreground-color: T.text;
         x: 12px;
         width: parent.width - 24px;
@@ -501,7 +501,7 @@ export component SetupLayer inherits Rectangle {
                                     horizontal-stretch: 1;
                                 }
                             }
-                            if r.kind == "copair": ChoicePair { yes: r.on; pick(v) => { S.set(r.key, v ? "true" : "false"); } }
+                            if r.kind == "copair": ChoicePair { picked: r.on2; yes: r.on; pick(v) => { S.set(r.key, v ? "true" : "false"); } }
                             if r.kind != "qopt" && r.kind != "qnote" && r.kind != "copair" && r.kind != "try": RowView {
                                 r: r;
                                 last: i == Su.boxes[Su.step].rows.length - 1;
@@ -529,6 +529,8 @@ export component SetupLayer inherits Rectangle {
                         clicked => { root.go(Su.step - 1); }
                     }
                     Btn {
+                        // the Community step waits for a pick ("Skip setup" still works)
+                        enabled: Su.boxes[Su.step].rows[0].kind != "copair" || Su.boxes[Su.step].rows[0].on2;
                         primary: true;
                         text: Tr.t(Su.step >= root.n - 1 ? "Done" : "Next");
                         clicked => {

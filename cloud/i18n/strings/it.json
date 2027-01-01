@@ -89,7 +89,7 @@
 "3117b8994a": "gpu-screen-recorder",
 "32aeca380a": "<span>© 2026 EchoClip · \"Echo\" per gli amici · Open source (GPL-3.0)</span>\n<span>Discord, Medal, Windows e gli altri nomi di prodotti appartengono ai rispettivi proprietari. EchoClip non ha legami con loro.</span>",
 "332b9002c5": "Linux e Steam Deck",
-"3363b06774": "Stesso PC (Ryzen 7 9800X3D, Radeon RX 9070 XT, 32 GB), FiveM aperto, ogni app con il suo replay buffer attivo, 60 secondi, 9 novembre 2026. La memoria è il working set privato di tutti i processi dell'app in Gestione attività, encoder compreso; la CPU è la quota dell'intero processore. L'encoder di Medal è un processo a parte (<a href=\"/medalencoder-exe\">MedalEncoder.exe</a>), quindi la riga di Medal in Gestione attività può mostrare 0 %. I tuoi numeri cambieranno in base al PC e alle impostazioni.",
+"ffa208c6da": "Stesso PC (Ryzen 7 9800X3D, Radeon RX 9070 XT, 32 GB), FiveM aperto, ogni app con il suo replay buffer attivo, 60 secondi, 9 novembre 2026. La memoria è il working set privato di tutti i processi dell'app in Gestione attività, encoder compreso; la CPU è la quota dell'intero processore. L'encoder di Medal è un processo a parte (<a href=\"/medalencoder-exe\">MedalEncoder.exe</a>), quindi la riga di Medal in Gestione attività può mostrare 0 %. I tuoi numeri possono cambiare in base al PC e alle impostazioni.",
 "336bea00f4": "<span class=\"t-label\">Condividi</span><a href=\"/#share\">Copia per Discord</a><a href=\"/features#sharing\">Link di condivisione</a>",
 "34460dab1a": "<a href=\"/features\">Funzioni</a>",
 "349cb548df": "<img alt=\"\" height=\"20\" loading=\"lazy\" src=\"/img/app/game-cs.webp\" width=\"20\"/>Counter-Strike 2<em>2</em>",
@@ -209,7 +209,7 @@
 "74e1e92917": "Scarica EchoClip",
 "750cd25ab4": "Agli amici non servono né app né account",
 "753a22b2eb": "Notifiche",
-"755701d21e": "Passa il mouse su una clip per vedere i suoi pulsanti, come in Echo: Copia sceglie una dimensione adatta a Discord, il pulsante della nuvola crea un link di condivisione. Si aprono anche la pagina Editor e le Impostazioni. <a class=\"ec-link-ink\" href=\"/screenshots/library.webp?v=6\">Apri lo screenshot completo</a>.",
+"4bce9155fd": "Passa il mouse su una clip per vedere i suoi pulsanti, come in Echo: Copia sceglie una dimensione adatta a Discord, il pulsante della nuvola crea un link di condivisione. Si aprono anche la pagina Editor e le Impostazioni. <a class=\"ec-link-ink\" href=\"/screenshots/library.webp?v=7\">Apri lo screenshot completo</a>.",
 "7565b3d04a": "<a class=\"btn btn--primary primary\" href=\"#options\">Vedi le opzioni</a>\n<a class=\"btn btn--secondary\" href=\"#pick\">Quale scegliere?</a>",
 "756c0493b0": "<b>Windows:</b> Windows 10 (versione 1903 o successiva) o Windows 11, a 64 bit, e una scheda grafica con encoder video: in pratica ogni GPU NVIDIA, AMD o Intel degli ultimi otto anni. <b>Linux:</b> una distribuzione attuale a 64 bit; per la piena compatibilità, più recente di Ubuntu 22.04. Il Flatpak include tutto quello che serve; l'AppImage usa gpu-screen-recorder e ffmpeg del sistema. Il replay buffer occupa un po' di disco: circa 2 GB per 10 minuti alla qualità standard.",
 "75f298b1d5": "<a href=\"/guidelines\">Linee guida</a>",
@@ -378,7 +378,7 @@
 "d52345c45b": "Prendi 250 GB",
 "d52799ed20": "<span role=\"rowheader\">CPU durante la registrazione (stesso PC di test)</span><span role=\"cell\">~0.6 %</span><span role=\"cell\">~1.2 %</span>",
 "d628c09b4a": "Scarica EchoClip - registratore gratuito di clip di gioco per Windows e Linux",
-"d6caa244d7": "Stesso PC (Ryzen 7 9800X3D, Radeon RX 9070 XT, 32 GB), FiveM aperto, ogni app con il suo replay buffer attivo, 60 secondi, 9 novembre 2026. La memoria è il working set privato di tutti i processi dell'app in Gestione attività, encoder compreso. I tuoi numeri saranno diversi.",
+"2d3b1e2793": "Stesso PC (Ryzen 7 9800X3D, Radeon RX 9070 XT, 32 GB), FiveM aperto, ogni app con il suo replay buffer attivo, 60 secondi, 9 novembre 2026. La memoria è il working set privato di tutti i processi dell'app in Gestione attività, encoder compreso. I tuoi numeri possono essere diversi.",
 "d6f405967e": "<a aria-current=\"page\" class=\"nav__link\" href=\"/pricing\">Sostieni Echo</a>",
 "d6fbc9d2bd": "Importa",
 "d8522f9c1f": "<b>Outplayed: 12 clips (1.4 GB)</b><small>Videos\\Overwolf\\Outplayed</small>",
@@ -459,5 +459,6 @@
 "ff663b416e": "Le clip su tutti i tuoi PC",
 "ff66783ed9": "<b>Echo Cloud</b>\n<small>Accedi con la tua email</small>",
 "ff945ccfc0": "Sul Discord di Echo trovi un forum di aiuto, uno spazio per le idee e un canale per le nuove versioni. In Echo, Impostazioni → Aiuto → Invia log ti dà un link da incollare lì, così i problemi si trovano in fretta.",
-"ffd8e3bf99": "Link che si riproducono direttamente in Discord"
+"ffd8e3bf99": "Link che si riproducono direttamente in Discord",
+"9367a1fb46": "Guarda il trailer"
 }

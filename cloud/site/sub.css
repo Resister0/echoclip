@@ -495,7 +495,7 @@ main.sub .cz > .cz-sec { padding-top: var(--s-6); }
 /* buttons of their own: the site's arrow links read as links to other pages */
 .cz-b { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 38px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--p-surface); color: var(--ink); font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; text-decoration: none !important; white-space: nowrap; transition: border-color .15s, transform .15s; }
 .cz-b:hover { border-color: var(--ink); } .cz-b:disabled { opacity: .45; cursor: default; }
-.cz-b.primary { background: var(--p-accent); border-color: transparent; color: var(--p-accent-ink, #fff); } .cz-b.ghost { background: none; } .cz-b.small { height: 32px; padding: 0 12px; font-size: 14px; }
+.cz-b.primary { background: var(--p-action); border-color: transparent; color: var(--p-action-ink, #fff); } .cz-b.ghost { background: none; } .cz-b.small { height: 32px; padding: 0 12px; font-size: 14px; }
 .cz-b:focus-within, .cz-b:focus-visible { outline: 2px solid var(--p-accent); outline-offset: 2px; }
 .cz-acts { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 /* your profile */
@@ -560,6 +560,7 @@ main.sub .cz > .cz-sec { padding-top: var(--s-6); }
 /* boxes */
 .cz-order { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; max-width: 520px; }
 .cz-order li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 8px 8px 14px; border: 1px solid var(--line); border-radius: 10px; }
+.cz-order .cz-tog > span { display: grid; gap: 2px; } .cz-order li > span { display: flex; flex: none; } .cz-order small { font-size: 12.5px; color: var(--muted, #a3a3a3); }
 .cz-order button { width: 32px; height: 32px; border-radius: 10px; border: 1px solid var(--line); background: none; color: inherit; cursor: pointer; } .cz-order button:hover { border-color: var(--line-strong); }
 .cz-order li:first-child button[data-mv="-1"], .cz-order li:last-child button[data-mv="1"] { visibility: hidden; }
 .cz-moms { display: grid; gap: 8px; } .cz-mom { display: grid; grid-template-columns: minmax(0, 1fr) 150px; gap: 8px; }

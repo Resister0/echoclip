@@ -59,6 +59,10 @@ pub struct State {
     pub names: HashMap<String, String>,
     /// the pages that were left and how far down, newest last
     been: Vec<(What, f32)>,
+    /// the clips among them that were picked on somebody's page (`picked`)
+    picks: HashSet<String>,
+    /// the clip at the bottom of the stack is one of those
+    lone: bool,
 }
 
 thread_local! {
@@ -130,6 +134,11 @@ impl State {
         self.stack.last().is_some_and(|o| f(&o.what))
     }
 
+    /// The open clip was picked on somebody's page, also after going on to the next one there: no clip starts by itself then
+    pub fn picked(&self) -> bool {
+        self.stack.iter().rev().find(|o| !matches!(o.what, What::Clip(_))).map_or(self.lone, |o| matches!(o.what, What::Person(_)))
+    }
+
     /// the sidebar row that is lit: a clip or a person leaves the one of the page they were opened from
     pub fn row(&self) -> String {
         self.stack.iter().rev().find(|o| !matches!(o.what, What::Clip(_) | What::Person(_))).map(|o| o.what.row()).unwrap_or_default()
@@ -164,6 +173,10 @@ impl State {
     pub fn leave(&mut self, y: f32) {
         if let Some(o) = self.stack.last() {
             let what = o.what.clone();
+            // the mouse's back button can bring it back without the pages that were under it
+            if let What::Clip(id) = &what {
+                if self.picked() { self.picks.insert(id.clone()); } else { self.picks.remove(id); }
+            }
             self.been.retain(|b| b.0 != what);
             self.been.push((what, y));
             if self.been.len() > 60 {
@@ -185,6 +198,7 @@ impl State {
         self.leave(y);
         if fresh {
             self.stack.clear();
+            self.lone = matches!(&what, What::Clip(id) if self.picks.contains(id));
         }
         if let Some(o) = self.stack.last_mut() {
             o.y = y;
@@ -374,6 +388,38 @@ mod tests {
         s.got(p, 1, page(&["b", "c"], false));
         assert_eq!(shown(&s), 3);
         assert!(s.wants(true).is_none(), "that was the end");
+    }
+
+    /// a player on somebody's profile watched one clip there and the next one began (29 Dec 2026)
+    #[test]
+    fn only_a_clip_from_a_list_goes_on_by_itself() {
+        let (clip, nova) = (|i: &str| What::Clip(i.into()), What::Person("nova".into()));
+        let mut s = State::default();
+        s.push(What::Top, 0.0, true);
+        s.push(clip("a"), 0.0, false);
+        assert!(!s.picked(), "a list of Community");
+        s.push(nova, 0.0, false);
+        s.push(clip("b"), 0.0, false);
+        assert!(s.picked(), "a profile, wherever that was opened from");
+        s.push(clip("c"), 0.0, false);
+        assert!(s.picked(), "and the clips picked next to it");
+        s.push(What::New, 0.0, false);
+        s.push(clip("d"), 0.0, false);
+        assert!(!s.picked(), "a list again");
+        let mut s = State::default();
+        s.push(clip("a"), 0.0, true);
+        assert!(!s.picked(), "nothing under it");
+        // from a profile, then to the Library, and the mouse's back button: the clip alone
+        s.push(What::Person("nova".into()), 0.0, true);
+        s.push(clip("b"), 0.0, false);
+        s.shut(0.0, true);
+        s.let_go();
+        s.push(clip("b"), 0.0, true);
+        assert!(s.picked());
+        s.push(clip("c"), 0.0, false);
+        assert!(s.picked(), "and what is picked next to it");
+        s.push(clip("a"), 0.0, true);
+        assert!(!s.picked());
     }
 
     #[test]

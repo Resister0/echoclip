@@ -13,7 +13,7 @@ const SKIP = new Set(["theme.js"]);
 const dir = new URL("../", import.meta.url);
 export const FILES = [
   ...readdirSync(new URL("site/", dir)).filter((f) => /\.(css|js)$/.test(f) && !SKIP.has(f)).map((f) => "site/" + f),
-  ...readdirSync(new URL("src/", dir)).filter((f) => /\.js$/.test(f) && !SKIP.has(f)).map((f) => "src/" + f),
+  ...readdirSync(new URL("src/", dir), { recursive: true }).filter((f) => /\.js$/.test(f) && !SKIP.has(f)).map((f) => "src/" + f),
 ];
 
 /// every px value in a font-size or border-radius, with where it is
@@ -41,4 +41,13 @@ test("no font shorthand with inherit in it", () => {
   const found = [];
   for (const f of FILES) for (const m of readFileSync(new URL(f, dir), "utf8").matchAll(/font:[^;}"`]*\binherit\b[^;}"`]*/g)) if (!/^font:\s*inherit\s*$/.test(m[0].trim())) found.push(`${f}: ${m[0]}`);
   assert.deepEqual(found, []);
+});
+
+// The main buttons are one colour everywhere (29 Dec 2026, #4c57f6, the same as Echo's own): the violet stays for the logo, links
+// and small marks. The first version of a new page tends to bring the old button colour back.
+const OLD = /background(?:-color)?:\s*(?:var\(--p-action,\s*)*#6a4cf5|:hover\s*\{\s*background:\s*(?:var\(--p-accent,\s*)?#7c5cff\)?\s*[;}]/i;
+test("no main button in the old violet", () => {
+  const pages = readdirSync(new URL("site/", dir)).filter((f) => f.endsWith(".html")).map((f) => "site/" + f);
+  assert.deepEqual([...FILES, ...pages].filter((f) => OLD.test(readFileSync(new URL(f, dir), "utf8"))), []);
+  for (const old of ["a{background:#6a4cf5}", "a{background:var(--p-action,#6a4cf5)}", ".go:hover{background:#7c5cff}", ".b:hover{background:var(--p-accent,#7c5cff)}"]) assert.ok(OLD.test(old), old);
 });

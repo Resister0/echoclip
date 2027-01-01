@@ -89,7 +89,7 @@
 "3117b8994a": "gpu-screen-recorder",
 "32aeca380a": "<span>© 2026 EchoClip · 略して「Echo」 · オープンソース（GPL-3.0）</span>\n<span>Discord、Medal、Windowsなどの製品名は各所有者に帰属します。EchoClipはそれらと提携していません。</span>",
 "332b9002c5": "LinuxとSteam Deck",
-"3363b06774": "同じPC（Ryzen 7 9800X3D、Radeon RX 9070 XT、32 GB）でFiveMを起動し、各アプリのリプレイバッファをオンにして60秒間計測（2026年11月9日）。メモリは、エンコーダーを含むアプリの全プロセスについてタスクマネージャーで見た「プライベートワーキングセット」、CPUはプロセッサー全体に対する割合です。Medalのエンコーダーは別のプロセス（<a href=\"/medalencoder-exe\">MedalEncoder.exe</a>）で動くため、タスクマネージャーのMedal自体の行は0 %と表示されることがあります。数値はPCや設定によって変わります。",
+"ffa208c6da": "同じPC（Ryzen 7 9800X3D、Radeon RX 9070 XT、32 GB）でFiveMを起動し、各アプリのリプレイバッファをオンにして60秒間計測（2026年11月9日）。メモリは、エンコーダーを含むアプリの全プロセスについてタスクマネージャーで見た「プライベートワーキングセット」、CPUはプロセッサー全体に対する割合です。Medalのエンコーダーは別のプロセス（<a href=\"/medalencoder-exe\">MedalEncoder.exe</a>）で動くため、タスクマネージャーのMedal自体の行は0 %と表示されることがあります。数値はPCや設定によって変わることがあります。",
 "336bea00f4": "<span class=\"t-label\">共有</span><a href=\"/#share\">Discord用にコピー</a><a href=\"/features#sharing\">共有リンク</a>",
 "34460dab1a": "<a href=\"/features\">機能</a>",
 "349cb548df": "<img alt=\"\" height=\"20\" loading=\"lazy\" src=\"/img/app/game-cs.webp\" width=\"20\"/>Counter-Strike 2<em>2</em>",
@@ -209,7 +209,7 @@
 "74e1e92917": "EchoClipを入手",
 "750cd25ab4": "友だちにアプリもアカウントも不要",
 "753a22b2eb": "通知",
-"755701d21e": "クリップにマウスを重ねると、Echoと同じボタンが表示されます。コピーはDiscordに収まるサイズを選び、雲のボタンは共有リンクを作成します。エディターのページと設定も開けます。 <a class=\"ec-link-ink\" href=\"/screenshots/library.webp?v=6\">スクリーンショット全体を開く</a>.",
+"4bce9155fd": "クリップにマウスを重ねると、Echoと同じボタンが表示されます。コピーはDiscordに収まるサイズを選び、雲のボタンは共有リンクを作成します。エディターのページと設定も開けます。 <a class=\"ec-link-ink\" href=\"/screenshots/library.webp?v=7\">スクリーンショット全体を開く</a>.",
 "7565b3d04a": "<a class=\"btn btn--primary primary\" href=\"#options\">選択肢を見る</a>\n<a class=\"btn btn--secondary\" href=\"#pick\">どれを選べばいい？</a>",
 "756c0493b0": "<b>Windows：</b>Windows 10（バージョン1903以降）またはWindows 11の64ビット版と、ビデオエンコーダー付きのグラフィックボード（ここ8年ほどのNVIDIA、AMD、IntelのGPUならほぼすべて）。<b>Linux：</b>現在の64ビット版ディストリビューション。完全に対応させるなら、Ubuntu 22.04より新しいもの。Flatpakは必要なものをすべて同梱しています。AppImageはシステムのgpu-screen-recorderとffmpegを使います。リプレイバッファには少しディスク容量が必要です（標準画質で10分あたり約2 GB）。",
 "75f298b1d5": "<a href=\"/guidelines\">ガイドライン</a>",
@@ -378,7 +378,7 @@
 "d52345c45b": "250 GBにする",
 "d52799ed20": "<span role=\"rowheader\">録画中のCPU（同じテストPC）</span><span role=\"cell\">~0.6 %</span><span role=\"cell\">~1.2 %</span>",
 "d628c09b4a": "EchoClipをダウンロード - Windows & Linux向けの無料ゲームクリップ録画ソフト",
-"d6caa244d7": "同じPC（Ryzen 7 9800X3D、Radeon RX 9070 XT、32 GB）でFiveMを起動し、各アプリのリプレイバッファをオンにして60秒間計測（2026年11月9日）。メモリは、エンコーダーを含むアプリの全プロセスについてタスクマネージャーで見た「プライベートワーキングセット」です。数値は環境によって変わります。",
+"2d3b1e2793": "同じPC（Ryzen 7 9800X3D、Radeon RX 9070 XT、32 GB）でFiveMを起動し、各アプリのリプレイバッファをオンにして60秒間計測（2026年11月9日）。メモリは、エンコーダーを含むアプリの全プロセスについてタスクマネージャーで見た「プライベートワーキングセット」です。数値は環境によって変わることがあります。",
 "d6f405967e": "<a aria-current=\"page\" class=\"nav__link\" href=\"/pricing\">Echoを応援</a>",
 "d6fbc9d2bd": "取り込み",
 "d8522f9c1f": "<b>Outplayed: 12クリップ (1.4 GB)</b><small>Videos\\Overwolf\\Outplayed</small>",
@@ -459,5 +459,6 @@
 "ff663b416e": "すべてのPCにクリップを",
 "ff66783ed9": "<b>Echo Cloud</b>\n<small>メールアドレスでサインイン</small>",
 "ff945ccfc0": "EchoのDiscordへどうぞ。ヘルプフォーラム、アイデアを出す場所、新バージョンのお知らせチャンネルがあります。Echoの「設定 → ヘルプ → ログを送信」でリンクが作れるので、それを貼ってもらえれば問題をすばやく見つけられます。",
-"ffd8e3bf99": "Discordの中でそのまま再生できる共有リンク"
+"ffd8e3bf99": "Discordの中でそのまま再生できる共有リンク",
+"9367a1fb46": "トレーラーを見る"
 }

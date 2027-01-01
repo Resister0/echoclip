@@ -1,5 +1,5 @@
 // The update check's count key (10 Dec 2026). Echo 2.0.51+ sends a random install number (header x-echo-pc,
-// prototype-native/src/pcid.rs) while its anonymous numbers are on, so a PC whose internet address changes stays one PC:
+// prototype-native/src/health/pcid.rs) while its anonymous numbers are on, so a PC whose internet address changes stays one PC:
 // each new IP looked like a new PC (on 10 Dec 81 of 212 PCs were "not seen in 14 days" without being new installs).
 // The number takes the IP's place in index.js's scrambled count codes (countApp, countInstall) - never stored as it is.
 // Made-up numbers could pump the counts up, so one network brings at most PC_NUMBERS_PER_DAY new numbers a UTC day; past

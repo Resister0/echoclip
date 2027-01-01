@@ -89,7 +89,7 @@
 "3117b8994a": "gpu-screen-recorder",
 "32aeca380a": "<span>© 2026 EchoClip · gọi tắt là Echo · Mã nguồn mở (GPL-3.0)</span>\n<span>Discord, Medal, Windows và các tên sản phẩm khác thuộc về chủ sở hữu của chúng. EchoClip không liên quan đến họ.</span>",
 "332b9002c5": "Linux và Steam Deck",
-"3363b06774": "Cùng PC (Ryzen 7 9800X3D, Radeon RX 9070 XT, 32 GB), đang chạy FiveM, cả hai ứng dụng đều bật replay buffer, 60 giây, ngày 9 tháng 11 năm 2026. Bộ nhớ là private working set của mọi tiến trình của ứng dụng trong Task Manager, tính cả bộ mã hóa; CPU là tỷ lệ trên toàn bộ bộ xử lý. Bộ mã hóa của Medal chạy thành tiến trình riêng (<a href=\"/medalencoder-exe\">MedalEncoder.exe</a>), nên dòng của Medal trong Task Manager có thể hiện 0 %. Con số của bạn sẽ khác tùy PC và cài đặt.",
+"ffa208c6da": "Cùng PC (Ryzen 7 9800X3D, Radeon RX 9070 XT, 32 GB), đang chạy FiveM, cả hai ứng dụng đều bật replay buffer, 60 giây, ngày 9 tháng 11 năm 2026. Bộ nhớ là private working set của mọi tiến trình của ứng dụng trong Task Manager, tính cả bộ mã hóa; CPU là tỷ lệ trên toàn bộ bộ xử lý. Bộ mã hóa của Medal chạy thành tiến trình riêng (<a href=\"/medalencoder-exe\">MedalEncoder.exe</a>), nên dòng của Medal trong Task Manager có thể hiện 0 %. Con số của bạn có thể khác tùy PC và cài đặt.",
 "336bea00f4": "<span class=\"t-label\">Chia sẻ</span><a href=\"/#share\">Sao chép cho Discord</a><a href=\"/features#sharing\">Liên kết chia sẻ</a>",
 "34460dab1a": "<a href=\"/features\">Tính năng</a>",
 "349cb548df": "<img alt=\"\" height=\"20\" loading=\"lazy\" src=\"/img/app/game-cs.webp\" width=\"20\"/>Counter-Strike 2<em>2</em>",
@@ -209,7 +209,7 @@
 "74e1e92917": "Tải EchoClip",
 "750cd25ab4": "Bạn bè không cần ứng dụng hay tài khoản",
 "753a22b2eb": "Thông báo",
-"755701d21e": "Rê chuột lên một clip để thấy các nút như trong Echo: Sao chép chọn dung lượng vừa với Discord, nút đám mây tạo liên kết chia sẻ. Trang Trình sửa và Cài đặt cũng mở được. <a class=\"ec-link-ink\" href=\"/screenshots/library.webp?v=6\">Mở toàn bộ ảnh chụp màn hình</a>.",
+"4bce9155fd": "Rê chuột lên một clip để thấy các nút như trong Echo: Sao chép chọn dung lượng vừa với Discord, nút đám mây tạo liên kết chia sẻ. Trang Trình sửa và Cài đặt cũng mở được. <a class=\"ec-link-ink\" href=\"/screenshots/library.webp?v=7\">Mở toàn bộ ảnh chụp màn hình</a>.",
 "7565b3d04a": "<a class=\"btn btn--primary primary\" href=\"#options\">Xem các lựa chọn</a>\n<a class=\"btn btn--secondary\" href=\"#pick\">Nên chọn bản nào</a>",
 "756c0493b0": "<b>Windows:</b> Windows 10 (bản 1903 trở lên) hoặc Windows 11, 64-bit, và card đồ họa có bộ mã hóa video: gần như mọi GPU NVIDIA, AMD hoặc Intel trong tám năm qua. <b>Linux:</b> một bản phân phối 64-bit hiện nay; để tương thích đầy đủ thì mới hơn Ubuntu 22.04. Flatpak có sẵn mọi thứ cần thiết; AppImage dùng gpu-screen-recorder và ffmpeg của hệ thống. Replay buffer cần một ít dung lượng ổ đĩa: khoảng 2 GB cho 10 phút ở chất lượng tiêu chuẩn.",
 "75f298b1d5": "<a href=\"/guidelines\">Quy tắc</a>",
@@ -378,7 +378,7 @@
 "d52345c45b": "Lấy 250 GB",
 "d52799ed20": "<span role=\"rowheader\">CPU khi ghi (cùng PC thử nghiệm)</span><span role=\"cell\">~0.6 %</span><span role=\"cell\">~1.2 %</span>",
 "d628c09b4a": "Tải EchoClip - ghi clip game miễn phí cho Windows và Linux",
-"d6caa244d7": "Cùng PC (Ryzen 7 9800X3D, Radeon RX 9070 XT, 32 GB), đang chạy FiveM, cả hai ứng dụng đều bật replay buffer, 60 giây, ngày 9 tháng 11 năm 2026. Bộ nhớ là private working set của mọi tiến trình của ứng dụng trong Task Manager, tính cả bộ mã hóa. Con số của bạn sẽ khác.",
+"2d3b1e2793": "Cùng PC (Ryzen 7 9800X3D, Radeon RX 9070 XT, 32 GB), đang chạy FiveM, cả hai ứng dụng đều bật replay buffer, 60 giây, ngày 9 tháng 11 năm 2026. Bộ nhớ là private working set của mọi tiến trình của ứng dụng trong Task Manager, tính cả bộ mã hóa. Con số của bạn có thể khác.",
 "d6f405967e": "<a aria-current=\"page\" class=\"nav__link\" href=\"/pricing\">Ủng hộ Echo</a>",
 "d6fbc9d2bd": "Nhập",
 "d8522f9c1f": "<b>Outplayed: 12 clips (1.4 GB)</b><small>Videos\\Overwolf\\Outplayed</small>",
@@ -459,5 +459,6 @@
 "ff663b416e": "Clip trên mọi PC của bạn",
 "ff66783ed9": "<b>Echo Cloud</b>\n<small>Đăng nhập bằng email</small>",
 "ff945ccfc0": "Trên Discord của Echo: có diễn đàn trợ giúp, nơi góp ý và kênh thông báo bản mới. Trong Echo, Cài đặt → Trợ giúp → Gửi nhật ký cho bạn một liên kết để dán vào đó, nhờ vậy lỗi được tìm ra nhanh.",
-"ffd8e3bf99": "Liên kết phát ngay trong Discord"
+"ffd8e3bf99": "Liên kết phát ngay trong Discord",
+"9367a1fb46": "Xem trailer"
 }

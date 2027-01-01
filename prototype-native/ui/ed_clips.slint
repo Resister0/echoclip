@@ -1,7 +1,7 @@
 // The editor's Media panel (16 Dec 2026): your clips with their pictures and a search, and "From a file…" for anything
 // else. A click adds that clip after the video track's end. It takes the place of the side panel's own page while
 // open, as small library cards: a box floating over the preview looked lost and ran over the toolbar's edge.
-// Written by src/lib_cards.rs (the logic: src/ed_library.rs).
+// Written by src/library/lib_cards.rs (the logic: src/editor/ed_library.rs).
 import { T, Btn, Ic, Icon, IconBtn } from "theme.slint";
 import { Tr } from "i18n.slint";
 
@@ -50,7 +50,7 @@ export component ClipCard inherits Rectangle {
         background: T.panel.mix(T.bg, 0.7);
         border-radius: T.radius;
         border-width: root.place > 0 ? 2px : 1phx;
-        border-color: root.place > 0 ? T.accent : ca.has-hover ? T.accent.with-alpha(0.4) : T.line;
+        border-color: root.place > 0 ? T.pick : ca.has-hover ? T.accent.with-alpha(0.4) : T.line;
         animate border-color { duration: T.lift; enabled: T.motion; }
         clip: true;
         Rectangle {
@@ -134,8 +134,8 @@ export component ClipCard inherits Rectangle {
         width: max(24px, nr.preferred-width + 14px);
         height: 24px;
         border-radius: self.height / 2;
-        background: T.accent;
-        nr := Text { text: root.place; font-size: T.fs-s; font-weight: 700 + T.fw; font-family: "JetBrains Mono"; color: #ffffff; }
+        background: T.pick;
+        nr := Text { text: root.place; font-size: T.fs-s; font-weight: 700 + T.fw; font-family: "JetBrains Mono"; color: T.on-pick; }
     }
     ca := TouchArea {
         mouse-cursor: pointer;
@@ -214,7 +214,7 @@ export component ClipPanel inherits Rectangle {
             single-line: true;
             font-size: T.fs-s;
             color: T.text;
-            selection-background-color: T.accent.with-alpha(0.45);
+            selection-background-color: T.pick.with-alpha(0.45);
             selection-foreground-color: T.text;
             init => { self.focus(); }
             edited => { EdClips.search(); }

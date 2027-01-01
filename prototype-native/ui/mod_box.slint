@@ -1,6 +1,6 @@
 // The moderation window over a Community page, only for people on Echo's team: what can be done about a clip, a comment or a person,
 // and the small form behind each line. Lines, questions and words come from the server and are the website's own (English there too),
-// so nothing in here names an action. src/community/moderate.rs reads them, src/lib_profile_look.rs (mod team) fills this.
+// so nothing in here names an action. src/community/moderate.rs reads them, src/profile/lib_profile_look.rs (mod team) fills this.
 import { T, Ic, Icon, Btn, SSwitch } from "theme.slint";
 import { Tr } from "i18n.slint";
 import { EdgeLight } from "edgelight.slint";
@@ -146,7 +146,7 @@ export component ModLayer inherits Rectangle {
                                 text <=> f.text;
                                 font-size: T.fs-m;
                                 color: T.text;
-                                selection-background-color: T.accent.with-alpha(0.45);
+                                selection-background-color: T.pick.with-alpha(0.45);
                                 selection-foreground-color: T.text;
                                 key-pressed(e) => {
                                     if (e.text == Key.Escape) { Md.act("back", ""); fs.focus(); return accept; }

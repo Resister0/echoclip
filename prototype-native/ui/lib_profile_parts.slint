@@ -98,7 +98,7 @@ export component DIn inherits Rectangle {
         wrap: root.multi ? word-wrap : no-wrap;
         font-size: T.fs-m;
         color: T.text;
-        selection-background-color: T.accent.with-alpha(0.45);
+        selection-background-color: T.pick.with-alpha(0.45);
         selection-foreground-color: T.text;
         text <=> root.text;
         edited => { root.edited(self.text); }

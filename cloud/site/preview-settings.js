@@ -34,6 +34,7 @@ const CAPTURE = [
     [["Echo writes to your drive while it records and deletes what's too old for a clip."], RAM],
     [["Writes to your drive only when you save a clip."], RAM],
   ]]],
+  ["btn", "Drive for the replay buffer", "On your system drive. Choose a folder on another drive to spare it the writing.", "Choose…"],
   ["info", "Editor exports and Discord-size copies are always H.264."],
 ];
 const TABS = ["For your clip hotkeys and the replay buffer.", "For the Record button. Longer recordings can use a higher frame rate and bitrate."];
@@ -243,7 +244,7 @@ return {
     ["seg", "Size of Echo", SIZE, [["Auto", "90 %", "100 %", "115 %", "125 %", "150 %"], 0, [
       SIZE, ...["90", "100", "115", "125", "150"].map((n) => ["{} % on every screen. Auto would pick {} % here ({}).", n, "100", "1920 x 1080"]),
     ]]],
-    ["selchk", "Background effect", "Pauses while another window is in front. Not in the player and the editor.", [["Off", "Snow", "Stars", "Fireflies", "Embers", "Leaves", "Rain"], 0, "Still", 0]],
+    ["selchk", "Background effect", "Pauses while another window is in front. Not in the player and the editor.", [["Off", "Snow", "Stars", "Fireflies", "Embers", "Leaves", "Rain", "Confetti"], 0, "Still", 0]],
     ["seg", "Animations", EFFECTS, [["Auto", "On", "Off"], 0, [
       EFFECTS,
       "Shows fades, slides and buttons that grow under the mouse, even on a PC without a graphics driver.",
@@ -251,7 +252,7 @@ return {
     ]]],
     ["Theme"],
     // the app's theme cards in its order (settings.rs THEMES: name, accent, background): clicking one only marks it here
-    ["themes", [["Violet", "#7c5cff", "#0d0d10"], ["Ocean", "#2fa8e0", "#0b0e12"], ["Ember", "#f07a1a", "#100d0b"], ["Emerald", "#2fbf86", "#0b100e"], ["Crimson", "#e03232", "#0d0d10"], ["Rosé", "#e0609e", "#100c0f"], ["Slate", "#8a96a8", "#0c0d0f"], ["Frost", "#4fb8f0", "#0a0e12"], ["Lime", "#8fcf3c", "#0c0f0a"], ["Gold", "#e0a93a", "#100e0a"], ["Midnight", "#6a6ff0", "#08080f"], ["Coral", "#ef6a4c", "#0d0d10"], ["Plum", "#c13fd6", "#140d16"], ["Mono", "#e4e4e7", "#0b0b0c"], ["Sand", "#d2b48c", "#14120e"], ["Christmas", "#e0484a", "#0a100c"], ["Autumn", "#e07a2a", "#110d09"], ["Halloween", "#f08a1a", "#0e0a12"], ["Winter", "#7cc4ec", "#0a0d12"], ["Rain", "#6f9bd1", "#0d1015"], ["Light", "#6a4cf5", "#f4f4f7"], ["Paper", "#c0602a", "#f6f2ea"], ["Match system", "#7c5cff", "#0d0d10"], ["Custom", "#7c5cff", "#0d0d10"]], 0],
+    ["themes", [["Violet", "#7c5cff", "#0d0d10"], ["Ocean", "#2fa8e0", "#0b0e12"], ["Ember", "#f07a1a", "#100d0b"], ["Emerald", "#2fbf86", "#0b100e"], ["Crimson", "#e03232", "#0d0d10"], ["Rosé", "#e0609e", "#100c0f"], ["Slate", "#8a96a8", "#0c0d0f"], ["Frost", "#4fb8f0", "#0a0e12"], ["Lime", "#8fcf3c", "#0c0f0a"], ["Gold", "#e0a93a", "#100e0a"], ["Midnight", "#6a6ff0", "#08080f"], ["Coral", "#ef6a4c", "#0d0d10"], ["Plum", "#c13fd6", "#140d16"], ["Mono", "#e4e4e7", "#0b0b0c"], ["Sand", "#d2b48c", "#14120e"], ["Christmas", "#e0484a", "#0a100c"], ["New Year", "#f0c75e", "#090b16"], ["Autumn", "#e07a2a", "#110d09"], ["Winter", "#7cc4ec", "#0a0d12"], ["Rain", "#6f9bd1", "#0d1015"], ["Light", "#6a4cf5", "#f4f4f7"], ["Paper", "#c0602a", "#f6f2ea"], ["Match system", "#7c5cff", "#0d0d10"], ["Custom", "#7c5cff", "#0d0d10"]], 0],
     ["Library"],
     ["seg", "Clips per row", ROW4, [["2", "3", "4", "5", "6"], 2, [2, 3, 4, 5, 6].map((n) => n === 4 ? ROW4 : ["Up to {} clips across. Fewer fit when the window is narrow.", String(n)])]],
     ["sw", "Play clips under the mouse", "Without sound.", 1],

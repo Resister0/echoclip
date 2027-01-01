@@ -47,7 +47,7 @@ export component CoSide inherits TouchArea {
             height: fl.row-h + 18px;
             shown: Co.row != "" && (fl.open-y < fl.games-y || !Co.folded);
             slide: slide.running;
-            colorize: fl.edge-game ? fl.edge : T.accent;
+            colorize: fl.edge-game ? fl.edge : T.pick;
         }
         Text {
             x: 24px;
@@ -112,7 +112,7 @@ export component CoSide inherits TouchArea {
                 width: fl.width - 23px;
                 height: fl.row-h;
                 opacity: clamp(fl.out * 1.6 - r.pos * 0.12, 0, 1);
-                function show() { fl.edge-game = self.lit; fl.edge = self.lit ? Co.pics[r.pic].a : T.accent; fl.reveal(fl.games-y + self.at); }
+                function show() { fl.edge-game = self.lit; fl.edge = self.lit ? Co.pics[r.pic].a : T.pick; fl.reveal(fl.games-y + self.at); }
                 changed on => { if (self.on) { slide.running = true; self.show(); } }
                 changed at => { fl.moved = true; if (self.on) { self.show(); } }
                 changed lit => { if (self.on) { self.show(); } }
@@ -195,7 +195,7 @@ component Find inherits Rectangle {
         single-line: true;
         font-size: T.fs-m;
         color: T.text;
-        selection-background-color: T.accent.with-alpha(0.45);
+        selection-background-color: T.pick.with-alpha(0.45);
         selection-foreground-color: T.text;
         edited => {
             if (Co.games-only) { Co.act("find", self.text); } else { wait.running = false; wait.running = true; }
@@ -488,7 +488,7 @@ export component CoPage inherits Rectangle {
                     }
                     if Co.state == "gone": VerticalLayout {
                         padding-top: 80px;
-                        Text { text: Tr.t("This clip isn't on the Community page any more"); font-size: T.fs-l; color: T.muted; horizontal-alignment: center; wrap: word-wrap; }
+                        Text { text: Tr.t("This clip is no longer on the Community page"); font-size: T.fs-l; color: T.muted; horizontal-alignment: center; wrap: word-wrap; }
                     }
                     if Co.state == "clip": VerticalLayout { padding-top: 14px; CoClipView { w: root.w; } }
                     for s[i] in Co.secs: Section { s: s; w: root.w; first: i == 0; }

@@ -89,7 +89,7 @@
 "3117b8994a": "gpu-screen-recorder",
 "32aeca380a": "<span>© 2026 EchoClip · ou só \"Echo\" · Código aberto (GPL-3.0)</span>\n<span>Discord, Medal, Windows e outros nomes de produtos pertencem aos seus donos. O EchoClip não tem ligação com eles.</span>",
 "332b9002c5": "Linux e Steam Deck",
-"3363b06774": "Mesmo PC (Ryzen 7 9800X3D, Radeon RX 9070 XT, 32 GB), FiveM rodando, cada app com o buffer de replay ligado, 60 segundos, 9 de novembro de 2026. Memória é o private working set de todos os processos do app no Gerenciador de Tarefas, encoder incluído; CPU é a parcela do processador inteiro. O encoder do Medal roda como um processo próprio (<a href=\"/medalencoder-exe\">MedalEncoder.exe</a>), então a linha do próprio Medal no Gerenciador de Tarefas pode mostrar 0 %. Seus números vão variar conforme o seu PC e as suas configurações.",
+"ffa208c6da": "Mesmo PC (Ryzen 7 9800X3D, Radeon RX 9070 XT, 32 GB), FiveM rodando, cada app com o buffer de replay ligado, 60 segundos, 9 de novembro de 2026. Memória é o private working set de todos os processos do app no Gerenciador de Tarefas, encoder incluído; CPU é a parcela do processador inteiro. O encoder do Medal roda como um processo próprio (<a href=\"/medalencoder-exe\">MedalEncoder.exe</a>), então a linha do próprio Medal no Gerenciador de Tarefas pode mostrar 0 %. Seus números podem variar conforme o seu PC e as suas configurações.",
 "336bea00f4": "<span class=\"t-label\">Compartilhar</span><a href=\"/#share\">Copiar para o Discord</a><a href=\"/features#sharing\">Links de compartilhamento</a>",
 "34460dab1a": "<a href=\"/features\">Recursos</a>",
 "349cb548df": "<img alt=\"\" height=\"20\" loading=\"lazy\" src=\"/img/app/game-cs.webp\" width=\"20\"/>Counter-Strike 2<em>2</em>",
@@ -209,7 +209,7 @@
 "74e1e92917": "Baixe o EchoClip",
 "750cd25ab4": "Seus amigos não precisam de app nem de conta",
 "753a22b2eb": "Notificações",
-"755701d21e": "Passe o mouse sobre um clipe para ver os botões, como no Echo: Copiar escolhe um tamanho que cabe no Discord, e o botão da nuvem cria um link de compartilhamento. A página Editor e as Configurações também abrem. <a class=\"ec-link-ink\" href=\"/screenshots/library.webp?v=6\">Abrir a captura de tela completa</a>.",
+"4bce9155fd": "Passe o mouse sobre um clipe para ver os botões, como no Echo: Copiar escolhe um tamanho que cabe no Discord, e o botão da nuvem cria um link de compartilhamento. A página Editor e as Configurações também abrem. <a class=\"ec-link-ink\" href=\"/screenshots/library.webp?v=7\">Abrir a captura de tela completa</a>.",
 "7565b3d04a": "<a class=\"btn btn--primary primary\" href=\"#options\">Ver as opções</a>\n<a class=\"btn btn--secondary\" href=\"#pick\">Qual combina com você?</a>",
 "756c0493b0": "<b>Windows:</b> Windows 10 (versão 1903 ou mais nova) ou Windows 11, 64 bits, e uma placa de vídeo com encoder de vídeo - praticamente toda GPU NVIDIA, AMD ou Intel dos últimos oito anos. <b>Linux:</b> uma distribuição atual de 64 bits; para compatibilidade total, uma mais nova que o Ubuntu 22.04. O Flatpak traz tudo de que precisa; o AppImage usa o gpu-screen-recorder e o ffmpeg do seu sistema. O buffer de replay precisa de um pouco de espaço em disco: cerca de 2 GB para 10 minutos na qualidade padrão.",
 "75f298b1d5": "<a href=\"/guidelines\">Diretrizes</a>",
@@ -378,7 +378,7 @@
 "d52345c45b": "Assinar 250 GB",
 "d52799ed20": "<span role=\"rowheader\">CPU durante a gravação (mesmo PC de teste)</span><span role=\"cell\">~0.6 %</span><span role=\"cell\">~1.2 %</span>",
 "d628c09b4a": "Baixar o EchoClip - gravador de clipes de jogos grátis para Windows & Linux",
-"d6caa244d7": "Mesmo PC (Ryzen 7 9800X3D, Radeon RX 9070 XT, 32 GB), FiveM rodando, cada app com o buffer de replay ligado, 60 segundos, 9 de novembro de 2026. Memória é o private working set de todos os processos do app no Gerenciador de Tarefas, encoder incluído. Seus números vão variar.",
+"2d3b1e2793": "Mesmo PC (Ryzen 7 9800X3D, Radeon RX 9070 XT, 32 GB), FiveM rodando, cada app com o buffer de replay ligado, 60 segundos, 9 de novembro de 2026. Memória é o private working set de todos os processos do app no Gerenciador de Tarefas, encoder incluído. Seus números podem variar.",
 "d6f405967e": "<a aria-current=\"page\" class=\"nav__link\" href=\"/pricing\">Apoie o Echo</a>",
 "d6fbc9d2bd": "Importar",
 "d8522f9c1f": "<b>Outplayed: 12 clipes (1.4 GB)</b><small>Videos\\Overwolf\\Outplayed</small>",
@@ -459,5 +459,6 @@
 "ff663b416e": "Clipes em todos os seus PCs",
 "ff66783ed9": "<b>Echo Cloud</b>\n<small>Entre com seu e-mail</small>",
 "ff945ccfc0": "No Discord do Echo. Tem um fórum de ajuda, um espaço para ideias e um canal de novas versões. No Echo, Configurações → Ajuda → Enviar log te dá um link para colar lá, assim os problemas são encontrados rápido.",
-"ffd8e3bf99": "Links de compartilhamento que tocam direto no Discord"
+"ffd8e3bf99": "Links de compartilhamento que tocam direto no Discord",
+"9367a1fb46": "Ver o trailer"
 }

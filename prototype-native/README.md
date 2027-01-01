@@ -21,7 +21,7 @@ builds come from `../ci/public-build.yml`.
 ## Layout
 
 - `src/` - the app (one file per area: `main.rs` wires it up, `library.rs` / `lib_*.rs` the library, `pl_*.rs` the
-  player, `edui.rs` the editor, `settings.rs` Settings, `cloud*.rs` Echo Cloud, `mpv.rs` the video player)
+  player, `edui.rs` the editor, `settings/` Settings, `cloud*.rs` Echo Cloud, `mpv.rs` the video player)
 - `ui/` - the Slint interface (`app.slint` and the files it imports)
 - `echo-core/` - the recorder crate (see above)
 

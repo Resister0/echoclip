@@ -1,5 +1,5 @@
 //! Linux: moving a clip or screenshot to the Trash, never deleting it for good. Used by the library's Delete
-//! (prototype-native/src/linux.rs) and by the recorder's own deletes (Storage limit, "delete after N days":
+//! (prototype-native/src/pc/linux.rs) and by the recorder's own deletes (Storage limit, "delete after N days":
 //! Recorder::delete_clip). Before 15 Dec 2026 the recorder ran `gio trash` and deleted the file for good when that
 //! failed (Flatpak on KDE with an old Trash portal, a second drive, no gio) while the toast said "went to the Trash".
 

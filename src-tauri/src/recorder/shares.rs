@@ -681,11 +681,17 @@ impl Recorder {
         lp.stage("send", 0.0);
         let copy = match copy { Ok(c) => c, Err(e) => { if let Some(f) = &fetched { let _ = fs::remove_file(f); } return Err(e); } };
         let up = self.ec_put(&copy, &key, &|f| progress(0.45 + f * 0.55));
+        let logo = super::wmark::in_picture(&src);
         if let Some(f) = &fetched { let _ = fs::remove_file(f); }
         if fetched.is_some() && copy != src { let _ = fs::remove_file(&copy); }
         up?;
         let mut req = serde_json::json!({ "path": key, "days": days });
         self.share_preview(rel, &mut req);
+        if fetched.is_some() {
+            // it isn't on this PC, but it was a moment ago
+            if logo { req["wm"] = "off".into(); }
+            req["wm_seen"] = true.into();
+        }
         let j = ec_call(&ec_api(&cfg), "POST", "/share", &cfg.ec_token, Some(req.clone()))?;
         let url = j["url"].as_str().unwrap_or("").to_string();
         if !url.starts_with("http") { return Err("Echo Cloud didn't return a link".into()); }
@@ -697,10 +703,12 @@ impl Recorder {
         let stem = Path::new(rel).file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
         req["title"] = serde_json::json!(stem.replacen(" (Echo)", "", 1));   // the share page has its own Echo branding
         let cfg = self.settings();
-        let wm = if cfg.share_watermark { super::wmark::tag(&cfg.watermark_style, 100) } else { "off".into() };
-        req["wm"] = serde_json::json!(wm);
-        req["wm_size"] = super::wmark::size(cfg.watermark_size).into();
         let local = self.clips_dir().join(rel);
+        let inside = super::wmark::in_picture(&local);
+        let wm = if cfg.share_watermark && !inside { super::wmark::tag(&cfg.watermark_style, 100) } else { "off".into() };
+        req["wm"] = serde_json::json!(wm);
+        req["wm_seen"] = local.exists().into(); // the file was asked: the server doesn't go by the name
+        req["wm_size"] = super::wmark::size(cfg.watermark_size).into();
         let tdir = self.thumbs_dir();
         if let Some(d) = fs::read_to_string(tdir.join(format!("{stem}.dur"))).ok().and_then(|s| s.trim().parse::<f64>().ok()) {
             req["duration"] = serde_json::json!(d);
@@ -718,7 +726,7 @@ impl Recorder {
             }
             let tmp = std::env::temp_dir().join(format!("echo_share_{}.jpg", std::process::id()));
             // the clip's own thumbnail moment ("Use as thumbnail" in the player), else 1 s in
-            let share_at = self.thumb_time(&stem).map_or("1".to_string(), |t| format!("{t:.3}"));
+            let share_at = self.thumb_time(&stem).map_or_else(|| super::wmark::still_at(inside, req["duration"].as_f64()).to_string(), |t| format!("{t:.3}"));
             let still = |graph: Option<String>| -> bool {
                 let mut c = ffmpeg();
                 c.args(["-hide_banner", "-loglevel", "error", "-y", "-ss", &share_at, "-i"]).arg(&local).args(["-frames:v", "1"]);

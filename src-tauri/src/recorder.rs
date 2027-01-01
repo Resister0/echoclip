@@ -59,6 +59,8 @@ pub mod sharedfile; // a clip that is one file with another app's
 #[path = "recorder/shares.rs"]
 mod shares;
 pub use shares::*;
+#[path = "recorder/linkname.rs"]
+pub mod linkname; // what a share link is called now
 // share links back from the account after signing in again
 #[path = "recorder/linkback.rs"]
 mod linkback;
@@ -139,6 +141,7 @@ pub use audio::*;
 #[path = "recorder/ffstart.rs"] pub mod ffstart; // which ffmpeg runs, and what a blocked one is called
 #[path = "recorder/nothread.rs"] mod nothread; // the PC has no thread to give: an error, not a crash
 #[path = "recorder/sidewrite.rs"] pub mod sidewrite; // ffmpeg may not write into the clips folder, but Echo may
+#[path = "recorder/keptclips.rs"] pub mod keptclips; // clips that couldn't go into the clips folder, and later do
 #[path = "recorder/joinwhy.rs"] mod joinwhy; // a clip that couldn't be joined or written: why
 #[path = "recorder/emptybuf.rs"] mod emptybuf; // a save that finds nothing in the buffer: why
 #[path = "recorder/startlines.rs"] mod startlines; // how each recording started, for a sent log
@@ -161,10 +164,12 @@ pub use mygames::{open_programs, program_key, Program};
 // the Record while it runs (video aside, sound encoded as it goes), saving it, and saving one cut off by a crash
 #[path = "recorder/recfeed.rs"]
 mod recfeed;
+#[path = "recorder/livemp4.rs"] mod livemp4; #[path = "recorder/liverec.rs"] pub mod liverec; #[path = "recorder/second.rs"] pub mod second; #[path = "recorder/secondcap.rs"] pub mod secondcap; #[path = "recorder/secondfile.rs"] pub mod secondfile; // a Record's file is written while it runs; the second monitor
 #[path = "recorder/av1mend.rs"]
 mod av1mend;
 #[path = "recorder/recstart.rs"]
 pub mod recstart; // pressing Record: how long a start is watched, a second press calls it off
+#[path = "recorder/lastlook.rs"] pub mod lastlook; // no Record starts while Echo ends for an update, and the other way round
 #[cfg(test)]
 #[path = "recorder/savecases_tests.rs"]
 mod savecases_tests; // hard clips through the real recorder command and the real save
@@ -259,7 +264,7 @@ pub fn software_settings(cfg: &Settings) -> Settings {
 /// job (clip save, upload copy, thumbnails...). OS thread ids of the recorder's busy threads inside Echo's process
 /// [capture + hardware encoder (Windows zero-copy), audio mixer] - the rest of Echo's own CPU is the window, the
 /// player and the graphics driver's / encoder's own threads.
-pub static PERF_PIDS: [AtomicU32; 2] = [AtomicU32::new(0), AtomicU32::new(0)];
+pub static PERF_PIDS: [AtomicU32; 4] = [const { AtomicU32::new(0) }; 4]; // 2 and 3: the second monitor's (secondcap.rs)
 pub static PERF_TIDS: [AtomicU32; 2] = [AtomicU32::new(0), AtomicU32::new(0)];
 /// When the picture's first packet went to ffmpeg (Windows, picture over a pipe). ffmpeg starts each input's clock at
 /// its own first packet, so the sound counts from this same moment (recorder/audio.rs).
@@ -284,7 +289,7 @@ pub struct Recorder {
     cfg: Mutex<Settings>,
     /// live volumes (f32 bits): desktop, mic
     volumes: Arc<[AtomicU32; 2]>,
-    pub buf_dir: PathBuf,
+    pub buf: crate::bufplace::Place, // the replay buffer's folder
     pub mode: Mutex<String>,
     start_err: Mutex<Option<String>>, // why the last start failed (emptybuf.rs)
     /// one save at a time (they share the buffer and can be 500 MB of reading)
@@ -315,7 +320,7 @@ struct Session {
     lost0: Option<u64>,
     fps: u64,
     stop: Arc<AtomicBool>,
-    worker: Option<std::thread::JoinHandle<()>>,
+    worker: Option<std::thread::JoinHandle<liverec::Taker>>,
     /// bookmark key presses and auto-clip marks (unix seconds)
     marks: Vec<Bookmark>,
 }
@@ -654,21 +659,24 @@ fn err<E: std::fmt::Display>(e: E) -> String {
 /// fs::rename that waits a moment when Windows says the file is in use (a preview, seek pictures being made,
 /// antivirus): it tries again for up to ~4 s.
 pub fn rename_patient(from: &Path, to: &Path) -> Result<(), String> {
-    let mut tries = 0;
+    rename_waiting(from, to).map_err(|e| joinwhy::rename_words(&e))
+}
+
+fn rename_waiting(from: &Path, to: &Path) -> std::io::Result<()> {
+    let (mut tries, mut denied) = (0, 0);
     loop {
         match fs::rename(from, to) {
             Ok(()) => return Ok(()),
-            Err(e) if tries < 16 && matches!(e.raw_os_error(), Some(32) | Some(33) | Some(5)) => {
+            Err(e) if tries < 16 && matches!(e.raw_os_error(), Some(32) | Some(33)) => {
                 tries += 1;
                 std::thread::sleep(Duration::from_millis(250));
             }
-            Err(e) => {
-                return Err(if e.raw_os_error() == Some(32) {
-                    "The clip is open in another program (a video player or editor) - close it and try again".into()
-                } else {
-                    e.to_string()
-                })
+            // "no permission" can pass as well, or be Windows' ransomware protection: a few tries further and further apart
+            Err(e) if denied < 4 && e.raw_os_error() == Some(5) => {
+                denied += 1;
+                std::thread::sleep(Duration::from_millis(125 << denied));
             }
+            Err(e) => return Err(e),
         }
     }
 }
@@ -788,7 +796,7 @@ impl Recorder {
             audio_stop: Mutex::new(Arc::new(AtomicBool::new(true))),
             cfg: Mutex::new(cfg),
             volumes,
-            buf_dir: crate::diskcheck::buffer_dir(), // Linux: the cache folder, not /tmp (RAM)
+            buf: crate::bufplace::Place::new(crate::diskcheck::buffer_dir()), // Linux: the cache folder, not /tmp (RAM)
             mode: Mutex::new(String::new()),
             start_err: Mutex::new(None),
             save_lock: Mutex::new(()),
@@ -844,7 +852,7 @@ impl Recorder {
         let dur_file = dir.join(format!("{stem}.dur"));
         if !img.exists() {
             let at = self.thumb_time(&stem).map_or("0.5".to_string(), |t| format!("{t:.3}"));
-            let _ = sidewrite::or_beside(&self.buf_dir, &img, |to| {
+            let _ = sidewrite::or_beside(&self.buf_dir(), &img, |to| {
                 let r = ffmpeg()
                     .args(["-hide_banner", "-loglevel", "error", "-y", "-ss", &at, "-i"])
                     .arg(&clip)
@@ -969,7 +977,7 @@ impl Recorder {
         Some(p)
     }
 
-    /// pub: the native app's editor export (prototype-native/src/edrender.rs) adds the same watermark
+    /// pub: the native app's editor export (prototype-native/src/editor/edrender.rs) adds the same watermark
     pub fn watermark_graph(&self, inl: &str, outl: &str, h: u32) -> Option<String> {
         let p = Self::watermark_file(self.settings().watermark_style.as_str())?;
         let wh = wmark::height(h, self.settings().watermark_size, 20);
@@ -986,8 +994,9 @@ impl Recorder {
             if [".mp4", ".mkv", ".mov", ".m4v", ".webm"].iter().any(|x| n.ends_with(x)) && (n.contains(".replace.") || n.contains(".saving."))
                 && modified(&e.path()).is_some_and(|t| t < old) && fs::remove_file(e.path()).is_ok() { log_line(&format!("cleanup: removed leftover {n}")); }
         }
+        let whole = keptclips::whole(); // finished clips that only have no name yet
         for (_, dir) in self.clip_dirs() {
-            for e in fs::read_dir(&dir).into_iter().flatten().flatten() {
+            for e in fs::read_dir(&dir).into_iter().flatten().flatten().filter(|e| !whole(&e.file_name())) {
                 let n = e.file_name().to_string_lossy().to_lowercase();
                 // .render.tmp: the editor's export (16 Dec 2026; one cut off by a crash stayed for good)
                 if [".importing.tmp", ".saving.tmp", ".compress.tmp", ".trimming.tmp", ".giftmp", ".render.tmp"].iter().any(|x| n.ends_with(x))
@@ -1020,7 +1029,7 @@ impl Recorder {
     pub fn set_pause(&self, r: &str) {
         let before = std::mem::replace(&mut *self.pause_reason.lock().unwrap(), r.into());
         aftergame::paused(&before, r);
-        if !r.is_empty() { oldruns::broke(&self.buf_dir); }
+        if !r.is_empty() { oldruns::broke(&self.buf_dir()); }
         self.idle_paused.store(r == "idle", Ordering::Relaxed);
     }
     /// Delete the replay buffer's segments (privacy key, "Start fresh after each clip"). A segment ffmpeg still has
@@ -1028,8 +1037,8 @@ impl Recorder {
     pub fn wipe_buffer(&self) -> usize {
         let _one_at_a_time = self.save_lock.lock().unwrap_or_else(|e| e.into_inner()); // never under a running save
         emptybuf::wiped();
-        oldruns::clear(&self.buf_dir);
-        membuf::wipe(&self.buf_dir)
+        oldruns::clear(&self.buf_dir());
+        membuf::wipe(&self.buf_dir())
     }
     /// start()/stop() running right now
     pub fn busy(&self) -> bool {
@@ -1068,6 +1077,7 @@ impl Recorder {
         if self.session.lock().unwrap().is_some() {
             return Err("already recording".into());
         }
+        let _moment = lastlook::Moment::starts()?;
         let mut start = recstart::Start::begin()?; // waits for one that was called off a moment ago and is on its way back
         let _one = recswitch::one_within(Duration::from_secs(30))?; // and for one that ends
         startsteps::not_hanging(startsteps::RECORD)?;
@@ -1096,7 +1106,7 @@ impl Recorder {
         }
         // each Record has its own folder: one left over from a crash is saved by recover_records, never deleted here
         let started = unix_secs(SystemTime::now());
-        let mut dir = self.clips_dir().join(".session").join(started.to_string());
+        let mut dir = liverec::root(&self.clips_dir()).join(started.to_string());
         while dir.exists() {
             dir = dir.with_extension("x");
         }
@@ -1106,17 +1116,19 @@ impl Recorder {
         recfeed::write_info(&dir, started);
         recfeed::set_live(&dir, true);
         let stop = Arc::new(AtomicBool::new(false));
-        let (st, d, rec, buf) = (stop.clone(), dir.clone(), dir.clone(), self.buf_dir.clone());
+        let (st, d, rec, buf) = (stop.clone(), dir.clone(), dir.clone(), self.buf.clone());
         let worker = std::thread::spawn(move || {
             let mut has = recswitch::Taken::since(since);
             // 7 Dec 2026: the pieces' sound is encoded while the Record runs (recfeed.rs) - an hour-long Record took
             // 15 minutes to save, reading ~15 GB of raw sound and video and encoding the sound at the end
-            let mut feed = recfeed::Feed::new(d);
+            let mut feed = liverec::Taker::new(d);
             loop {
+                feed.work();
                 let done = st.load(Ordering::Relaxed);
                 if done {
                     std::thread::sleep(Duration::from_millis(SEG as u64 * 1000 + 500)); // let the current segment finish
                 }
+                let buf = buf.dir(); // a restart moves it when its drive went away
                 let mut segs = membuf::list(&buf).unwrap_or_default();
                 has.newer(&mut segs);
                 // the newest piece is still being written. 29 Nov 2026: after the stop wait it was taken too (the
@@ -1136,7 +1148,7 @@ impl Recorder {
                     std::thread::sleep(Duration::from_millis(700));
                     continue;
                 }
-                let (segs, _files) = match recswitch::pieces(&buf, segs, &rec) {
+                let (segs, _files) = match liverec::patiently(if done { 20 } else { 0 }, || recswitch::pieces(&buf, segs.clone(), &rec)) {
                     Err(_) if !done => continue, // tried again: they aren't in `has` yet
                     r => r.unwrap_or_default(),
                 };
@@ -1149,7 +1161,7 @@ impl Recorder {
                     let len = p.file_name().and_then(|f| save::listed_lengths(&buf).get(f.to_str()?).copied());
                     let end = t.duration_since(SystemTime::UNIX_EPOCH).map(|x| x.as_secs_f64()).unwrap_or(0.0);
                     // its end time goes into the folder (ends.txt): the bookmarks are placed by it
-                    feed.take(&p, end, len);
+                    if !feed.take(&p, end, len, done) && !done { break; }
                     has.add(t);
                 }
                 if done {
@@ -1157,7 +1169,7 @@ impl Recorder {
                 }
                 std::thread::sleep(Duration::from_millis(700));
             }
-            feed.close();
+            feed
         });
         let fps = if REC_MODE.load(Ordering::Relaxed) { self.settings().for_recording().fps } else { self.settings().fps } as u64;
         *g = Some(Session { dir, started: Instant::now(), lost0: self.lost_total(), fps, stop, worker: Some(worker), marks: Vec::new() });
@@ -1181,23 +1193,22 @@ impl Recorder {
         if let Some((lost, all)) = self.session_lost() {
             log_line(&format!("session: {lost} of {all} frames lost"));
         }
+        let moment = lastlook::Moment::ends(); // until the file has its name and its bookmarks
+        let progress: &dyn Fn(f64, f64) = &|done, all| { moment.alive(); progress(done, all) };
         let one = recswitch::one_at_a_time();
         let mut s = self.session.lock().unwrap().take().ok_or("not recording")?;
         s.stop.store(true, Ordering::Relaxed);
-        if let Some(w) = s.worker.take() {
-            let _ = w.join();
-        }
+        let feed = s.worker.take().and_then(|w| w.join().ok());
         self.leave_rec_mode();
         drop(one);
         let game = detect_game();
+        if let Some(f) = feed { f.close(progress); }
         let out = self.record_path(game, chrono::Local::now())?;
-        let tmp = out.with_extension("saving.tmp");
-        let r = self.finish_record(&s.dir, &tmp, progress);
+        let r = self.finish_to(&s.dir, &out, progress);
         recfeed::set_live(&s.dir, false);
-        let times = match r.and_then(|times| rename_patient(&tmp, &out).map(|_| times)) {
+        let times = match r {
             Ok(times) => times,
             Err(e) => {
-                let _ = fs::remove_file(&tmp);
                 if e == "nothing was recorded" {
                     let _ = fs::remove_dir_all(&s.dir);
                     return Err(e);
@@ -1216,6 +1227,7 @@ impl Recorder {
             log_line(&format!("session: {} of {} bookmarks", marks.len(), s.marks.len()));
             self.write_marks(&out, &marks);
         }
+        self.save_parts(&s.dir);
         Ok(out)
     }
 

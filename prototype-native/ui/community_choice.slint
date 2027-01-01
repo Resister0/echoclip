@@ -6,8 +6,9 @@ import { EdgeLight } from "edgelight.slint";
 
 export global Ch {
     in-out property <bool> open;
+    in-out property <bool> picked;  // false until a card is clicked: neither is chosen for anybody beforehand (31 Dec 2026)
     in-out property <bool> yes;     // what's picked in the window; nothing is kept before "Done"
-    in-out property <int> take-keys;     // one more = the window gets the keyboard back (src/focus.rs, after a dialog over it)
+    in-out property <int> take-keys;     // one more = the window gets the keyboard back (src/window/focus.rs, after a dialog over it)
     callback done(bool);
 }
 
@@ -71,16 +72,17 @@ component Card inherits TouchArea {
 }
 
 export component ChoicePair inherits HorizontalLayout {
+    in property <bool> picked;   // false = no card is marked
     in property <bool> yes;
     callback pick(bool);
     spacing: 16px;
     VerticalLayout {
         width: (root.width - 16px) / 2;
-        Card { pic: @image-url("choice/off.jpg"); title: Tr.t("Without Community"); text: Tr.t("No nonsense, just your clips."); on: !root.yes; clicked => { root.pick(false); } }
+        Card { pic: @image-url("choice/off.jpg"); title: Tr.t("Without Community"); text: Tr.t("No nonsense, just your clips."); on: root.picked && !root.yes; clicked => { root.pick(false); } }
     }
     VerticalLayout {
         width: (root.width - 16px) / 2;
-        Card { pic: @image-url("choice/on.jpg"); title: Tr.t("With Community"); text: Tr.t("Watch, like and comment on clips. Post your own when you want to."); on: root.yes; clicked => { root.pick(true); } }
+        Card { pic: @image-url("choice/on.jpg"); title: Tr.t("With Community"); text: Tr.t("Watch, like and comment on clips. Post your own when you want to."); on: root.picked && root.yes; clicked => { root.pick(true); } }
     }
 }
 
@@ -97,8 +99,8 @@ export component ChoiceLayer inherits Rectangle {
         key-pressed(e) => {
             if (!root.ready) { calm.restart(); return accept; }
             if (e.text == Key.Escape) { Ch.done(false); }
-            if (e.text == Key.LeftArrow || e.text == Key.RightArrow) { Ch.yes = e.text == Key.RightArrow; }
-            if (e.text == Key.Return) { Ch.done(Ch.yes); }
+            if (e.text == Key.LeftArrow || e.text == Key.RightArrow) { Ch.yes = e.text == Key.RightArrow; Ch.picked = true; }
+            if (e.text == Key.Return && Ch.picked) { Ch.done(Ch.yes); }
             accept
         }
     }
@@ -128,7 +130,7 @@ export component ChoiceLayer inherits Rectangle {
                 Rectangle { height: 6px; }
                 Text { text: Tr.t("Adds clips from other players to Home."); font-size: T.fs-m; color: T.muted; wrap: word-wrap; }
                 Rectangle { height: 18px; }
-                ChoicePair { yes: Ch.yes; pick(v) => { Ch.yes = v; } }
+                ChoicePair { picked: Ch.picked; yes: Ch.yes; pick(v) => { Ch.yes = v; Ch.picked = true; } }
             }
         }
         Rectangle {
@@ -141,7 +143,7 @@ export component ChoiceLayer inherits Rectangle {
                 padding-right: 28px;
                 spacing: 14px;
                 Text { horizontal-stretch: 1; text: Tr.t("You can switch it on or off any time in Settings › Community."); font-size: T.fs-s; color: T.muted; vertical-alignment: center; wrap: word-wrap; }
-                Btn { primary: true; flat: true; text: Tr.t("Done"); clicked => { Ch.done(Ch.yes); } }
+                Btn { primary: true; flat: true; text: Tr.t("Done"); enabled: Ch.picked; clicked => { Ch.done(Ch.yes); } }
             }
         }
     }

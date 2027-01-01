@@ -12,6 +12,8 @@ const MOST: usize = 200;
 pub struct Full {
     pub card: Card,
     pub about: String,
+    /// false = on its owner's page, not on Community: no likes and no comments (an older server never says it)
+    pub public: bool,
     pub w: u64,
     pub h: u64,
     pub fps: f64,
@@ -291,7 +293,7 @@ pub fn full(v: &Value) -> Option<(Full, Vec<Side>)> {
         return None;
     }
     let n = |k: &str| c[k].as_u64().unwrap_or(0);
-    let f = Full { about: text(&c["about"], 2000), w: n("w"), h: n("h"), fps: c["fps"].as_f64().unwrap_or(0.0), kbps: n("kbps"), fans: n("fans"), slug: text(&c["slug"], 60), marks: c["marks"]["badges"].as_array().map(|a| a.iter().take(12).cloned().collect()).unwrap_or_default(), premium: c["marks"]["premiumSince"].as_i64().unwrap_or(0), made: c["marks"]["since"].as_i64().unwrap_or(0), card };
+    let f = Full { about: text(&c["about"], 2000), public: c["public"] != false, w: n("w"), h: n("h"), fps: c["fps"].as_f64().unwrap_or(0.0), kbps: n("kbps"), fans: n("fans"), slug: text(&c["slug"], 60), marks: c["marks"]["badges"].as_array().map(|a| a.iter().take(12).cloned().collect()).unwrap_or_default(), premium: c["marks"]["premiumSince"].as_i64().unwrap_or(0), made: c["marks"]["since"].as_i64().unwrap_or(0), card };
     let sides = v["sides"].as_array().into_iter().flatten().take(3).map(|s| Side { k: text(&s["k"], 8), clips: feed::cards(&s["clips"]) }).filter(|s| !s.clips.is_empty()).collect();
     Some((f, sides))
 }
@@ -443,6 +445,9 @@ mod tests {
         let (f, s) = full(&json!({ "clip": { "id": "ab12cd34", "title": "Ace", "w": 1920, "h": 1080, "fps": 59.94, "kbps": 12100, "slug": "ab12cd34" }, "sides": [{ "k": "mine", "clips": [] }, { "k": "pop", "clips": [{ "id": "x" }] }] })).unwrap();
         assert_eq!(facts(&f), ["1920×1080", "60 FPS", "12 MBPS"]);
         assert_eq!(s.len(), 1, "an empty list has no heading");
+        assert!(f.public, "a server that says nothing about it");
+        let (f, _) = full(&json!({ "clip": { "id": "ab12cd34", "public": false } })).unwrap();
+        assert!(!f.public, "pinned on a page with only a link");
         assert_eq!(link(&f), "https://echoclip.link/s/ab12cd34");
         assert!(facts(&Full::default()).is_empty());
         assert_eq!(link(&Full { slug: "a/../b".into(), card: Card { id: "ab".into(), ..Default::default() }, ..Default::default() }), "https://echoclip.link/s/ab");

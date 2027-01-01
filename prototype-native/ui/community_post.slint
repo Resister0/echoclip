@@ -110,7 +110,7 @@ component Field inherits VerticalLayout {
                 text <=> root.text;
                 font-size: T.fs-m;
                 color: T.text;
-                selection-background-color: T.accent.with-alpha(0.45);
+                selection-background-color: T.pick.with-alpha(0.45);
                 selection-foreground-color: T.text;
                 vertical-alignment: root.tall ? top : center;
                 edited => { root.typed(self.text); }

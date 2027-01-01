@@ -89,7 +89,7 @@
 "3117b8994a": "gpu-screen-recorder",
 "32aeca380a": "<span>© 2026 EchoClip · \"Echo\" til daglig · Åpen kildekode (GPL-3.0)</span>\n<span>Discord, Medal, Windows og andre produktnavn tilhører eierne sine. EchoClip har ingen tilknytning til dem.</span>",
 "332b9002c5": "Linux og Steam Deck",
-"3363b06774": "Samme PC (Ryzen 7 9800X3D, Radeon RX 9070 XT, 32 GB), FiveM i gang, begge apper med replay buffer på, 60 sekunder, 9. november 2026. Minnet er det private arbeidssettet i Oppgavebehandling for alle prosessene til appen, koderen medregnet; CPU er andelen av hele prosessoren. Koderen til Medal kjører som en egen prosess (<a href=\"/medalencoder-exe\">MedalEncoder.exe</a>), så Medals egen linje i Oppgavebehandling kan vise 0 %. Tallene dine avhenger av PC-en og innstillingene.",
+"ffa208c6da": "Samme PC (Ryzen 7 9800X3D, Radeon RX 9070 XT, 32 GB), FiveM i gang, begge apper med replay buffer på, 60 sekunder, 9. november 2026. Minnet er det private arbeidssettet i Oppgavebehandling for alle prosessene til appen, koderen medregnet; CPU er andelen av hele prosessoren. Koderen til Medal kjører som en egen prosess (<a href=\"/medalencoder-exe\">MedalEncoder.exe</a>), så Medals egen linje i Oppgavebehandling kan vise 0 %. Tallene dine avhenger av PC-en og innstillingene.",
 "336bea00f4": "<span class=\"t-label\">Del</span><a href=\"/#share\">Kopier for Discord</a><a href=\"/features#sharing\">Delingslenker</a>",
 "34460dab1a": "<a href=\"/features\">Funksjoner</a>",
 "349cb548df": "<img alt=\"\" height=\"20\" loading=\"lazy\" src=\"/img/app/game-cs.webp\" width=\"20\"/>Counter-Strike 2<em>2</em>",
@@ -209,7 +209,7 @@
 "74e1e92917": "Last ned EchoClip",
 "750cd25ab4": "Venner trenger verken app eller konto",
 "753a22b2eb": "Varsler",
-"755701d21e": "Hold musen over et klipp for å se knappene, som i Echo: Kopier velger en størrelse som passer til Discord, og skyknappen lager en delingslenke. Editor-siden og Innstillinger kan også åpnes. <a class=\"ec-link-ink\" href=\"/screenshots/library.webp?v=6\">Åpne hele skjermbildet</a>.",
+"4bce9155fd": "Hold musen over et klipp for å se knappene, som i Echo: Kopier velger en størrelse som passer til Discord, og skyknappen lager en delingslenke. Editor-siden og Innstillinger kan også åpnes. <a class=\"ec-link-ink\" href=\"/screenshots/library.webp?v=7\">Åpne hele skjermbildet</a>.",
 "7565b3d04a": "<a class=\"btn btn--primary primary\" href=\"#options\">Se alternativene</a>\n<a class=\"btn btn--secondary\" href=\"#pick\">Hvilken skal du velge</a>",
 "756c0493b0": "<b>Windows:</b> Windows 10 (versjon 1903 eller nyere) eller Windows 11, 64-biters, og et skjermkort med videokoder: i praksis alle NVIDIA-, AMD- og Intel-kort fra de siste åtte årene. <b>Linux:</b> en nyere 64-biters distribusjon; for full kompatibilitet nyere enn Ubuntu 22.04. Flatpak har med seg alt den trenger; AppImage bruker gpu-screen-recorder og ffmpeg fra systemet. Replay buffer trenger litt diskplass: rundt 2 GB for 10 minutter i standardkvalitet.",
 "75f298b1d5": "<a href=\"/guidelines\">Retningslinjer</a>",
@@ -378,7 +378,7 @@
 "d52345c45b": "Få 250 GB",
 "d52799ed20": "<span role=\"rowheader\">CPU under opptak (samme test-PC)</span><span role=\"cell\">~0.6 %</span><span role=\"cell\">~1.2 %</span>",
 "d628c09b4a": "Last ned EchoClip - gratis opptak av spillklipp for Windows og Linux",
-"d6caa244d7": "Samme PC (Ryzen 7 9800X3D, Radeon RX 9070 XT, 32 GB), FiveM i gang, begge apper med replay buffer på, 60 sekunder, 9. november 2026. Minnet er det private arbeidssettet i Oppgavebehandling for alle prosessene til appen, koderen medregnet. Tallene dine vil være annerledes.",
+"2d3b1e2793": "Samme PC (Ryzen 7 9800X3D, Radeon RX 9070 XT, 32 GB), FiveM i gang, begge apper med replay buffer på, 60 sekunder, 9. november 2026. Minnet er det private arbeidssettet i Oppgavebehandling for alle prosessene til appen, koderen medregnet. Tallene dine kan være annerledes.",
 "d6f405967e": "<a aria-current=\"page\" class=\"nav__link\" href=\"/pricing\">Støtt Echo</a>",
 "d6fbc9d2bd": "Hent inn",
 "d8522f9c1f": "<b>Outplayed: 12 clips (1.4 GB)</b><small>Videos\\Overwolf\\Outplayed</small>",
@@ -459,5 +459,6 @@
 "ff663b416e": "Klippene på alle PC-ene dine",
 "ff66783ed9": "<b>Echo Cloud</b>\n<small>Logg på med e-post</small>",
 "ff945ccfc0": "I Echos Discord: der er det et hjelpeforum, et sted for ideer og en kanal for nye versjoner. I Echo gir Innstillinger → Hjelp → Send logg deg en lenke du kan lime inn der, så problemer blir funnet raskt.",
-"ffd8e3bf99": "Delingslenker som spilles av rett i Discord"
+"ffd8e3bf99": "Delingslenker som spilles av rett i Discord",
+"9367a1fb46": "Se traileren"
 }

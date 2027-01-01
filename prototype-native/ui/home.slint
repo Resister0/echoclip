@@ -1,7 +1,7 @@
 // Echo's Home, 11 Nov 2026 "Inbox": ONE clip big - the newest one not looked at
 // yet - with a side panel as tall as the picture (pager, buttons with keys, the clip's details), then "Your games".
 // The page is made to fit the window: the picture shrinks with the window's height, so there is nothing to scroll;
-// only a window too small for everything scrolls. Rust (src/home_inbox.rs + main.rs home_fill) fills HomeState.
+// only a window too small for everything scrolls. Rust (src/home/home_inbox.rs + main.rs home_fill) fills HomeState.
 // The clip on show is Home card 0 (Card.idx = HOME_BASE), so hover / play / Copy / Share / Edit / Captions work
 // through the same paths as before (Edit opens the editor directly; the picture is the sharp still).
 import { Co } from "community_parts.slint";
@@ -767,7 +767,7 @@ export component HomePage inherits Rectangle {
                                             horizontal-stretch: 1;
                                             border-top-left-radius: T.r-m;
                                             border-bottom-left-radius: T.r-m;
-                                            background: cta.has-hover ? T.accent.brighter(0.12) : T.accent;
+                                            background: cta.has-hover ? T.act.brighter(0.12) : T.act;
                                             animate background { duration: T.fade; enabled: T.motion && !T.rgb-live; }
                                             cta := TouchArea {
                                                 mouse-cursor: pointer;
@@ -805,7 +805,7 @@ export component HomePage inherits Rectangle {
                                             width: 38px;
                                             border-top-right-radius: T.r-m;
                                             border-bottom-right-radius: T.r-m;
-                                            background: ata.has-hover ? T.accent.brighter(0.12) : T.accent;
+                                            background: ata.has-hover ? T.act.brighter(0.12) : T.act;
                                             animate background { duration: T.fade; enabled: T.motion && !T.rgb-live; }
                                             Rectangle {
                                                 x: 0;
@@ -817,8 +817,8 @@ export component HomePage inherits Rectangle {
                                                 clicked => { cm.show(); }
                                             }
                                             cm := PopupWindow {
-                                                x: parent.width - self.width;
-                                                y: parent.height + 6px;
+                                                x: T.on-px(parent.absolute-position.x, parent.width - self.width, 1phx);
+                                                y: T.on-px(parent.absolute-position.y, parent.height + 6px, 1phx);
                                                 width: cmb.preferred-width;
                                                 height: cmb.preferred-height;
                                                 close-policy: close-on-click-outside;
