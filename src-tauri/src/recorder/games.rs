@@ -266,7 +266,7 @@ pub(super) fn window_game(instance: &str, class: &str, title: &str, fullscreen: 
 
 #[cfg(test)]
 mod one_name_tests {
-    use super::{first_try, game_name_raw, icon_files, is_java, same_game, seen_as, Path};
+    use super::{first_try, game_name_raw, icon_files, ignored_program, is_java, same_game, seen_as, Path};
 
     #[test]
     fn java_s_picture_is_no_game_s_and_each_game_is_tried_once() {
@@ -289,6 +289,17 @@ mod one_name_tests {
             assert_eq!(game_name_raw(exe, title, true), None, "{exe}");
         }
         assert_eq!(game_name_raw("PaintTheTown", "Paint The Town Red", true).as_deref(), Some("Paint The Town Red"), "a game with a name like that");
+    }
+    /// 1 Jan 2027: maximised Cursor on the second monitor filled that screen (no taskbar there) and Echo wrote
+    /// the window title "Grok Build" into games.json as Cursor.exe. Remote Desktop and Screen Snap landed the same way.
+    #[test]
+    fn a_maximised_desktop_app_is_no_game() {
+        for (exe, title) in [("Cursor", "Grok Build 3.37.9"), ("msrdc", "Remote Desktop"), ("screen-snap-gui", "Screen Snap capture"), ("Grok Bot", "Grok")] {
+            assert_eq!(game_name_raw(exe, title, true), None, "{exe}");
+        }
+        assert!(ignored_program("Cursor") && ignored_program("msrdc"));
+        // an unknown editor with the same short title is still no game once the window is known not to be fullscreen
+        assert_eq!(game_name_raw("SomeEditor", "Grok Build 3.37.9", false), None);
     }
     #[test]
     fn a_program_name_never_beats_the_name_seen_before() {
@@ -457,14 +468,14 @@ pub(super) fn games_seen() -> std::collections::BTreeMap<String, String> {
     let p = app_dir().join("games.json");
     let mut m: std::collections::BTreeMap<String, String> =
         fs::read_to_string(&p).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
-    let bad: Vec<String> = m.iter().filter(|(k, v)| is_echo_entry(k, v)).map(|(k, _)| k.clone()).collect();
+    let bad: Vec<String> = m.iter().filter(|(k, v)| is_echo_entry(k, v) || ignored_program(&exe_stem(v))).map(|(k, _)| k.clone()).collect();
     if !bad.is_empty() {
         for k in &bad {
             m.remove(k);
             let _ = fs::remove_file(app_dir().join("icons").join(format!("{}.png", safe_name(k))));
         }
         let _ = fs::write(&p, serde_json::to_string_pretty(&m).unwrap_or_default());
-        log_line(&format!("games: dropped {} from the game list (copies of Echo, not games)", bad.join(", ")));
+        log_line(&format!("games: dropped {} from the game list (not games)", bad.join(", ")));
     }
     keep_seen(&m);
     m
@@ -599,13 +610,43 @@ pub fn backfill_game_icons() {
 }
 
 #[allow(dead_code)]
-/// `fullscreen`: the window covers its whole monitor. Unknown apps only count as games when they do
-/// (so Bitwarden, Lightshot, Echo itself… in a normal window aren't "games").
+/// `fullscreen`: a borderless window covers its whole monitor. Unknown apps only count as games when they do
+/// (so Bitwarden, Lightshot, a maximised editor… aren't "games"). A maximised window on a monitor with no
+/// taskbar covers that monitor too; that is not fullscreen (1 Jan 2027: Cursor became "Grok Build").
 pub(super) fn game_name(stem: &str, title: &str, fullscreen: bool) -> Option<String> {
     let name = game_name_raw(stem, title, fullscreen)?;
     let not = NOT_GAMES.lock().unwrap();
     let (n, s) = (name.to_lowercase(), stem.to_lowercase());
     if not.iter().any(|x| *x == n || *x == s) { None } else { Some(name) }
+}
+
+/// Desktop programs that fill a monitor when maximised. Unknown full-screen windows count as games, so these
+/// have to be named: VS Code and Visual Studio already were, Cursor was not (1 Jan 2027: games.json listed
+/// "Grok Build" as Cursor.exe, plus Remote Desktop and Screen Snap).
+const IGNORE: &[&str] = &[
+    "explorer", "clipper", "applicationframehost", "searchhost", "searchapp", "shellexperiencehost", "startmenuexperiencehost",
+    "lockapp", "taskmgr", "chrome", "msedge", "firefox", "brave", "opera", "opera_gx", "discord", "spotify", "steam",
+    "steamwebhelper", "epicgameslauncher", "code", "devenv", "cursor", "grok bot", "obs64", "medal", "claude", "cmd", "powershell", "windowsterminal",
+    "wt", "notepad", "textinputhost", "systemsettings", "battle.net", "riotclientux", "riotclientservices", "eadesktop",
+    "ubisoftconnect", "upc", "galaxyclient", "vlc", "mpc-hc64", "photos", "whatsapp", "telegram", "teams", "ms-teams",
+    "echo", "echoclip", "filen", "bitwarden", "lightshot", "1password", "keepass", "keepassxc", "snippingtool", "screenclippinghost",
+    "msrdc", "mstsc", "screen-snap-gui", "screen-snap",
+    // Sonela's own apps (24 Nov 2026: Lasso's frozen screen covers the monitor -> Echo took it for a game and recorded
+    // only Lasso's window; Aimdot's overlay is a full-monitor window too)
+    "lasso", "aimdot", "aimdot-settings",
+    "sharex", "greenshot", "nvidia app", "radeonsoftware", "amdrsserv", "msiafterburner", "rtss", "outlook", "winword",
+    "excel", "powerpnt", "onenote", "slack", "zoom", "notion", "obsidian", "signal", "thunderbird", "mspaint", "notepad++",
+    // Linux desktop programs that showed up as "games" (xalia = KDE's gamepad accessibility helper)
+    "xalia", "plasmashell", "kwin_wayland", "kwin_x11", "krunner", "konsole", "dolphin", "kate", "gwenview", "okular",
+    "systemsettings5", "gnome-shell", "nautilus", "gnome-terminal-server", "kitty", "alacritty", "wezterm", "foot",
+    "vesktop", "webcord", "legcord", "lutris", "heroic", "bottles", "steam_webhelper", "xdg-desktop-portal-kde",
+    // drawing, video and 3D programs: maximised they fill the screen like a game (26 Dec 2026: "Clipping paintdotnet" in Discord)
+    "paintdotnet", "photoshop", "illustrator", "gimp", "gimp-3", "gimp-3.0", "krita", "inkscape", "clipstudiopaint", "affinity",
+    "adobe premiere pro", "afterfx", "resolve", "capcut", "shotcut", "kdenlive", "blender", "figma", // English for everybody
+];
+
+fn ignored_program(stem: &str) -> bool {
+    IGNORE.contains(&stem.to_lowercase().as_str())
 }
 
 pub(super) fn game_name_raw(stem: &str, title: &str, fullscreen: bool) -> Option<String> {
@@ -614,27 +655,7 @@ pub(super) fn game_name_raw(stem: &str, title: &str, fullscreen: bool) -> Option
     if let Some(n) = super::mygames::my_game(&s) {
         return Some(n);
     }
-    const IGNORE: &[&str] = &[
-        "explorer", "clipper", "applicationframehost", "searchhost", "searchapp", "shellexperiencehost", "startmenuexperiencehost",
-        "lockapp", "taskmgr", "chrome", "msedge", "firefox", "brave", "opera", "opera_gx", "discord", "spotify", "steam",
-        "steamwebhelper", "epicgameslauncher", "code", "devenv", "obs64", "medal", "claude", "cmd", "powershell", "windowsterminal",
-        "wt", "notepad", "textinputhost", "systemsettings", "battle.net", "riotclientux", "riotclientservices", "eadesktop",
-        "ubisoftconnect", "upc", "galaxyclient", "vlc", "mpc-hc64", "photos", "whatsapp", "telegram", "teams", "ms-teams",
-        "echo", "echoclip", "filen", "bitwarden", "lightshot", "1password", "keepass", "keepassxc", "snippingtool", "screenclippinghost",
-        // Sonela's own apps (24 Nov 2026: Lasso's frozen screen covers the monitor -> Echo took it for a game and recorded
-        // only Lasso's window; Aimdot's overlay is a full-monitor window too)
-        "lasso", "aimdot", "aimdot-settings",
-        "sharex", "greenshot", "nvidia app", "radeonsoftware", "amdrsserv", "msiafterburner", "rtss", "outlook", "winword",
-        "excel", "powerpnt", "onenote", "slack", "zoom", "notion", "obsidian", "signal", "thunderbird", "mspaint", "notepad++",
-        // Linux desktop programs that showed up as "games" (xalia = KDE's gamepad accessibility helper)
-        "xalia", "plasmashell", "kwin_wayland", "kwin_x11", "krunner", "konsole", "dolphin", "kate", "gwenview", "okular",
-        "systemsettings5", "gnome-shell", "nautilus", "gnome-terminal-server", "kitty", "alacritty", "wezterm", "foot",
-        "vesktop", "webcord", "legcord", "lutris", "heroic", "bottles", "steam_webhelper", "xdg-desktop-portal-kde",
-        // drawing, video and 3D programs: maximised they fill the screen like a game (26 Dec 2026: "Clipping paintdotnet" in Discord)
-        "paintdotnet", "photoshop", "illustrator", "gimp", "gimp-3", "gimp-3.0", "krita", "inkscape", "clipstudiopaint", "affinity",
-        "adobe premiere pro", "afterfx", "resolve", "capcut", "shotcut", "kdenlive", "blender", "figma", // English for everybody
-    ];
-    if IGNORE.contains(&s.as_str()) || is_call_app(&s) || VOICE_OTHER.contains(&s.as_str()) || super::myapps::my_app(&s).is_some() {
+    if ignored_program(&s) || is_call_app(&s) || VOICE_OTHER.contains(&s.as_str()) || super::myapps::my_app(&s).is_some() {
         return None;
     }
     const KNOWN: &[(&str, &str)] = &[

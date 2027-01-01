@@ -212,10 +212,15 @@ pub fn x11_windows() -> Option<Vec<(XFront, bool)>> {
         let title = name_atom.and_then(|a| prop(win, a, utf8)).filter(|p| !p.value.is_empty())
             .or_else(|| prop(win, AtomEnum::WM_NAME.into(), AtomEnum::STRING.into()))
             .map(|p| String::from_utf8_lossy(&p.value).into_owned()).unwrap_or_default();
-        // full screen: the window manager says so, or the window covers a whole monitor (games that skip the hint)
-        let state = state_atom.and_then(|a| prop(win, a, AtomEnum::ATOM.into()));
-        let mut fullscreen = state.as_ref().and_then(|p| p.value32()).is_some_and(|mut v| v.any(|a| Some(a) == fs_atom));
-        if !fullscreen {
+        // full screen: the window manager says so, or the window covers a whole monitor (games that skip the hint).
+        // A maximised window also covers a monitor when no panel takes space; that is not fullscreen
+        // (1 Jan 2027 on Windows: maximised Cursor on the second screen was written into games.json).
+        let states: Vec<u32> = state_atom.and_then(|a| prop(win, a, AtomEnum::ATOM.into()))
+            .and_then(|p| p.value32().map(|v| v.collect())).unwrap_or_default();
+        let mut fullscreen = fs_atom.is_some_and(|a| states.contains(&a));
+        let maximized = [atom("_NET_WM_STATE_MAXIMIZED_VERT"), atom("_NET_WM_STATE_MAXIMIZED_HORZ")]
+            .into_iter().flatten().any(|a| states.contains(&a));
+        if !fullscreen && !maximized {
             let g = c.get_geometry(win).ok().and_then(|r| r.reply().ok());
             let t = c.translate_coordinates(win, root, 0, 0).ok().and_then(|r| r.reply().ok());
             if let (Some(g), Some(t)) = (g, t) {
