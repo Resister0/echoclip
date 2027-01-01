@@ -1034,7 +1034,8 @@ impl Editor {
         let at = |k: usize, t: f64| if k == 0 { t - seek } else { t };
         // stickers: inputs after the other files (looping pictures / GIFs - Echo's render_edit)
         let sticks: Vec<&BoxFx> = self.sticker_boxes();
-        let fit = |k: usize| if k == 0 { String::new() } else { format!("scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,") };
+        // the clip itself is stretched to that size when the edit says so (ed_stretch.rs)
+        let fit = |k: usize| if k == 0 && self.stretched() { format!("scale={w}:{h}:flags=lanczos,") } else if k == 0 { String::new() } else { format!("scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,") };
         let out_fps = self.export_fps(preset);
         #[allow(non_snake_case)]
         let VF = format!("fps={out_fps},setsar=1,format=yuv420p");
@@ -1534,6 +1535,7 @@ impl Editor {
         // only when that failed (the Export click ran ffprobe on the UI thread)
         let (w, h, has_audio, _) = if self.w > 16 && self.h > 16 { (self.w, self.h, self.tracks > 0, self.tracks) } else { probe(ff, &self.clip) };
         let (w, h) = if w > 0 && h > 0 { (w, h) } else { (self.w.max(16), self.h.max(16)) };
+        let (w, h) = crate::ed_stretch::wide((w, h)).filter(|_| self.p.stretch).unwrap_or((w, h));
         let tmp = std::env::temp_dir().join("echo-proto-edit");
         let _ = std::fs::create_dir_all(&tmp);
         let ass_file = tmp.join("texts.ass");

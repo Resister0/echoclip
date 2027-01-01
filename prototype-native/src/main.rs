@@ -45,6 +45,7 @@ pub use folders::{open_folder, show_in_folder};
 mod gamecheck;
 mod lib_bar; // the clips list's scrollbar
 mod ed_keys; // keys on clips in the editor and its exports
+mod ed_stretch; // a clip of a stretched game at 16:9
 #[path = "editor/ed_shape.rs"] mod ed_shape; // the shape the video is cut to: a square, 4:5, 21:9, ...
 #[path = "editor/ed_speed.rs"] mod ed_speed; // how a faster or slower piece sounds
 mod ed_cam; mod ed_place; mod ed_vertical; // 9:16: the webcam from the clip's picture on top, and the side panel's part

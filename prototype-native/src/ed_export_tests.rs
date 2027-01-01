@@ -382,6 +382,61 @@ fn swapped_halves_need_little_memory() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// "Stretch to 16:9": a 4:3 clip fills the wider picture (no black bars), a layer made of the same clip is stretched with it, a
+/// piece from another file keeps its own shape, and 9:16 is cut out of the stretched picture
+#[test]
+fn a_stretched_clip_fills_16_by_9() {
+    let dir = std::env::temp_dir().join(format!("echo-edstretch-{}", std::process::id()));
+    let _ = std::fs::create_dir_all(&dir);
+    let c = dir.join("clip.mp4");
+    // grey, its middle half (160 to 480 of 640) bright
+    let ok = Command::new(ff()).args(["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i",
+        "color=c=0x606060:s=640x480:r=30:d=4,drawbox=x=160:y=0:w=320:h=480:color=0xC0C0C0:t=fill", "-c:v", "libx264", "-pix_fmt", "yuv420p"])
+        .arg(&c).status().is_ok_and(|s| s.success());
+    if !ok { return; } // no ffmpeg here
+    let mut e = Editor::new(c, "clip".into(), 4.0, 640, 480);
+    e.tracks = 0;
+    let size = |f: &Path| { let p = crate::edrender::probe(&ff(), f); (p.0, p.1) };
+    let y = |f: &Path, t: f64, x: u32| colour(f, t, (x, 200, 16, 40))[0];
+    assert_eq!(size(&export(&e, &dir)), (640, 480), "off: as it was");
+    e.set_stretch(true);
+    let out = export(&e, &dir);
+    assert_eq!(size(&out), (854, 480));
+    let (dark, bright) = (y(&out, 1.0, 4), y(&out, 1.0, 420));
+    assert!(dark > 60.0 && bright > dark + 60.0, "no black bar at the edge: {dark}, middle {bright}");
+    // the bright part still starts at a quarter of the width
+    assert!((y(&out, 1.0, 190) - dark).abs() < 6.0 && (y(&out, 1.0, 220) - bright).abs() < 6.0);
+    // the same clip as a small layer in the left top corner: 214 x 120, its bright part from 53 to 160
+    e.p.over.push(crate::editor::Ovl::from_json(&serde_json::json!({"start": 0.0, "end": 4.0, "at": 0.0, "x": 0.125, "y": 0.125, "scale": 0.25, "speed": 1.0, "row": 1})));
+    let out = export(&e, &dir);
+    assert!(colour(&out, 1.0, (96, 40, 16, 40))[0] > dark + 60.0, "the layer's middle");
+    assert!((colour(&out, 1.0, (180, 100, 16, 16))[0] - dark).abs() < 8.0 && colour(&out, 1.0, (96, 104, 16, 12))[0] > dark + 60.0, "it is as high as a 16:9 one");
+    e.p.over.clear();
+    // 9:16 of the stretched picture's middle: 270 wide, all of it bright
+    e.p.vertical = Some(0.5);
+    let out = export(&e, &dir);
+    assert_eq!(size(&out), (270, 480));
+    assert!(y(&out, 1.0, 2) > dark + 60.0 && y(&out, 1.0, 250) > dark + 60.0);
+    // a square at its left side: 480 of 854 wide, dark up to 214
+    e.choose_shape("1:1");
+    e.set_place(0.0);
+    let out = export(&e, &dir);
+    assert_eq!(size(&out), (480, 480));
+    assert!((y(&out, 1.0, 190) - dark).abs() < 6.0 && y(&out, 1.0, 220) > dark + 60.0);
+    e.choose_shape("");
+    // another file's piece (upright, white): black beside it, not stretched
+    let Some(o) = plain(&dir, "tall.mp4", "white", "240x480", 30, 2, false) else { return };
+    let mut g = e.p.segs[0].clone();
+    (g.start, g.end, g.at) = (0.0, 2.0, 4.0);
+    g.extra.insert("src".into(), serde_json::json!(o.to_string_lossy()));
+    e.srcs.insert(o.to_string_lossy().to_string(), (false, 2.0));
+    e.p.segs.push(g);
+    let out = export(&e, &dir);
+    assert_eq!(size(&out), (854, 480));
+    assert!(y(&out, 5.0, 100) < 24.0 && y(&out, 5.0, 420) > 200.0 && y(&out, 5.0, 580) < 24.0, "its own shape");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// 1 Jan 2027: a square, a shape taller and one wider than the clip: the right size, and the part where the frame stands
 #[test]
 fn every_shape_comes_out_with_the_right_part() {

@@ -33,6 +33,7 @@ fn gpu_opts(cfg: &Settings, window: isize) -> crate::gpucap::Opts {
         smart_quality: cfg.smart_quality,
         rc: cfg.rc.clone(),
         cursor: cfg.capture_cursor && !(window != 0 && window == vr),
+        stretch: cfg.stretch_res,
         timed: false,
     }
 }

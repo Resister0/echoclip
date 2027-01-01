@@ -76,7 +76,8 @@ impl Cut {
 }
 
 impl Editor {
-    pub fn own_ratio(&self) -> f64 { self.w.max(1) as f64 / self.h.max(1) as f64 }
+    /// the picture's shape in this edit, stretched to 16:9 or not (ed_stretch.rs)
+    pub fn own_ratio(&self) -> f64 { let (w, h) = self.size(); w.max(1) as f64 / h.max(1) as f64 }
 
     /// the edit's shape, also while nothing is cut
     fn shape_kept(&self) -> Shape {

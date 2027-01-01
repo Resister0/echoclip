@@ -992,7 +992,7 @@ pub fn vertical_panel(a: &AppWindow, e: &crate::editor::Editor) {
     let s = a.global::<crate::EdShape>();
     s.set_name(e.cut_shape().map(|s| s.name()).unwrap_or_default().into());
     s.set_tiktok(e.tiktok_goes_along());
-    s.set_own(e.w.max(1) as f32 / e.h.max(1) as f32);
+    s.set_own(e.own_ratio() as f32);
     g.set_cam_can(e.w > e.h && e.tall());
     g.set_cam(e.cam().is_some());
     let own = e.own_choice();

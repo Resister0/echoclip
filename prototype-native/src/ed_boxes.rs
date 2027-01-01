@@ -54,7 +54,11 @@ impl Over<'_> {
             let len = (o.end - o.start) / sp;
             let k = inp(o.src());
             let n = reads.over(*nr, k);
-            let sc = if k > 0 { format!("scale={w}*{:.4}:-2", o.scale.clamp(0.05, 1.0)) } else { format!("scale=iw*{:.4}:-2", o.scale.clamp(0.05, 1.0)) };
+            let sc = if k > 0 { format!("scale={w}*{:.4}:-2", o.scale.clamp(0.05, 1.0)) } else if e.stretched() {
+                // the clip as a layer is stretched like the clip
+                let part = |x: u32| ((x as f64 * o.scale.clamp(0.05, 1.0) / 2.0).round() as u32 * 2).max(2);
+                format!("scale={}:{}", part(w), part(h))
+            } else { format!("scale=iw*{:.4}:-2", o.scale.clamp(0.05, 1.0)) };
             g.push(format!("[{n}:v]trim=start={:.3}:end={:.3},setpts=(PTS-STARTPTS)/{sp:.4}+{:.3}/TB,{sc},setsar=1[ov{tag}{i}]", reads.at(n, o.start, seek), reads.at(n, o.end, seek), o.at.max(0.0)));
             g.push(format!(
                 "[{last}][ov{tag}{i}]overlay=x=main_w*{:.4}-overlay_w/2:y=main_h*{:.4}-overlay_h/2:eof_action=pass:enable='between(t,{:.3},{:.3})'[vo{tag}{i}]",

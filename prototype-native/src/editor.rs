@@ -232,6 +232,8 @@ pub struct Proj {
     pub audio: Vec<Aud>,
     pub over: Vec<Ovl>,
     pub vertical: Option<f64>,
+    /// the clip is stretched to 16:9 (ed_stretch.rs)
+    pub stretch: bool,
     pub cap_w: f64,
     pub cap_lines: u32,
     pub volume: f64,
@@ -528,6 +530,7 @@ impl Proj {
         o.insert("volume".into(), json!(self.volume));
         o.insert("mute".into(), json!(self.mute));
         o.insert("vertical".into(), self.vertical.map(|v| json!(v)).unwrap_or(Value::Null));
+        o.insert("stretch".into(), json!(self.stretch));
         o.insert("capBox".into(), json!({ "w": self.cap_w, "lines": self.cap_lines }));
         Value::Object(o)
     }
@@ -538,7 +541,7 @@ impl Proj {
         let boxes = st.get("boxes").and_then(|a| a.as_array()).map(|a| a.iter().map(BoxFx::from_json).collect()).unwrap_or_default();
         let audio = st.get("audio").and_then(|a| a.as_array()).map(|a| a.iter().map(Aud::from_json).collect()).unwrap_or_default();
         let over = st.get("over").and_then(|a| a.as_array()).map(|a| a.iter().map(Ovl::from_json).collect()).unwrap_or_default();
-        for k in ["segs", "texts", "boxes", "audio", "over", "volume", "mute", "vertical", "capBox"] {
+        for k in ["segs", "texts", "boxes", "audio", "over", "volume", "mute", "vertical", "stretch", "capBox"] {
             keep.remove(k);
         }
         Proj {
@@ -548,6 +551,7 @@ impl Proj {
             audio,
             over,
             vertical: st.get("vertical").and_then(|v| v.as_f64()),
+            stretch: b(st, "stretch"),
             cap_w: st.get("capBox").map(|c| f(c, "w", 0.7)).unwrap_or(0.7),
             cap_lines: st.get("capBox").map(|c| f(c, "lines", 1.0) as u32).unwrap_or(1).clamp(1, 3),
             volume: f(st, "volume", 1.0),
@@ -701,7 +705,7 @@ impl Editor {
             dur,
             w,
             h,
-            p: Proj { segs: vec![Seg::new(0.0, dur, 0.0)], texts: vec![], boxes: vec![], audio: vec![], over: vec![], vertical: None, cap_w: 0.7, cap_lines: 1, volume: 1.0, mute: false, keep: Default::default() },
+            p: Proj { segs: vec![Seg::new(0.0, dur, 0.0)], texts: vec![], boxes: vec![], audio: vec![], over: vec![], vertical: None, stretch: false, cap_w: 0.7, cap_lines: 1, volume: 1.0, mute: false, keep: Default::default() },
             hist: vec![],
             fut: vec![],
             sel: None,
@@ -2015,7 +2019,7 @@ impl Editor {
 
     /// a sticker (Echo's addSticker): 18 % of the width, its own shape, 3 s from the playhead
     pub fn add_sticker(&mut self, path: &Path, iw: u32, ih: u32) {
-        let ar = if self.h > 0 { self.w as f64 / self.h as f64 } else { 16.0 / 9.0 };
+        let ar = self.ratio();
         let mut w = 0.18;
         let mut h = w * ih.max(1) as f64 / iw.max(1) as f64 * ar;
         if h > 0.5 {

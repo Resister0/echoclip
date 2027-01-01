@@ -26,6 +26,17 @@ pub fn same(size: (u32, u32), (target_h, codec): (u32, &str)) -> (u32, u32) {
     size
 }
 
+/// The size a whole screen has to the eye: its own height, as wide as the monitor shows it. `shown` = the size the graphics
+/// card stretches the picture to, None when it doesn't. A game's stretched mode (1440x1080 on a 2560x1440 monitor) that was
+/// already on when the recorder started gave clips of 1440x1080, not stretched like on the screen
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn as_shown((width, height): (u32, u32), shown: Option<(u32, u32)>) -> (u32, u32) {
+    match shown {
+        Some((w, h)) if w > 0 && h > 0 => (((height as u64 * w as u64 + h as u64 / 2) / h as u64) as u32, height),
+        _ => (width, height),
+    }
+}
+
 /// (width, height) to record at, both even. `target_h` 0 = the screen's own height.
 pub fn out_size(width: u32, height: u32, target_h: u32, codec: &str) -> (u32, u32) {
     let (mut w, mut h) = if target_h == 0 || target_h >= height {
@@ -64,6 +75,16 @@ mod tests {
         assert_eq!(same((1920, 1080), (0, "hevc")), (1920, 1080), "another format can't be joined anyway");
         starts(false);
         assert_eq!(same((1920, 1080), (0, "h264")), (1920, 1080), "the Record is over");
+    }
+
+    #[test]
+    fn a_stretched_screen_is_as_wide_as_the_monitor_shows_it() {
+        assert_eq!(as_shown((1440, 1080), Some((2560, 1440))), (1920, 1080));
+        assert_eq!(as_shown((1440, 1080), None), (1440, 1080), "black bars, or the monitor's own size");
+        assert_eq!(as_shown((2560, 1440), Some((2560, 1440))), (2560, 1440));
+        assert_eq!(as_shown((1440, 1080), Some((0, 0))), (1440, 1080), "Windows didn't say");
+        let (w, h) = as_shown((1920, 1324), Some((2560, 1440)));
+        assert_eq!(out_size(w, h, 1080, "h264"), (1920, 1080), "shrunk too");
     }
 
     #[test]

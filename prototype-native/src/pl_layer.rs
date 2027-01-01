@@ -169,9 +169,10 @@ fn frame_at(st: &Strip, o: &Ovl, into_layer: f64) -> usize {
 
 /// width / height of a layer's picture (the clip's shape until its strip is known)
 pub fn aspect(e: &Editor, o: &Ovl) -> f64 {
+    if o.src().is_none() && e.stretched() { return e.ratio(); }
     let file = o.src().map(PathBuf::from).unwrap_or_else(|| e.clip.clone());
     STRIPS.with(|s| s.borrow().get(&key(&file, part(o, e.t - o.at))).cloned().flatten()).or_else(|| stand_in(&file, o.start)).map(|s| s.w as f64 / s.h.max(1) as f64)
-        .unwrap_or(if e.h > 0 { e.w as f64 / e.h as f64 } else { 16.0 / 9.0 })
+        .unwrap_or(e.ratio())
 }
 
 fn read_frame(s: &Strip, k: usize) -> Option<Vec<u8>> {

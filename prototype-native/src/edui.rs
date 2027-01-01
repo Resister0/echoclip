@@ -295,6 +295,8 @@ pub fn push(a: &AppWindow, e: &Editor) {
     g.set_can_redo(!e.fut.is_empty());
     g.set_snap(e.snap);
     g.set_vertical(e.p.vertical.is_some());
+    g.set_stretch_can(e.can_stretch());
+    g.set_stretch(e.stretched());
     g.set_has_caps(e.p.texts.iter().any(|t| t.cap));
     g.set_normalize(e.normalize);
     g.set_cap_style(e.cap_style.clone().into());
@@ -535,7 +537,7 @@ pub fn overlay_frame(a: &AppWindow, m: &crate::mpv::Mpv) {
         }
         let vw = a.get_video_w() as f64;
         // the picture inside the OSD from the clip's shape (not mpv's margins: they move with the zoom preview)
-        let ar = if e.h > 0 { e.w as f64 / e.h as f64 } else { 16.0 / 9.0 };
+        let ar = e.ratio();
         let (cw, ch) = if ow / oh > ar { (oh * ar, oh) } else { (ow, ow / ar) };
         e.geo = e.cam_layout(crate::editor::Geo { ow, oh, cx: (ow - cw) / 2.0, cy: (oh - ch) / 2.0, cw, ch, sf: if vw > 0.0 { ow / vw } else { 1.0 }, out: None }, crate::blur_gpu::gpu());
         if e.preview_fx(m) {
@@ -2164,6 +2166,7 @@ fn set(a: &AppWindow, p: &Rc<RefCell<Player>>, key: &str, val: &str) {
                 if part != crate::ed_keys::Part::SizeLive { commit(e); }
             }
             k if crate::ed_vertical::set(e, k, val) => {}
+            "stretch" => e.set_stretch(val == "1"),
             k if crate::ed_speed::set(e, k, val) => seek(p, e, true),
             "mute" => {
                 e.push_hist();
