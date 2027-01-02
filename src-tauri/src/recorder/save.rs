@@ -567,14 +567,21 @@ impl Recorder {
         Ok(out)
     }
 
-    /// HEVC clips get the "hvc1" tag (plays on Apple / in browsers). Not when the software fallback recorded H.264 anyway.
     /// a clip is being saved now (Quit and Restart wait for it: rec_core.rs after_saves)
     pub fn saving(&self) -> bool {
         SAVES.load(Ordering::SeqCst) > 0
     }
 
+    /// HEVC clips get the "hvc1" tag (plays on Apple / in browsers). Not when the software fallback recorded H.264 anyway.
     pub(super) fn hevc_tag(&self) -> bool {
         self.settings().codec == "hevc" && super::plaincodec::instead_of().is_none() && self.mode.lock().map_or(true, |m| m.as_str() != SOFTWARE_MODE)
+    }
+
+    /// The tag for a clip of these pieces. With HEVC picked the pieces can still be H.264 (the setting was changed a moment ago, the card fell
+    /// back to it), and ffmpeg refuses the tag then: the clip was lost (an RX 5600 XT, 1 Jan 2027). So they are asked; any other format never
+    /// gets the tag, and that save asks nothing.
+    fn tag_for(&self, segs: &[(SystemTime, PathBuf)]) -> bool {
+        self.settings().codec == "hevc" && segs.iter().take(3).find_map(|s| super::recfeed::piece_is_hevc(&s.1)).unwrap_or_else(|| self.hevc_tag())
     }
 
     pub(super) fn join(&self, segs: &[(SystemTime, PathBuf)], out: &PathBuf) -> Result<Join, String> {
@@ -586,10 +593,10 @@ impl Recorder {
         self.join_tagged(segs, out, progress, None)
     }
 
-    /// `join_with`; `hevc` = the pieces' own codec (a Record: see recfeed.rs piece_is_hevc), None = from the settings
+    /// `join_with`; `hevc` = the pieces' own codec (a Record: see recfeed.rs piece_is_hevc), None = a clip (`tag_for`)
     pub(super) fn join_tagged(&self, segs: &[(SystemTime, PathBuf)], out: &PathBuf, progress: Option<&dyn Fn(f64)>, hevc: Option<bool>) -> Result<Join, String> {
         let record = hevc.is_some();
-        let hevc = hevc.unwrap_or_else(|| self.hevc_tag());
+        let hevc = hevc.unwrap_or_else(|| self.tag_for(segs));
         // a Record's list lies next to its pieces: at Echo's start the recorder makes and empties the buffer folder at the same moment
         // a cut-off Record is joined, and without its list every join failed (23 Dec 2026)
         let buf = self.buf_dir();

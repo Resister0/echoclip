@@ -57,3 +57,31 @@ test("sonela.app's and the bot's calls keep the setup going when the caller leav
   assert.equal(kept.length, 1);
   assert.doesNotMatch(readFileSync(new URL("../src/index.js", import.meta.url), "utf8"), /migrate\(this\.env\)/);
 });
+
+// 2 Jan 2027: the one who started the setup was cut off while the database didn't answer, and every page of that copy was an error for 5 to 10
+// minutes, three times in one night. A question that never comes back stands for it here
+test("a setup that never finishes holds nobody up for good", { timeout: 30_000 }, () => quiet(async () => {
+  const db = new DatabaseSync(":memory:"), first = await fresh(() => "", db); await first.get("/games"); await first.settle();
+  const s = await fresh(() => "", db), real = s.DB.prepare; let stuck = true;
+  const never = { bind: () => never, first: () => new Promise(() => { }) };
+  s.DB.prepare = (sql) => { if (stuck && /FROM schema_done/.test(sql)) { stuck = false; return never; } return real(sql); };
+  s.get("/games").catch(() => { });
+  const t = Date.now();
+  assert.equal(await crowd(s), 0);
+  assert.equal(stuck, false);
+  assert.ok(Date.now() - t < 8000, `${Date.now() - t} ms`);
+  const again = Date.now(); assert.equal(await crowd(s), 0);
+  assert.ok(Date.now() - again < 2000, "once it's done nobody waits");
+}));
+test("the setup is started once for everybody, its error is everybody's, and the next one tries again", async () => {
+  const { forAll } = await import("../src/schema.js"); let n = 0;
+  const go = forAll(async () => { n++; await new Promise((r) => { setTimeout(r, 20); }); if (n === 1) throw new Error("no"); });
+  assert.deepEqual((await Promise.allSettled([go(), go(), go()])).map((r) => r.status), ["rejected", "rejected", "rejected"]);
+  assert.equal(n, 1);
+  await Promise.all([go(), go(), go()]); await go();
+  assert.equal(n, 2);
+  // somebody else's request is over: waiting for it throws at once
+  let k = 0; const gone = forAll(() => { k++; return k === 1 ? new Promise(() => { }) : Promise.resolve(); }, 30);
+  await Promise.all([gone(), gone()]); assert.equal(k, 2);
+  await assert.rejects(forAll(() => new Promise(() => { }), 25)(), /timed out/);
+});

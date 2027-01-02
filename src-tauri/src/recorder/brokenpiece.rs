@@ -379,6 +379,7 @@ pub(super) mod tests {
         std::fs::File::options().write(true).open(mid).unwrap().set_modified(t).unwrap();
 
         let cfg = crate::settings::Settings { clips_dir: root.join("clips").to_string_lossy().into(), app_tracks: false, ..Default::default() };
+        let hevc = crate::settings::Settings { codec: "hevc".into(), ..cfg.clone() };
         let mut rec = super::super::Recorder::new(cfg);
         rec.buf = crate::bufplace::Place::new(buf.clone());
         let clip = root.join("clip.mp4");
@@ -394,5 +395,12 @@ pub(super) mod tests {
         assert!(secs > 5.0, "clip is {secs} s");
         let log = std::fs::read_to_string(super::super::log_path()).unwrap_or_default();
         assert!(log.contains("left out 1 broken buffer piece"), "{log}");
+
+        // HEVC is picked and the pieces are H.264: the clip is saved as what they are
+        let mut rec = super::super::Recorder::new(hevc);
+        rec.buf = crate::bufplace::Place::new(buf);
+        let clip = root.join("other.mp4");
+        let r = rec.save_to(Some(8), Some(clip.clone()));
+        assert!(r.is_ok() && clip.exists(), "H.264 pieces with HEVC picked: {r:?}");
     }
 }

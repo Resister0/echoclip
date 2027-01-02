@@ -109,12 +109,13 @@ export function blank(plan, at, bytes) {
 const plans = new Map();
 async function planOf(env, key, o, music) {
   const k = `${key} ${o.etag} ${music ? 2 : 1}`;
-  if (!plans.has(k)) {
+  // only the finished plan is kept: one still being made belongs to the visitor who asked, and is never done when they leave
+  if (plans.has(k)) return plans.get(k);
+  const p = await pictureOnly(async (offset, length) => new Uint8Array(await (await env.BUCKET.get(key, { range: { offset, length } })).arrayBuffer()), o.size, music);
+  if (p) {
     if (plans.size > 3) plans.delete(plans.keys().next().value);
-    plans.set(k, pictureOnly(async (offset, length) => new Uint8Array(await (await env.BUCKET.get(key, { range: { offset, length } })).arrayBuffer()), o.size, music));
+    plans.set(k, p);
   }
-  const p = plans.get(k);
-  p.catch(() => {}).then((x) => { if (!x) plans.delete(k); });
   return p;
 }
 

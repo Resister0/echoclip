@@ -37,6 +37,34 @@ export async function onceThisVersion(env, setUp, nowS = Math.floor(Date.now() /
   } catch (e) { console.log("setup done, but not written down", e && e.message); }   // the next copy runs it once more
 }
 
+/// One piece of work for everybody on this copy of the server (the table setup), which nobody waits for longer than `wait` ms at a time.
+/// What one visitor started belongs to their request: when that ends while the database doesn't answer, the work never finishes and never fails
+/// either. Until 2 Jan 2027 everybody after them waited for it, so every page of that copy was an error until Cloudflare took it away (three
+/// times in one night, 5 to 10 minutes each). Now the next one starts it again, and once it's done nobody waits for anybody.
+export function forAll(work, wait = 4000, tries = 3) {
+  let done = false, run = null;
+  const begin = (env) => {
+    const r = { since: Date.now() };
+    // an error comes back as a word, so what is thrown while waiting can only mean that the one who started it is gone
+    r.p = (async () => { try { await work(env); done = true; return {}; } catch (e) { if (run === r) run = null; return { e }; } })();
+    return r;
+  };
+  return async (env) => {
+    for (let i = 0; i < tries; i++) {
+      if (done) return;
+      if (!run || Date.now() - run.since >= wait) run = begin(env);
+      const r = run;
+      let timer;
+      const late = new Promise((ok) => { timer = setTimeout(() => ok({}), Math.max(20, r.since + wait - Date.now())); });
+      let said = {};
+      try { said = await Promise.race([r.p, late]); } catch { if (run === r) run = null; } finally { clearTimeout(timer); }
+      if (said.e) throw said.e;
+    }
+    if (done) return;
+    throw new Error("the table setup timed out");
+  };
+}
+
 /// The columns of `list` ([name, type]) a table doesn't have yet. Two fresh copies of the server can both see one missing
 /// right after a deploy: the second to add it is told "duplicate column name", and that is fine - every other error isn't.
 export async function addColumns(env, table, list) {

@@ -3,6 +3,11 @@
 Everything that changed in Echo, newest first. Each section is one published version (or a group of small
 internal builds). Release builds since the open-source switch come from this repository's GitHub Actions.
 
+## 2.0.74 - 2 Jan 2027
+### Fixed
+- A clip is saved when HEVC is picked but the recording was still H.264, for example right after changing the setting
+- Linux: when the graphics card's encoder can't be opened, Echo tries H.264 and then the processor instead of not recording
+
 ## 2.0.73 - 2 Jan 2027
 ### New
 - Windows: games at a stretched resolution (1280×1024, 1440×1080) come out stretched in your clips, like on your screen, without black bars. Settings > Quality > Stretched resolutions turns it off (thanks to dhawal-ss)

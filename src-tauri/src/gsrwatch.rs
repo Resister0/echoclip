@@ -30,6 +30,9 @@ struct Run {
     id: u32,
     pictures: bool,
     no_encoder: bool,
+    /// gpu-screen-recorder found the encoder and couldn't open it. Apart from `no_encoder`, because on AMD the quality limit may be what
+    /// the encoder refused: `would_end` leaves this out, so the same start is tried without the limit first (gsrqp.rs)
+    unopened: bool,
     /// the NVIDIA driver is older than the system's ffmpeg wants (it says so in a warning before the error)
     old_nvidia: bool,
     cancelled: bool,
@@ -60,7 +63,10 @@ impl Run {
             || l.contains("Device creation failed") || l.contains("Error while opening encoder")
             || l.contains("Unknown encoder"); // an ffmpeg built without it
         self.elsewhere |= ["x11grab @", "Error opening input", "Broken pipe", "No space left"].iter().any(|w| l.contains(w)); // English for everybody
-        self.old_nvidia |= l.contains("nvidia driver only supports nvenc api version");
+        self.old_nvidia |= l.contains("nvidia driver only supports nvenc api version") || l.contains("Driver does not support the required nvenc API version");
+        // 1 Jan 2027, an RTX 3080 ("Function not implemented") and an Intel chip ("Invalid argument"): counted as a crash, so neither H.264 nor
+        // the processor was tried and nothing was recorded at all
+        self.unopened |= l.contains("Could not open video codec");
         self.cancelled |= l.contains("canceled by the user");
         if l.contains("gsr_capture_portal_setup_dbus: Start") || l.contains("is missing sys_admin cap") {
             self.asks = !l.contains("failed");
@@ -112,7 +118,7 @@ impl Run {
     }
     fn end(&self) -> Option<End> {
         let text = self.end.as_ref()?;
-        Some(if self.no_encoder {
+        Some(if self.no_encoder || self.unopened {
             End::NoEncoder
         } else if self.cancelled {
             End::Cancelled
@@ -125,7 +131,7 @@ impl Run {
 }
 
 static IDS: AtomicU32 = AtomicU32::new(0);
-static NOW: Mutex<Run> = Mutex::new(Run { id: 0, pictures: false, no_encoder: false, old_nvidia: false, cancelled: false, said: String::new(), asks: false, answered: None, helper: None, helper_died: false, elsewhere: false, end: None });
+static NOW: Mutex<Run> = Mutex::new(Run { id: 0, pictures: false, no_encoder: false, unopened: false, old_nvidia: false, cancelled: false, said: String::new(), asks: false, answered: None, helper: None, helper_died: false, elsewhere: false, end: None });
 
 /// the newest start, when `id` is it (an older one that ends late says nothing about the one running now)
 fn with(id: u32, f: impl FnOnce(&mut Run)) {
@@ -442,6 +448,9 @@ mod tests {
         assert!(!r.old_nvidia);
         r.line("gsr warning: gsr_get_supported_video_codecs_nvenc: your nvidia driver only supports nvenc api version 13.0 but the FFmpeg version on your system requires nvenc api version 13.1.");
         assert!(r.old_nvidia);
+        let mut r = Run::default();
+        r.line("[h264_nvenc @ 0x5] Driver does not support the required nvenc API version. Required: 13.1 Found: 13.0"); // ffmpeg's own words
+        assert!(r.old_nvidia);
         assert!(old_nvidia_fix(false).contains("Flatpak") && !old_nvidia_fix(true).contains("Flatpak"));
     }
 
@@ -460,6 +469,12 @@ mod tests {
         assert!(settle(std::time::Duration::from_secs(5))); // returns at once
         ended(b, "signal: 6".into());
         assert_eq!(end(), Some(End::Stopped("signal: 6".into())));
+        // an encoder that can't be opened isn't a crash: H.264 and then the processor get their turn. On AMD the try without the limit comes first
+        let c = begin();
+        line(c, "gsr error: Could not open video codec: Function not implemented");
+        assert!(crate::gsrqp::blame(true, false, would_end(c, "exit status: 1").as_ref()), "the limit can be what it refused");
+        ended(c, "exit status: 1".into());
+        assert_eq!(end(), Some(End::NoEncoder));
         begin();
         assert_eq!(end(), None);
     }

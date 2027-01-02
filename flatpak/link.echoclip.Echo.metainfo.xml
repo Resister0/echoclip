@@ -98,6 +98,11 @@
 
   <!-- ci/build.yml adds a <release> for every publish to the public repo's copy of this file (newest first) -->
   <releases>
+    <release version="2.0.74" date="2027-01-02">
+      <description>
+        <p>Fixed clips not saving with HEVC picked, recording on more Linux PCs when the graphics card's encoder fails.</p>
+      </description>
+    </release>
     <release version="2.0.73" date="2027-01-02">
       <description>
         <p>Smoother colours and stretched resolutions on Windows, desktop apps like Cursor no longer count as games, updates wait for recordings, recording fix for Linux Mint.</p>
@@ -239,11 +244,6 @@
       </description>
     </release>
     <release version="2.0.45" date="2026-12-06">
-      <description>
-        <p>New: Run as administrator (Settings &gt; App) for games that run as admin, and Recording GPU (Settings &gt; Quality) on PCs with two graphics cards. Fixed: the Auto-clips switches didn't stay on, and choppy clips with "GPU busy" when a game keeps the graphics card full.</p>
-      </description>
-    </release>
-    <release version="2.0.44" date="2026-12-06">
       <description>
         <p>New: Run as administrator (Settings &gt; App) for games that run as admin, and Recording GPU (Settings &gt; Quality) on PCs with two graphics cards. Fixed: the Auto-clips switches didn't stay on, and choppy clips with "GPU busy" when a game keeps the graphics card full.</p>
       </description>

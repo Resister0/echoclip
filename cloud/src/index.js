@@ -92,7 +92,7 @@ import { PLAYER_CSS, playerCssRoutes } from "./playercss.js";
 import { dropOldLogs, logSender } from "./logref.js";
 import { monthProblem, noteNew, runNewAccWatch } from "./newacc.js";
 import { oneNameEach } from "./onegame.js"; import { ourIconFile } from "./ouricons.js"; import { QUIET_COLUMNS, QUIET_HOW, QUIET_TABLE, quietBody, quietTag, stillQuiet } from "./soundoff.js"; import { setRole } from "./roles.js";
-import { addColumns, dailyTidy, healthRoutes, onceThisVersion } from "./schema.js";
+import { addColumns, dailyTidy, healthRoutes, forAll, onceThisVersion } from "./schema.js";
 import { isStaffAdmin, staffRoutes } from "./staff.js";
 import { MENU_ROUTES } from "./modmenu.js";
 import { fetchMoved, fileThere } from "./ghmoved.js";
@@ -1815,12 +1815,9 @@ async function takedown(req, env) {
 }
 
 // ----- share links: /s/<id> streams a clip straight from R2 (plays in Discord / any browser) -----
-// the table setup, once per Worker version (schema.js); one try at a time per Worker copy, again after a failure
-let migrating = null;
-function migrate(env) {
-  if (!migrating) migrating = onceThisVersion(env, setUpTables).catch((e) => { migrating = null; throw setupError(e); });
-  return migrating;
-}
+// the table setup, once per Worker version (schema.js); one try at a time per Worker copy, again after a failure or when it got stuck
+const setUpOnce = forAll((env) => onceThisVersion(env, setUpTables));
+function migrate(env) { return setUpOnce(env).catch((e) => { throw setupError(e); }); }
 /// The setup belongs to everybody waiting for it: it goes on when the one who started it leaves. Every way in from outside waits with this one.
 /// (30 Dec 2026: sonela.app's calls didn't, and a refresh at the wrong moment left the next ones waiting for something that never came)
 function setUp(env, ctx) {
