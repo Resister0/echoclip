@@ -706,7 +706,7 @@ impl Recorder {
                         args
                     }
                     None => vec![
-                        "-filter_complex".into(), format!("{grab},hwdownload,format=bgra{scale},scale=in_range=pc:out_range=tv:out_color_matrix=bt709,format=nv12[v]"),
+                        "-filter_complex".into(), format!("{grab},hwdownload,format=bgra{}{scale},scale=in_range=pc:out_range=tv:out_color_matrix=bt709,format=nv12[v]", crate::turnedscreen::filter(crate::turnedscreen::of(&cfg.monitor))),
                         "-map".into(), "[v]".into(),
                     ],
                 };

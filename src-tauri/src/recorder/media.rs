@@ -672,7 +672,7 @@ impl Recorder {
         // desktop duplication (works for borderless/fullscreen games), GDI capture as a fallback. The monitor picked in
         // Settings, as the recorder takes it (17 Dec 2026, bug hunt 2 M2: always output 0 - the other monitor)
         #[allow(unreachable_code)]
-        let dda = format!("ddagrab=output_idx={}:draw_mouse=0,hwdownload,format=bgra", dda_output(&cfg.monitor));
+        let dda = format!("ddagrab=output_idx={}:draw_mouse=0,hwdownload,format=bgra{}", dda_output(&cfg.monitor), crate::turnedscreen::filter(crate::turnedscreen::of(&cfg.monitor)));
         #[allow(unreachable_code)]
         let tries: [Vec<&str>; 2] = [
             vec!["-filter_complex", &dda],

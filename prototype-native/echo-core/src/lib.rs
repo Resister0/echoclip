@@ -23,6 +23,8 @@ pub mod pad;
 pub mod darkcap; // dark-scene quality cap, used by gpucap (Windows); tests run everywhere
 #[path = "../../../src-tauri/src/outsize.rs"]
 pub mod outsize; // the recording size on Windows (encoder limits), used by gpucap; tests run everywhere
+#[path = "../../../src-tauri/src/turnedscreen.rs"]
+pub mod turnedscreen; // a portrait monitor's picture is put upright, used by gpucap and ffmpeg's ways (Windows); tests run everywhere
 #[path = "../../../src-tauri/src/gpucolour.rs"]
 pub mod gpucolour; // colours mixed by Echo where the graphics driver does it roughly, used by gpucap (Windows); tests run everywhere
 #[path = "../../../src-tauri/src/hdrshot.rs"]

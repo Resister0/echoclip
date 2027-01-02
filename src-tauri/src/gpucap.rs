@@ -183,6 +183,11 @@ pub fn output_index(name: &str) -> u32 {
     pick_output(name).map(|o| o.idx).unwrap_or(0)
 }
 
+/// quarter turns clockwise of a monitor (turnedscreen.rs)
+pub(crate) fn turn_of(name: &str) -> u32 {
+    pick_output(name).ok().and_then(|o| unsafe { o.output.GetDesc().ok() }).map_or(0, |d| crate::turnedscreen::quarters(d.Rotation)) // SAFETY: GetDesc on an output this function owns.
+}
+
 /// The chosen monitor (by device name), else the primary one, else the first.
 fn pick_output(name: &str) -> Result<OutputSel, String> {
     let mut v = all_outputs()?;
@@ -665,6 +670,7 @@ struct Capture {
     colours: Option<crate::gpucolour::Colours>, // draws the colours where the driver does it roughly
     old: crate::oldpic::OldPic, // leaves out a picture from before the last one
     fresh: freshout::Fresh,
+    upright: crate::turnedscreen::Upright, // a portrait monitor's picture comes lying on its side
 }
 
 /// No new picture from the whole-monitor capture for this long = make the duplication again (cheap; a fresh one
@@ -989,7 +995,7 @@ impl Capture {
                 vdev, vctx, venum, vproc, in_view: in_v, nv12, cursor, colours, log: crate::recorder::log_later, // it runs from here on
                 stale: StaleGuard::new(std::time::Instant::now()), stale_redups: 0, retry_at: std::time::Instant::now(),
                 desk_check: std::time::Instant::now(), desk_locked: locked, redo_at: None, dup_errors: 0, wait_ms: 0, waited: None, redo_ms: (0.0, 0.0), old: Default::default(),
-                fresh: freshout::Fresh { retry: crate::capretry::Retry::new(locked), broken: None, cursor: o.cursor },
+                fresh: freshout::Fresh { retry: crate::capretry::Retry::new(locked), broken: None, cursor: o.cursor }, upright: Default::default(),
             };
             if let Source::Dup { .. } = c.src {
                 c.reduplicate();
@@ -1108,7 +1114,7 @@ impl Capture {
             self.stale.redone(now);
             return;
         }
-        let Source::Dup { dup, .. } = &self.src else { return };
+        let Source::Dup { dup, output } = &self.src else { return };
         let Some(d) = dup.clone() else {
             // Windows refused the last one: try again a few times a second, not every frame; while locked not at
             // all (the unlock makes it)
@@ -1129,6 +1135,7 @@ impl Capture {
                         if !again && self.wait_ms > 0 && t0.elapsed() >= Duration::from_micros(200) { self.waited = Some(t0.elapsed()); } // came just before a refresh
                         self.stale.picture(now);
                         if let Some(tex) = res.and_then(|r| r.cast::<ID3D11Texture2D>().ok()) {
+                            let tex = self.upright.turn(&self.device, &self.ctx, d.GetDesc().Rotation, output, &tex, self.log).unwrap_or(tex);
                             // the screen changed resolution (a game's own / stretched mode): new input size,
                             // scaled to the recording size (before: only the top-left part was copied)
                             let mut td = D3D11_TEXTURE2D_DESC::default();

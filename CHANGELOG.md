@@ -3,8 +3,9 @@
 Everything that changed in Echo, newest first. Each section is one published version (or a group of small
 internal builds). Release builds since the open-source switch come from this repository's GitHub Actions.
 
-## 2.0.74 - 2 Jan 2027
+## 2.0.75 - 2 Jan 2027
 ### Fixed
+- Windows: a portrait monitor is upright in clips, recordings and screenshots, as the main or the second monitor. It came out sideways and squeezed
 - A clip is saved when HEVC is picked but the recording was still H.264, for example right after changing the setting
 - Linux: when the graphics card's encoder can't be opened, Echo tries H.264 and then the processor instead of not recording
 
