@@ -8,7 +8,7 @@ export struct Mark {
     l: string,
 }
 
-// Auto-clip mark kinds (src/autoclip/mod.rs mark_kind): a colour and a 24 x 24 icon for each kind of moment.
+// Auto-clip mark kinds (src/recording/autoclip/mod.rs mark_kind): a colour and a 24 x 24 icon for each kind of moment.
 export global Mk {
     public pure function color(k: string) -> color {
         if (k == "death") { return #b23a48; }

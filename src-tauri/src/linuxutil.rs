@@ -334,6 +334,7 @@ pub static X11GRAB_OFF: std::sync::atomic::AtomicBool = std::sync::atomic::Atomi
 ///   desktops keep the portal; Echo outside the Flatpak keeps gpu-screen-recorder (its helper asks for the rights there).
 ///   17 Dec 2026: "NVIDIA" = every connected monitor is on an NVIDIA card - a hybrid laptop whose panel is on the Intel
 ///   / AMD chip (PRIME) had the NVIDIA driver loaded, skipped the grab, and gsr's KMS path never recorded.
+///
 /// 23 Dec 2026: also Echo outside the Flatpak when gpu-screen-recorder isn't installed (Linux Mint 22 and Ubuntu 24.04 don't have it in
 /// their stores). It only needs ffmpeg. Looked for at every start, so gpu-screen-recorder is used once it's there.
 /// And when gpu-screen-recorder answers nothing and gives no picture (gsrask.rs).
@@ -455,9 +456,19 @@ pub fn immutable_os() -> bool {
 /// How to install `pkg` here, for messages like "install wl-clipboard (sudo apt install wl-clipboard)": the command of
 /// this distro's package manager, from /etc/os-release. 8 Dec 2026: an Ubuntu player was told to run "sudo dnf install".
 pub fn install_cmd(pkg: &str) -> String {
-    // the Flatpak's /etc/os-release is its runtime's; the PC's own is under /run/host
+    install_for(&os_release(), immutable_os(), pkg)
+}
+
+/// the PC's own /etc/os-release: the Flatpak's is its runtime's, the PC's is under /run/host
+pub fn os_release() -> String {
     let host = if in_flatpak() { std::fs::read_to_string("/run/host/os-release").ok() } else { None };
-    install_for(&host.or_else(|| std::fs::read_to_string("/etc/os-release").ok()).unwrap_or_default(), immutable_os(), pkg)
+    host.or_else(|| std::fs::read_to_string("/etc/os-release").ok()).unwrap_or_default()
+}
+
+/// Can gpu-screen-recorder be installed by its name? Not on Ubuntu 22.04 and 24.04 and what is built on them (Linux Mint 21 and 22): a
+/// Mint player was told a command that finds nothing (1 Jan 2027; looked up in 24.04's own list). Mint names its Ubuntu in UBUNTU_CODENAME.
+pub fn store_has_gsr(os_release: &str) -> bool {
+    !os_release.lines().filter_map(|l| l.strip_prefix("UBUNTU_CODENAME=")).any(|v| ["focal", "jammy", "noble"].contains(&v.trim_matches('"')))
 }
 
 fn install_for(os_release: &str, immutable: bool, pkg: &str) -> String {
@@ -793,6 +804,15 @@ mod driver_tests {
 
 #[cfg(test)]
 mod install_tests {
+    #[test]
+    fn a_command_that_finds_nothing_isnt_suggested() {
+        let mint = "NAME=\"Linux Mint\"\nVERSION=\"22.3 (Zena)\"\nID=linuxmint\nID_LIKE=\"ubuntu debian\"\nUBUNTU_CODENAME=noble";
+        assert!(!super::store_has_gsr(mint) && !super::store_has_gsr("ID=ubuntu\nUBUNTU_CODENAME=\"jammy\""));
+        for other in ["ID=nobara", "ID=arch", "ID=debian\nVERSION_CODENAME=forky", "ID=ubuntu\nUBUNTU_CODENAME=resolute", ""] {
+            assert!(super::store_has_gsr(other), "{other}");
+        }
+    }
+
     #[test]
     fn background_work_runs_behind_the_game() {
         let mut c = std::process::Command::new("sh");

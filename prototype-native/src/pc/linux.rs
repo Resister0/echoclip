@@ -185,7 +185,7 @@ const ICON: &str = "link.echoclip.Echo-fox";
 /// the icon under its own name, and under the plain one for the entries that ask for that (autostart, the Flatpak's, older copies)
 fn put_icons(data: &std::path::Path) {
     let dir = data.join("icons/hicolor/256x256/apps");
-    let png: &[u8] = include_bytes!("../../src-tauri/icons/icon.png");
+    let png: &[u8] = include_bytes!("../../../src-tauri/icons/icon.png");
     for name in [ICON, "link.echoclip.Echo"] {
         let f = dir.join(format!("{name}.png"));
         if std::fs::read(&f).map_or(true, |b| b != png) {

@@ -1527,6 +1527,9 @@
   "Mouse": "Maus",
   "Mouse on a clip: ": "Maus auf einem Clip: ",
   "Mouse pointer": "Mauszeiger",
+  "nothing was written since it started {} s ago": "seit dem Start vor {} s wurde nichts geschrieben",
+  "Stretched resolutions": "Gestreckte Auflösungen",
+  "Show a stretched game as wide as on your screen, without black bars. Only when Echo records the whole screen.": "Ein gestrecktes Spiel so breit wie auf deinem Bildschirm zeigen, ohne schwarze Balken. Nur wenn Echo den ganzen Bildschirm aufnimmt.",
   "Move": "Verschieben",
   "Move down": "Nach unten",
   "Move or delete the clips in it first": "Verschieb oder lösch zuerst die Clips darin",
@@ -4811,5 +4814,5 @@
   "Vertical 1080×1920, cut from the middle": "Hochformat 1080×1920, aus der Mitte",
   "Only what's inside the frame": "Nur was im Rahmen ist"
  },
- "version": 94
+ "version": 95
 }

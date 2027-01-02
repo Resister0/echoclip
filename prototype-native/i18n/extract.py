@@ -8,7 +8,7 @@ Where texts come from (see src/i18n.rs for how they're shown):
 Collecting a few strings that never show is fine (they just sit in the pack); missing one = it stays English.
 A language file i18n/<code>.json = {"version": n, "texts": {English: translation}}; check.py <code> checks it.
 """
-import json, os, re, glob
+import json, os, re, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, ".."))
@@ -199,7 +199,9 @@ def rs_texts(src):
 # that reach the screen through Tr.t(property) - the filters above leave them out
 # why an upload failed, word for word into the log and Send log: stays English
 AUTOCLIP_LINE = re.compile(r'^\s*\("auto_|\bname: "|set_status\(|toast\(|return "|=> "|^\s*"[^"]*",?\s*$')
-LOG_ONLY = [", the connection broke off {} times", ", with a track without music", "download of {} broke off: {} of {} bytes", "{} sent another part than asked for", "{} brought only {} bytes so far",
+LOG_ONLY = ["an unknown place",  # where a crash happened (crashback/)
+            "no microphone found",  # TODO 31 Dec 2026: the voice test shows it in English to everybody. Take it out here with the next language batch
+            ", the connection broke off {} times", ", with a track without music", "download of {} broke off: {} of {} bytes", "{} sent another part than asked for", "{} brought only {} bytes so far",
             "True", "not sent",  # fontconfig's answer (engine.rs), and a line of oldicon.rs in the log
             "echo cloud answered", "had a problem",  # words notes.rs looks for in a message
             "the drive didn't take the recording", "Impossible to open '", "{} guess",  # ffmpeg's words, and a mark next to a clip
@@ -223,24 +225,32 @@ EXTRA += re.findall(r'\w+: "([^"]*\{\}[^"]*)"', open(os.path.join(SERVER, "earne
 # the months of a written-out date, each language has its own there already (pages.rs)
 OWN = re.compile(r"^\{\} de \{\} de \{\}$|^(ledna|stycznia) ")
 
+def under(folder, end):
+    """the files of a folder and all folders in it"""
+    return sorted(os.path.join(d, f) for d, _, fs in os.walk(folder) for f in fs if f.endswith(end))
+
+
 def main():
     texts = set()
-    for f in sorted(glob.glob(os.path.join(ROOT, "ui", "*.slint"))):
+    screens = under(os.path.join(ROOT, "ui"), ".slint")
+    for f in screens:
         texts.update(slint_texts(open(f, encoding="utf-8").read()))
     # autoupd.rs and updswap.rs only have log lines; their switch and messages are in settings.rs and updrun.rs
     # import*.rs: other apps' names and their lists' words; what Echo says about an import is in lib_import.rs and import.rs
-    rs = sorted(f for f in glob.glob(os.path.join(ROOT, "src", "*.rs")) if not f.endswith(("autoupd.rs", "updswap.rs", "_tests.rs", "importmedal.rs", "importplaces.rs", "importrun.rs", "importsounds.rs"))) + sorted(glob.glob(os.path.join(ROOT, "..", "src-tauri", "src", "*.rs")))
-    # the recorder's topic files (recorder.rs was split into recorder/*.rs on 3 Dec 2026)
-    rs += sorted(f for f in glob.glob(os.path.join(ROOT, "..", "src-tauri", "src", "recorder", "*.rs")) if not f.endswith(("sharedfile.rs", "_tests.rs")))
-    # the Community pages
-    rs += sorted(glob.glob(os.path.join(ROOT, "src", "community", "*.rs")))
+    # sharedfile.rs: only for the log. phrases.rs: what is said to Echo, each language has its own there already
+    rs = [f for d in ("src", "../src-tauri/src") for f in under(os.path.join(ROOT, d), ".rs")
+          if not f.endswith(("_tests.rs", "autoupd.rs", "updswap.rs", "importmedal.rs", "importplaces.rs", "importrun.rs", "importsounds.rs", "sharedfile.rs", "voicecmd/phrases.rs"))
+          and "/autoclip/" not in f.replace(os.sep, "/")]
+    # a folder that moved away would give an empty list and drop its texts from every language
+    if len(screens) < 60 or len(rs) < 300:
+        sys.exit(f"extract.py found only {len(screens)} screens and {len(rs)} Rust files: look at the folders it reads")
     for f in rs:
         if os.path.basename(f) in ("main.rs",) and "src-tauri" in f:
             continue  # the old Tauri app's main.rs (never edited, not used)
         texts.update(rs_texts(open(f, encoding="utf-8").read()))
-    # src/autoclip/: only what Settings > Auto-clips shows - the games, their switches, the status lines and the toast.
+    # src/recording/autoclip/: only what Settings > Auto-clips shows - the games, their switches, the status lines and the toast.
     # The rest there is game data (Minecraft's death lines, file paths, JSON keys) and clip tags, which stay English.
-    for f in sorted(glob.glob(os.path.join(ROOT, "src", "autoclip", "*.rs"))):
+    for f in (f for f in under(os.path.join(ROOT, "src"), ".rs") if "/autoclip/" in f.replace(os.sep, "/")):
         lines = [l for l in open(f, encoding="utf-8").read().split("\n") if AUTOCLIP_LINE.search(l)]
         texts.update(rs_texts("\n".join(lines)))
     # sidebar section names from library.rs (all caps, so the filter above leaves them out)

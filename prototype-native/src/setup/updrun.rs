@@ -36,9 +36,9 @@ const SETUP_MAX: Duration = Duration::from_secs(5 * 60);
 const START_MAX: Duration = Duration::from_secs(120);
 /// a file in use (a virus scanner looks at the new one) is waited for this long
 const HELD_MAX: Duration = Duration::from_secs(20);
-/// the old Echo waits for a clip being saved (30 s at most, savewait.rs), stops its recorder and ends
+/// the old Echo waits for a clip being saved (twice 30 s at most, savewait.rs), stops its recorder and ends
 #[cfg_attr(not(windows), allow(dead_code))]
-const OLD_MAX: Duration = Duration::from_secs(60);
+const OLD_MAX: Duration = Duration::from_secs(100);
 
 /// The files change places, or what an earlier update left is taken away: never both at once
 static FILES: Mutex<()> = Mutex::new(());
@@ -327,24 +327,35 @@ pub fn exchange(stage: &Path) -> Result<updswap::Swap, String> {
 }
 
 /// On a worker: the new Echo starts, and has to get as far as waiting for this one (`wait_for_old`). An error = the old files are back
-/// (or come back, `put_away`) and this Echo goes on.
-pub fn start_new(files: updswap::Swap, stage: &Path) -> Result<Child, No> {
+/// (or come back, `put_away`) and this Echo goes on. `busy` = what this Echo mustn't end for, asked when the new one is there: a Record that
+/// started in these seconds was cut. Then the new files lie ready again as before.
+pub fn start_new(files: updswap::Swap, stage: &Path, busy: impl FnOnce() -> Option<&'static str>) -> Result<Child, No> {
     let exe = stage.parent().unwrap_or(stage).join(updswap::EXE);
     let mut c = Command::new(exe);
     c.args([FROM, &std::process::id().to_string()]);
-    match got_there(c, &stage.join(updswap::HERE), START_MAX) {
+    let there = got_there(c, &stage.join(updswap::HERE), START_MAX).and_then(|mut child| {
+        let Some(why) = busy() else { return Ok(child) };
+        let _ = child.kill();
+        let _ = child.wait();
+        Err(No::NotNow(why))
+    });
+    match there {
         Ok(child) => {
             registry_version(&files.version);
             files.keep();
             Ok(child)
         }
         Err(no) => {
-            let back = files.undo().err().map(|b| format!(", and not all old files are back yet: {b}")).unwrap_or_default(); // English for everybody
+            let undone = files.undo();
+            if undone.is_ok() && matches!(no, No::NotNow(_)) {
+                return Err(no);
+            }
+            let back = undone.err().map(|b| format!(", and not all old files are back yet: {b}")).unwrap_or_default(); // English for everybody
             put_away(stage);
             Err(match no {
                 No::DoesNotStart(e) => No::DoesNotStart(e + &back),
                 No::Broken(e) => No::Broken(e + &back),
-                no => no,
+                No::NotNow(why) => No::Broken(why.to_string() + &back),
             })
         }
     }
@@ -399,7 +410,7 @@ pub fn leave(mut new: Child) -> ! {
 }
 
 /// rec_core::wire in the new Echo: the recorder and the keys belong to one Echo at a time. The old one only stops its recorder; one
-/// that hangs there for a minute is ended (its clips and a running Record are on the drive already).
+/// that hangs there for longer (`OLD_MAX`) is ended (its clips and a running Record are on the drive already).
 #[cfg(windows)]
 pub fn wait_for_old() {
     let args: Vec<String> = std::env::args().collect();

@@ -420,6 +420,21 @@ pub(super) fn app_group(program: &str) -> Option<usize> {
     }
 }
 
+/// The game whose window isn't the one in front, or isn't full screen: a VR game with its picture in a small window, a game
+/// that runs on while the recorder starts again. Its Game track stayed silent (2 Jan 2027, found by FunkyFriz).
+#[cfg(windows)]
+fn game_behind(alive: &impl Fn(u32) -> bool) -> Option<u32> {
+    let vr = super::VR_WINDOW.load(Ordering::Relaxed);
+    let vr = if vr != 0 { crate::winutil::window_pid(vr) } else { 0 };
+    running_game(vr, super::GAME_PID.load(Ordering::Relaxed), |p| alive(p) && !is_echo_process(p))
+}
+
+/// the VR game first, then the one the watch loop found; 0 and a program that is gone don't count
+#[cfg_attr(not(windows), allow(dead_code))]
+fn running_game(vr: u32, found: u32, alive: impl Fn(u32) -> bool) -> Option<u32> {
+    [vr, found].into_iter().find(|&p| p != 0 && alive(p))
+}
+
 /// Every ~2 s: works out which processes are the game / voice chat / browsers and starts or
 /// stops a per-app loopback capture for each (whole process tree).
 #[cfg(windows)]
@@ -436,10 +451,11 @@ fn app_supervisor(groups: [Group; 4], stop: Arc<AtomicBool>, rate: u32, ch: u16)
             let alive = |pid: u32| procs.iter().any(|p| p.0 == pid);
             // game: the game in front; kept while it runs and no other game takes over
             if let Some((pid, stem, title)) = crate::winutil::foreground_pid() {
-                if !is_echo_process(pid) && game_name(&stem, &title, crate::winutil::foreground_fullscreen()).is_some() {
+                if !is_echo_process(pid) && game_name(&stem, &title, super::games::front_fills(&stem)).is_some() {
                     game = Some(pid);
                 }
             }
+            game = game.or_else(|| game_behind(&alive));
             if game.is_some_and(|g| !alive(g)) {
                 game = None;
                 super::gamevoice::watch(&[], &[]); // no game: the mix takes nothing from desktop for it
@@ -1444,6 +1460,15 @@ mod ptt_tests {
         assert!(ptt_bit(&bits, 0, false), "game key up, radio still held");
         assert!(!ptt_bit(&bits, 1, false), "both up");
         assert!(!ptt_bit(&bits, 2, false), "a key-up never seen down changes nothing");
+    }
+
+    #[test]
+    fn a_game_that_is_not_in_front_keeps_its_track() {
+        let on = |p: u32| p == 100 || p == 200;
+        assert_eq!(super::running_game(200, 100, on), Some(200), "the VR game first");
+        assert_eq!(super::running_game(999, 100, on), Some(100), "the VR game is gone");
+        assert_eq!(super::running_game(0, 100, on), Some(100));
+        assert_eq!((super::running_game(0, 0, on), super::running_game(0, 888, on)), (None, None));
     }
 }
 

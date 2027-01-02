@@ -109,7 +109,7 @@ mod tests {
     /// the window knows where each thing is, and no page is opened twice
     #[test]
     fn every_step_has_its_place_in_the_window() {
-        let ui = include_str!("../ui/app.slint");
+        let ui = include_str!("../../ui/app.slint");
         for s in ALL {
             assert!(ui.contains(&format!("Tour.at == \"{}\"", s.at)), "{} has no frame in app.slint", s.at);
         }

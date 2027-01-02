@@ -44,6 +44,8 @@ struct Run {
     /// the helper without its root right, and whether it never came up after that
     helper: Option<String>,
     helper_died: bool,
+    /// ffmpeg's X11 grab couldn't read the screen, or had nowhere to write: not the graphics chip's fault
+    elsewhere: bool,
     end: Option<String>,
 }
 
@@ -57,6 +59,7 @@ impl Run {
         self.no_encoder |= l.contains("Failed to initialise VAAPI") || l.contains("No usable encoding entrypoint")
             || l.contains("Device creation failed") || l.contains("Error while opening encoder")
             || l.contains("Unknown encoder"); // an ffmpeg built without it
+        self.elsewhere |= ["x11grab @", "Error opening input", "Broken pipe", "No space left"].iter().any(|w| l.contains(w)); // English for everybody
         self.old_nvidia |= l.contains("nvidia driver only supports nvenc api version");
         self.cancelled |= l.contains("canceled by the user");
         if l.contains("gsr_capture_portal_setup_dbus: Start") || l.contains("is missing sys_admin cap") {
@@ -80,6 +83,13 @@ impl Run {
             self.said = why.trim().chars().take(160).collect();
         }
     }
+    /// The X11 grab on the graphics chip ended with an error before its first picture. Whatever the chip or its driver couldn't do (open,
+    /// convert the picture, encode), the processor can. Until 1 Jan 2027 only a few of ffmpeg's sentences counted, and a PC with another
+    /// one (Mint 22.3, Iris 550: "Failed to configure output pad on Parsed_scale_vaapi_1") recorded nothing at all. Not the chip's fault: a
+    /// screen that can't be read, a pipe or drive that takes nothing, a crash (no code), and an ffmpeg somebody ended (255).
+    fn chip_refused(&self, code: Option<i32>) -> bool {
+        !self.pictures && !self.elsewhere && !matches!(code, None | Some(0 | 255))
+    }
     /// the desktop's question stands open
     fn open(&self) -> bool {
         self.asks && !self.pictures && self.end.is_none()
@@ -91,6 +101,14 @@ impl Run {
         if open && !self.open() {
             self.answered = Some(Instant::now());
         }
+    }
+    fn give_up(&mut self) -> bool {
+        let hangs = !self.pictures && self.end.is_none() && !self.open();
+        if hangs {
+            self.no_encoder = true;
+            self.end = Some("no picture from the graphics chip".into()); // English for everybody
+        }
+        hangs
     }
     fn end(&self) -> Option<End> {
         let text = self.end.as_ref()?;
@@ -107,7 +125,7 @@ impl Run {
 }
 
 static IDS: AtomicU32 = AtomicU32::new(0);
-static NOW: Mutex<Run> = Mutex::new(Run { id: 0, pictures: false, no_encoder: false, old_nvidia: false, cancelled: false, said: String::new(), asks: false, answered: None, helper: None, helper_died: false, end: None });
+static NOW: Mutex<Run> = Mutex::new(Run { id: 0, pictures: false, no_encoder: false, old_nvidia: false, cancelled: false, said: String::new(), asks: false, answered: None, helper: None, helper_died: false, elsewhere: false, end: None });
 
 /// the newest start, when `id` is it (an older one that ends late says nothing about the one running now)
 fn with(id: u32, f: impl FnOnce(&mut Run)) {
@@ -132,6 +150,27 @@ pub fn line(id: u32, l: &str) {
 /// its once-a-second frame count: pictures are coming
 pub fn pictures(id: u32) {
     with(id, |r| r.pictures = true);
+}
+
+/// A line of ffmpeg's -progress that counts pictures. It writes "frame=0" too, at the end of a grab that never had one: taken for a
+/// picture, that hid every failure of the chip, and the low-power encoder (grablp.rs) was never tried (until 1 Jan 2027).
+pub fn counted(line: &str) -> bool {
+    line.strip_prefix("frame=").and_then(|n| n.trim().parse::<u64>().ok()).is_some_and(|n| n > 0)
+}
+
+/// The X11 grab on the graphics chip ended by itself with this exit code: does the processor get the next try?
+pub fn chip_ended(id: u32, code: Option<i32>) {
+    with(id, |r| r.no_encoder |= r.chip_refused(code));
+}
+
+/// The X11 grab on the graphics chip runs and has no picture. It takes one at a fixed pace, also of a screen that stands still, so after
+/// `more` the chip hangs, and the processor gets the next try. True = that's how it is.
+pub fn chip_hangs(more: std::time::Duration) -> bool {
+    if settle(more) {
+        return false;
+    }
+    let mut r = NOW.lock().unwrap_or_else(|x| x.into_inner());
+    r.give_up()
 }
 
 /// the reason `ended` would give for this start (None = a newer one runs)
@@ -338,6 +377,44 @@ mod tests {
             r.line(l);
             assert_eq!(r.end(), Some(End::NoEncoder), "{l}");
         }
+    }
+
+    /// what ffmpeg wrote on a Mint laptop with an Iris 550 (1 Jan 2027), and how it ended there and on a Debian PC with a Radeon HD 8570
+    #[test]
+    fn whatever_the_chip_refuses_the_processor_gets_the_next_try() {
+        let after = |lines: &[&str], code: Option<i32>, pictures: bool| {
+            let mut r = Run { end: Some("exit status: 251".into()), ..Default::default() };
+            for l in lines { if counted(l) { r.pictures = true } else { r.line(l) } }
+            r.pictures |= pictures;
+            r.no_encoder |= r.chip_refused(code);
+            r.end() == Some(End::NoEncoder)
+        };
+        let mint = ["[Parsed_scale_vaapi_1 @ 0x7fa0ec004fc0] Failed to configure output pad on Parsed_scale_vaapi_1", "frame=0", "fps=0.00", "progress=end"];
+        assert!(after(&mint, Some(251), false));
+        assert!(after(&["[vf#0:0 @ 0x5] Error sending frames to consumers: Function not implemented", "frame=0"], Some(218), false));
+        assert!(after(&[], Some(1), false), "without a word");
+        // who stays on the graphics chip
+        assert!(!after(&mint, Some(251), true), "it recorded before");
+        assert!(!after(&mint, None, false), "a crash");
+        assert!(!after(&mint, Some(255), false), "somebody ended it");
+        for l in ["[x11grab @ 0x5] Cannot open display :0, error 1.", "[out#0/mpegts @ 0x5] Error writing trailer: Broken pipe", "av_interleaved_write_frame(): No space left on device"] {
+            assert!(!after(&[l], Some(1), false), "{l}");
+        }
+    }
+
+    #[test]
+    fn a_count_of_nothing_is_no_picture() {
+        assert!(!counted("frame=0") && !counted("frame=    0") && !counted("fps=30.00") && !counted("frame=") && !counted("progress=end"));
+        assert!(counted("frame=1") && counted("frame=   61"));
+    }
+
+    #[test]
+    fn a_chip_that_gives_nothing_is_given_up_once() {
+        let mut r = Run::default();
+        assert!(r.give_up() && r.end() == Some(End::NoEncoder));
+        assert!(!r.give_up(), "only once");
+        assert!(!Run { pictures: true, ..Default::default() }.give_up());
+        assert!(!Run { asks: true, ..Default::default() }.give_up(), "the desktop's question stands open");
     }
 
     #[test]

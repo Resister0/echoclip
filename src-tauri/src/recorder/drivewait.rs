@@ -10,6 +10,7 @@
 //! - the buffer is in memory: nothing is written to a drive and nothing is measured;
 //! - the backups and Linux: their pictures don't carry their own times, so after such a wait the picture would lie beside the sound. Only
 //!   a new start puts that right (`pictures_have_times`).
+//!
 //! It costs memory only during such a stop: about 1.3 MB of sound a second, and never more than MOST_BYTES. Server switch `off:drive_wait`.
 
 use super::{log_later, now_ms};

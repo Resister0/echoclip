@@ -24,6 +24,7 @@ const SIGN = [
 const CAPTURE = [
   ["sel", "Monitor", "HDR monitors are converted to normal colours automatically.", [["Main monitor", "Monitor 1 · 1920×1080 · main"], 0]],
   ["sw", "Mouse pointer", "Show the mouse pointer in clips, such as in menus and inventories. It isn't shown while the game hides it.", 1],
+  ["sw", "Stretched resolutions", "Show a stretched game as wide as on your screen, without black bars. Only when Echo records the whole screen.", 1],
   ["seg", "Video format", "Plays in Discord, in browsers and on phones.", [["H.264", "HEVC", "AV1"], 0, [
     "Plays in Discord, in browsers and on phones.",
     "About 30-40% smaller at the same quality. May not play in Discord.",

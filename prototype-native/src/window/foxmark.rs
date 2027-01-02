@@ -3,8 +3,8 @@
 //! (drawn from Slint's shapes, the eye and the ears came out too thick at 28 px). lib_color.rs `logo` puts it in the window.
 use crate::settings::{mix, rel_lum, theme_vars, Palette};
 
-const DARK: &str = include_str!("../../assets/icons/drawings/bright.svg");
-const LIGHT: &str = include_str!("../../assets/icons/drawings/light.svg");
+const DARK: &str = include_str!("../../../assets/icons/drawings/bright.svg");
+const LIGHT: &str = include_str!("../../../assets/icons/drawings/light.svg");
 
 /// the colours of one drawing: body, band and outer ear, inner ear, tail's tip, eye, gap under the chin (Light has none: the
 /// eye's again), shadow, tile from / to, hill, near hill

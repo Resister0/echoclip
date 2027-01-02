@@ -240,7 +240,7 @@ mod tests {
     /// every line of the timeline's right-click menu has a drawing, and ctxmenu.slint knows it by that name
     #[test]
     fn every_line_of_the_right_click_menu_has_its_icon() {
-        let drawings = include_str!("../ui/ctxmenu.slint");
+        let drawings = include_str!("../../ui/ctxmenu.slint");
         let has = |act: &str| {
             let i = menu_icon(act);
             assert!(!i.is_empty() && drawings.contains(&format!("k == \"{i}\" ?")), "{act}: {i:?}");

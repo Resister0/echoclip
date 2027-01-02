@@ -126,9 +126,9 @@ impl Osd {
         // the app's own fonts, so the controls over a fullscreen video match the window
         let own = |b: &[u8]| FontVec::try_from_vec(b.to_vec()).ok();
         Osd {
-            font: own(include_bytes!("../ui/fonts/Cantarell-Regular.otf")),
-            bold: own(include_bytes!("../ui/fonts/Cantarell-Bold.otf")),
-            mono: own(include_bytes!("../ui/fonts/JetBrainsMono-Regular.ttf")),
+            font: own(include_bytes!("../../ui/fonts/Cantarell-Regular.otf")),
+            bold: own(include_bytes!("../../ui/fonts/Cantarell-Bold.otf")),
+            mono: own(include_bytes!("../../ui/fonts/JetBrainsMono-Regular.ttf")),
             sheet: None,
             sheet_id: usize::MAX,
             base: None,

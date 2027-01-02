@@ -1527,6 +1527,9 @@
   "Mouse": "マウス",
   "Mouse on a clip: ": "クリップにマウスを置いて: ",
   "Mouse pointer": "マウスポインター",
+  "nothing was written since it started {} s ago": "{} 秒前に開始してから何も書き込まれていません",
+  "Stretched resolutions": "引き伸ばし解像度",
+  "Show a stretched game as wide as on your screen, without black bars. Only when Echo records the whole screen.": "引き伸ばしたゲームを、黒い帯なしで画面と同じ幅で表示します。Echo が画面全体を録画するときだけです。",
   "Move": "移動",
   "Move down": "下へ",
   "Move or delete the clips in it first": "先に中のクリップを移動または削除してください",
@@ -4811,5 +4814,5 @@
   "Vertical 1080×1920, cut from the middle": "縦 1080×1920、中央を切り抜き",
   "Only what's inside the frame": "枠の中だけ"
  },
- "version": 97
+ "version": 98
 }

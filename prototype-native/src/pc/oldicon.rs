@@ -95,7 +95,7 @@ mod tests {
     /// the program file's icon is a new one: PICTURE needs a new name, or everybody's taskbar keeps the old one
     #[test]
     fn a_new_picture_gets_a_new_name() {
-        let ico = include_bytes!("../echo.ico");
+        let ico = include_bytes!("../../echo.ico");
         assert_eq!((PICTURE, ico.len()), ("icon_told_fox", ICO));
     }
     const ICO: usize = 79313;

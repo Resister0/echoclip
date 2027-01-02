@@ -1527,6 +1527,9 @@
   "Mouse": "Mús",
   "Mouse on a clip: ": "Músin á einum klippi: ",
   "Mouse pointer": "Músarvísir",
+  "nothing was written since it started {} s ago": "einki er skrivað, síðan tað byrjaði fyri {} s síðani",
+  "Stretched resolutions": "Strektar upploysingar",
+  "Show a stretched game as wide as on your screen, without black bars. Only when Echo records the whole screen.": "Vís eitt strekt spæl líka breitt sum á skíggjanum, uttan svartar kantar. Bert tá Echo tekur allan skíggjan upp.",
   "Move": "Flyt",
   "Move down": "Flyt niður",
   "Move or delete the clips in it first": "Flyt ella strika klippini í henni fyrst",
@@ -4811,5 +4814,5 @@
   "Vertical 1080×1920, cut from the middle": "Standandi 1080×1920, skorið úr miðjuni",
   "Only what's inside the frame": "Bert tað, sum er innan fyri karmin"
  },
- "version": 94
+ "version": 95
 }

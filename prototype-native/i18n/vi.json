@@ -1527,6 +1527,9 @@
   "Mouse": "Chuột",
   "Mouse on a clip: ": "Chuột trên clip: ",
   "Mouse pointer": "Con trỏ chuột",
+  "nothing was written since it started {} s ago": "chưa ghi được gì kể từ khi bắt đầu {} giây trước",
+  "Stretched resolutions": "Độ phân giải kéo giãn",
+  "Show a stretched game as wide as on your screen, without black bars. Only when Echo records the whole screen.": "Hiển thị game kéo giãn rộng như trên màn hình của bạn, không có viền đen. Chỉ khi Echo ghi toàn màn hình.",
   "Move": "Di chuyển",
   "Move down": "Chuyển xuống",
   "Move or delete the clips in it first": "Hãy di chuyển hoặc xóa các clip trong đó trước",
@@ -4811,5 +4814,5 @@
   "Vertical 1080×1920, cut from the middle": "Dọc 1080×1920, cắt từ giữa",
   "Only what's inside the frame": "Chỉ phần trong khung"
  },
- "version": 91
+ "version": 92
 }

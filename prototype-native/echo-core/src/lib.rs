@@ -23,6 +23,8 @@ pub mod pad;
 pub mod darkcap; // dark-scene quality cap, used by gpucap (Windows); tests run everywhere
 #[path = "../../../src-tauri/src/outsize.rs"]
 pub mod outsize; // the recording size on Windows (encoder limits), used by gpucap; tests run everywhere
+#[path = "../../../src-tauri/src/gpucolour.rs"]
+pub mod gpucolour; // colours mixed by Echo where the graphics driver does it roughly, used by gpucap (Windows); tests run everywhere
 #[path = "../../../src-tauri/src/hdrshot.rs"]
 pub mod hdrshot; // screenshots on an HDR monitor take the recorder's converted frame (gpucap, Windows); tests run everywhere
 #[path = "../../../src-tauri/src/framecount.rs"]

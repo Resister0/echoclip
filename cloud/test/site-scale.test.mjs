@@ -13,7 +13,7 @@ const SKIP = new Set(["theme.js"]);
 const dir = new URL("../", import.meta.url);
 export const FILES = [
   ...readdirSync(new URL("site/", dir)).filter((f) => /\.(css|js)$/.test(f) && !SKIP.has(f)).map((f) => "site/" + f),
-  ...readdirSync(new URL("src/", dir)).filter((f) => /\.js$/.test(f) && !SKIP.has(f)).map((f) => "src/" + f),
+  ...readdirSync(new URL("src/", dir), { recursive: true }).filter((f) => /\.js$/.test(f) && !SKIP.has(f)).map((f) => "src/" + f),
 ];
 
 /// every px value in a font-size or border-radius, with where it is

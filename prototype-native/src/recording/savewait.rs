@@ -59,8 +59,13 @@ thread_local! {
 /// On a worker: wait for a clip being saved (30 s at most) before a folder is renamed or merged - the save's last step
 /// renames its .saving.tmp in the old folder, and a moved one was swept an hour later (16 Dec 2026, bug hunt L8)
 pub fn until_saved() {
+    wait_for_saves("folders: a clip is being saved - the folder change waits for it");
+}
+
+/// the same for whoever says in the log what waits
+pub fn wait_for_saves(line: &str) {
     if let Some(r) = rec().filter(|r| r.saving()) {
-        recorder::log_line("folders: a clip is being saved - the folder change waits for it");
+        recorder::log_line(line);
         let _ = wait_while(|| r.saving(), Duration::from_secs(30), Duration::from_millis(200));
     }
 }

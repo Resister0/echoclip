@@ -2,6 +2,7 @@
 //! 1) evdev: read /dev/input/event* directly (user must be in the `input` group) - keys are set in Echo.
 //! 2) X11 without /dev/input (the Flatpak on Xfce, Cinnamon, MATE): the X server's raw key events - keys set in Echo.
 //! 3) fallback: XDG GlobalShortcuts portal (KDE asks once to confirm / lets you change the keys).
+//!
 //! Same API as hotkey.rs on Windows: set(), set_ptt_keys(), start(). Mouse buttons (Mouse3-5) work with evdev only.
 
 use std::collections::HashMap;

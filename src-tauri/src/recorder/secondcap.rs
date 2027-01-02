@@ -314,7 +314,7 @@ fn record(pipe: &str, monitor: &str, mbps: u32, height: u32, cursor: bool) {
         std::process::exit(0);
     });
     let o = crate::gpucap::Opts { fps: FPS, bitrate_mbps: mbps, gop: FPS * SEG, target_h: height, monitor: monitor.into(), codec: "h264".into(), smart_bitrate: false,
-        smart_quality: 72, rc: Default::default(), window: 0, cursor, timed: true };
+        smart_quality: 72, rc: Default::default(), window: 0, cursor, stretch: true, timed: true };
     crate::gpucap::run(p, stop, o, log_line);
     log_flush();
 }

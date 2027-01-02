@@ -3,6 +3,7 @@
 //! the tray. Only copies that can replace themselves do it (setup::can_self_update).
 //! The replay buffer starts empty after the restart, so while Echo records nobody may use the PC in those ten minutes.
 use crate::{AppWindow, Ed, Upd};
+use echo_core::recorder::lastlook;
 use serde_json::json;
 use slint::ComponentHandle;
 use std::cell::{Cell, RefCell};
@@ -177,7 +178,7 @@ fn tick(a: &AppWindow) {
 fn pc_quiet(idle_s: u64) -> Option<&'static str> {
     use echo_core::recorder;
     let Some(rec) = crate::rec_core::rec() else { return Some("no recorder") };
-    if rec.session_secs().is_some() {
+    if recording() {
         return Some("a recording is running");
     }
     if rec.busy() || recorder::upload_running() || crate::perf::jobs_running() {
@@ -200,6 +201,23 @@ fn pc_quiet(idle_s: u64) -> Option<&'static str> {
         return Some("Echo records and the PC is in use");
     }
     None
+}
+
+/// a Record runs, starts, or is being finished (lastlook.rs)
+fn recording() -> bool {
+    crate::rec_core::rec().is_some_and(lastlook::at_work)
+}
+
+/// The last question before Echo ends for an update, and from a yes on no Record starts any more: the questions before that lie some seconds
+/// back, and a Record that began meanwhile was cut
+fn may_end() -> bool {
+    crate::rec_core::rec().is_none_or(|r| lastlook::close(r, crate::crashmark::looping()))
+}
+
+/// ... but this Echo goes on
+fn goes_on() {
+    lastlook::open();
+    crate::updback::keep_pause(false);
 }
 
 /// Right before an update nobody clicked: a game or a call may have started since, or somebody came back
@@ -263,6 +281,7 @@ fn install(a: &AppWindow) {
                 }
                 Ok((_, Some(why))) => not_now(why),
                 Ok(_) if a.window().is_visible() => not_now("the window was opened"),
+                Ok(_) if recording() => not_now("a recording is running"),
                 // (the installer closes Echo: not in the middle of a save - the next quiet try installs it; bug hunt 2 W4)
                 Ok(_) if crate::rec_core::rec().is_some_and(|r| r.saving()) => not_now("a clip is being saved"),
                 // Windows: made ready while this Echo goes on, then it restarts into the tray (updrun.rs)
@@ -279,8 +298,13 @@ pub fn install_over(a: &AppWindow, f: &std::path::Path) {
     a.global::<Upd>().set_btn("Updating…".into());
     let (w, f) = (a.as_weak(), f.to_path_buf());
     crate::savewait::when_saved(move || {
+        // a Record that began while the clip was saved
+        if let Some(a) = w.upgrade().filter(|_| !may_end()) {
+            return swap::once_free(&a, move |a| install_over(a, &f));
+        }
         w.upgrade().iter().for_each(back::remember);
         if !crate::setup::run_update(&f, false) {
+            goes_on();
             if let Some(a) = w.upgrade() {
                 let card = a.global::<Upd>();
                 card.set_busy(false);
@@ -293,10 +317,16 @@ pub fn install_over(a: &AppWindow, f: &std::path::Path) {
 
 /// The old way without a click: the setup closes Echo, writes over it and starts it again in the tray
 fn over(a: &AppWindow, f: &std::path::Path) {
+    if !may_end() {
+        echo_core::recorder::log_line("update: not installed - a recording is running");
+        a.global::<Upd>().set_busy(false);
+        return no_try();
+    }
     back::remember(a);
     crate::lib_fx::ui_set("quiet_update", json!(unix()));
     if !crate::setup::run_update(f, true) {
         crate::lib_fx::ui_set("quiet_update", serde_json::Value::Null);
+        goes_on();
         echo_core::recorder::log_line("update: not installed - the update couldn't start");
         return a.global::<Upd>().set_busy(false);
     }
@@ -307,6 +337,7 @@ fn over(a: &AppWindow, f: &std::path::Path) {
     let w = a.as_weak();
     slint::Timer::single_shot(Duration::from_secs(180), move || {
         crate::lib_fx::ui_set("quiet_update", serde_json::Value::Null);
+        goes_on();
         echo_core::recorder::log_line("update: the installer didn't replace Echo");
         crate::crashback::staying();
         crate::tray::start();
@@ -434,10 +465,15 @@ pub mod swap {
     /// waited for.
     fn finish(a: &AppWindow, quiet: bool) {
         if quiet {
-            let why = if a.window().is_visible() { "the window was opened" } else { "a clip is being saved" };
-            if !a.window().is_visible() && !crate::rec_core::rec().is_some_and(|r| r.saving()) {
+            let why = if a.window().is_visible() {
+                "the window was opened"
+            } else if recording() {
+                "a recording is running"
+            } else if crate::rec_core::rec().is_some_and(|r| r.saving()) {
+                "a clip is being saved"
+            } else {
                 return exchange(a, true);
-            }
+            };
             let Some(version) = READY.with(|x| x.borrow().as_ref().map(|r| r.version.clone())) else { return };
             // the files stay where they are: the next quiet moment or a click only has to exchange them
             return failed(a, &version, true, &No::NotNow(why));
@@ -482,10 +518,10 @@ pub mod swap {
     fn when_free(a: &AppWindow, then: impl FnOnce(&AppWindow) + 'static) {
         a.global::<Upd>().set_busy(true);
         a.global::<Upd>().set_btn("Updating…".into());
-        let recording = || crate::rec_core::rec().is_some_and(|r| r.session_secs().is_some());
         let at_work = || crate::notes::working() || !crate::cloud::idle() || echo_core::recorder::upload_running() || crate::perf::jobs_running();
         // an Echo that dies in its first minute, again and again, may not live to the end of a wait: this update is its way out
         let most = if crate::crashmark::looping() { 0u32 } else { 120 };
+        let recording = || if crate::crashmark::looping() { crate::rec_core::rec().is_some_and(|r| r.session_secs().is_some()) } else { recording() };
         let (w, then, left, told) = (a.as_weak(), Cell::new(Some(then)), Cell::new(most), Cell::new(false));
         let look = move || {
             let Some(a) = w.upgrade() else { return true };
@@ -507,9 +543,12 @@ pub mod swap {
                 }
                 let w = a.as_weak();
                 crate::savewait::when_saved(move || {
-                    if let Some(a) = w.upgrade() {
-                        then(&a)
-                    }
+                    // not from inside this timer: a wait that starts anew has one of its own, and this one would stop it
+                    slint::Timer::single_shot(Duration::ZERO, move || {
+                        if let Some(a) = w.upgrade() {
+                            then(&a)
+                        }
+                    });
                 });
             }
             true
@@ -541,7 +580,11 @@ pub mod swap {
         crate::lib_net::bg(
             move || {
                 let _turn = updrun::files_turn();
-                updrun::exchange(&stage).map_err(No::Broken).and_then(|files| updrun::start_new(files, &stage))
+                let busy = || {
+                    crate::savewait::wait_for_saves("update: a clip is being saved - the update waits for it");
+                    (!may_end()).then_some("a recording started")
+                };
+                updrun::exchange(&stage).map_err(No::Broken).and_then(|files| updrun::start_new(files, &stage, busy))
             },
             move |r| match r {
                 // Echo recorded on and took clips until here: one that is being saved is waited for
@@ -556,9 +599,17 @@ pub mod swap {
                     }
                     // the setup would close Echo and find the same file held: it's for the next try
                     updrun::note(&ready.version, Some(&no), false);
-                    if let Some(a) = w.upgrade() {
-                        failed(&a, &ready.version, quiet && !CLICKED.with(|c| c.get()), &no);
+                    let Some(a) = w.upgrade() else { return };
+                    let quiet = quiet && !CLICKED.with(|c| c.get());
+                    if let No::NotNow(why) = no {
+                        // the files lie ready as before: the next quiet moment takes them, a clicked update the end of the recording
+                        READY.with(|x| *x.borrow_mut() = Some(ready.clone()));
+                        if !quiet {
+                            echo_core::recorder::log_line(&format!("update: {why} - this Echo goes on until it's over"));
+                            return once_free(&a, |a| exchange(a, false));
+                        }
                     }
+                    failed(&a, &ready.version, quiet, &no);
                 }
             },
         );
@@ -593,7 +644,7 @@ pub mod swap {
         let w = a.as_weak();
         crate::lib_net::bg(not_quiet, move |busy| {
             let Some(a) = w.upgrade() else { return };
-            let busy = busy.or_else(|| a.window().is_visible().then_some("the window was opened"));
+            let busy = busy.or_else(|| a.window().is_visible().then_some("the window was opened")).or_else(|| recording().then_some("a recording is running"));
             match busy.or_else(|| crate::rec_core::rec().is_some_and(|r| r.saving()).then_some("a clip is being saved")) {
                 Some(why) => failed(&a, &ready.version, true, &No::NotNow(why)),
                 None => over(&a, &ready.setup),
@@ -673,6 +724,7 @@ pub mod back {
             Win { x: p.x, y: p.y, w: s.width, h: s.height, max: w.is_maximized() || w.is_fullscreen(), min: false }
         });
         crate::lib_fx::ui_set(KEY, write(&Back { at: now(), page: crate::focus::here(), window }));
+        crate::updback::keep_pause(crate::rec_core::paused_by_hand());
     }
 
     /// rec_core::run, before the window shows: brings the page back, and the window. True = the window's place is taken care of here.

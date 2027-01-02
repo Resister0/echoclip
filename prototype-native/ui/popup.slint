@@ -1,5 +1,5 @@
 // the in-game "Clip saved" popup: its own small always-on-top window that never takes
-// focus (Windows: WS_EX_NOACTIVATE via Echo's winutil::make_overlay, shown with SW_SHOWNOACTIVATE). src/popup.rs.
+// focus (Windows: WS_EX_NOACTIVATE via Echo's winutil::make_overlay, shown with SW_SHOWNOACTIVATE). src/recording/popup.rs.
 import { T } from "theme.slint";
 import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
 
@@ -112,7 +112,7 @@ export component PopupWin inherits Window {
     in property <PopNote> b;
     // which of the two is on show
     in property <bool> second;
-    // Settings > Appearance > Animations (src/motion.rs); this window has its own T, so it comes in here
+    // Settings > Appearance > Animations (src/window/motion.rs); this window has its own T, so it comes in here
     in property <bool> motion: true;
     // the card is up: a new message glides to its size. Off while it's hidden, it opens at the right size
     in property <bool> glide;

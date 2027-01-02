@@ -1527,6 +1527,9 @@
   "Mouse": "Mus",
   "Mouse on a clip: ": "Musen på et klipp: ",
   "Mouse pointer": "Musepeker",
+  "nothing was written since it started {} s ago": "ingenting er skrevet siden den startet for {} s siden",
+  "Stretched resolutions": "Strukne oppløsninger",
+  "Show a stretched game as wide as on your screen, without black bars. Only when Echo records the whole screen.": "Vis et strukket spill like bredt som på skjermen din, uten svarte kanter. Bare når Echo tar opp hele skjermen.",
   "Move": "Flytt",
   "Move down": "Flytt ned",
   "Move or delete the clips in it first": "Flytt eller slett klippene i den først",
@@ -4811,5 +4814,5 @@
   "Vertical 1080×1920, cut from the middle": "Stående 1080×1920, beskåret i midten",
   "Only what's inside the frame": "Bare det som er innenfor rammen"
  },
- "version": 96
+ "version": 97
 }

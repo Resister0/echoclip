@@ -90,7 +90,7 @@ fn second(m: &Made, b: &[PathBuf], take: &[usize]) -> PathBuf {
 pub(in crate::recorder) fn ask(f: &Path, args: &[&str]) -> String {
     let o = ff("ffprobe").args(args).args(["-of", "csv=p=0"]).arg(f).output().unwrap();
     assert!(o.stderr.is_empty(), "{}", String::from_utf8_lossy(&o.stderr));
-    String::from_utf8_lossy(&o.stdout).trim().to_string()
+    String::from_utf8_lossy(&o.stdout).replace("\r\n", "\n").trim().to_string()
 }
 
 /// (when it flashes, when it beeps), in seconds
@@ -102,7 +102,7 @@ pub(in crate::recorder) fn seen(f: &Path) -> (Vec<f64>, Vec<f64>) {
     while i < s.len() {
         if s[i].unsigned_abs() > 4000 { beeps.push(i as f64 / 48000.0); i += 24000; } else { i += 1; }
     }
-    let o = ff("ffprobe").args(["-f", "lavfi"]).arg(format!("movie='{}',signalstats", f.display())).args(["-show_entries", "frame=pts_time:frame_tags=lavfi.signalstats.YAVG", "-of", "csv=p=0"]).output().unwrap();
+    let o = ff("ffprobe").args(["-f", "lavfi"]).arg(format!("movie='{}',signalstats", f.to_string_lossy().replace('\\', "/").replace(':', "\\:"))).args(["-show_entries", "frame=pts_time:frame_tags=lavfi.signalstats.YAVG", "-of", "csv=p=0"]).output().unwrap();
     assert!(o.stderr.is_empty(), "{}", String::from_utf8_lossy(&o.stderr));
     let (mut flashes, mut before) = (vec![], 0.0);
     for l in String::from_utf8_lossy(&o.stdout).lines() {

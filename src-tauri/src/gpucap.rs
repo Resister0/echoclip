@@ -98,6 +98,7 @@ pub struct Opts {
     pub window: isize,
     /// draw the mouse pointer into the video (Desktop Duplication leaves it out; games that hide it stay clean)
     pub cursor: bool,
+    pub stretch: bool, // a stretched screen gives a clip as wide as the monitor shows it (outsize.rs)
     /// each frame goes to ffmpeg with the time its picture was taken (framepipe.rs); false = the bare stream
     pub timed: bool,
 }
@@ -257,7 +258,7 @@ float4 ps(V i) : SV_Target {
 }
 "#;
 
-unsafe fn compile(src: &str, entry: &str, target: &str) -> Result<ID3DBlob, String> { // SAFETY: callers pass HLSL text; the CStrings and the source slice outlive D3DCompile.
+pub(crate) unsafe fn compile(src: &str, entry: &str, target: &str) -> Result<ID3DBlob, String> { // SAFETY: callers pass HLSL text; the CStrings and the source slice outlive D3DCompile.
     use windows::Win32::Graphics::Direct3D::Fxc::D3DCompile;
     let mut code = None;
     let mut errs = None;
@@ -285,7 +286,7 @@ unsafe fn compile(src: &str, entry: &str, target: &str) -> Result<ID3DBlob, Stri
     code.ok_or_else(|| "shader: no code".into())
 }
 
-unsafe fn blob(b: &ID3DBlob) -> &[u8] { // SAFETY: the blob is alive for the returned slice's lifetime and GetBufferSize is its length.
+pub(crate) unsafe fn blob(b: &ID3DBlob) -> &[u8] { // SAFETY: the blob is alive for the returned slice's lifetime and GetBufferSize is its length.
     std::slice::from_raw_parts(b.GetBufferPointer() as *const u8, b.GetBufferSize())
 }
 
@@ -661,6 +662,7 @@ struct Capture {
     /// how long making the capture again took (last, slowest) in ms - in the log lines, so a Send log from a slow PC
     /// shows the real cost (24 Nov 2026: 0.3 ms average on an RX 9070 XT)
     redo_ms: (f64, f64),
+    colours: Option<crate::gpucolour::Colours>, // draws the colours where the driver does it roughly
     old: crate::oldpic::OldPic, // leaves out a picture from before the last one
     fresh: freshout::Fresh,
 }
@@ -775,7 +777,7 @@ unsafe fn bgra_tex(device: &ID3D11Device, w: u32, h: u32) -> Result<ID3D11Textur
     t.ok_or_else(|| "no bgra tex".to_string())
 }
 
-unsafe fn in_view(vdev: &ID3D11VideoDevice, venum: &ID3D11VideoProcessorEnumerator, tex: &ID3D11Texture2D) -> Result<ID3D11VideoProcessorInputView, String> { // SAFETY: callers pass live D3D11 video objects and a texture made on the same device.
+pub(crate) unsafe fn in_view(vdev: &ID3D11VideoDevice, venum: &ID3D11VideoProcessorEnumerator, tex: &ID3D11Texture2D) -> Result<ID3D11VideoProcessorInputView, String> { // SAFETY: callers pass live D3D11 video objects and a texture made on the same device.
     let ivd = D3D11_VIDEO_PROCESSOR_INPUT_VIEW_DESC {
         FourCC: 0,
         ViewDimension: D3D11_VPIV_DIMENSION_TEXTURE2D,
@@ -896,7 +898,8 @@ impl Capture {
                 None => Source::Dup { output: sel.output.clone(), dup: None },
             };
             // output size: the source size (even), scaled down to the chosen height and to what the encoder takes
-            let (out_w, out_h) = crate::outsize::same(crate::outsize::out_size(width, height, o.target_h, &o.codec), (o.target_h, &o.codec));
+            let (seen_w, seen_h) = if o.stretch && matches!(src, Source::Dup { .. }) { crate::outsize::as_shown((width, height), crate::outsize::stretched_to(&on), log) } else { (width, height) };
+            let (out_w, out_h) = crate::outsize::same(crate::outsize::out_size(seen_w, seen_h, o.target_h, &o.codec), (o.target_h, &o.codec));
 
             let bgra = bgra_tex(&device, width, height)?;
             let hdr = if in_hdr {
@@ -980,9 +983,10 @@ impl Capture {
                     Err(err) => { log(&format!("gpu: mouse pointer can't be drawn ({err}) - recording without it")); None }
                 }
             } else { None };
+            let colours = crate::gpucolour::Colours::needed(&device, &ctx, &vdev, &vctx, log);
             let mut c = Capture {
                 device, ctx, src, luid: adesc.AdapterLuid, vendor: adesc.VendorId, hdr, hdr_watch: crate::hdrwatch::HdrWatch::new(in_hdr), monitor: on, width, height, out_w, out_h, bgra,
-                vdev, vctx, venum, vproc, in_view: in_v, nv12, cursor, log: crate::recorder::log_later, // it runs from here on
+                vdev, vctx, venum, vproc, in_view: in_v, nv12, cursor, colours, log: crate::recorder::log_later, // it runs from here on
                 stale: StaleGuard::new(std::time::Instant::now()), stale_redups: 0, retry_at: std::time::Instant::now(),
                 desk_check: std::time::Instant::now(), desk_locked: locked, redo_at: None, dup_errors: 0, wait_ms: 0, waited: None, redo_ms: (0.0, 0.0), old: Default::default(),
                 fresh: freshout::Fresh { retry: crate::capretry::Retry::new(locked), broken: None, cursor: o.cursor },
@@ -999,24 +1003,24 @@ impl Capture {
     }
 
     /// Aspect-correct placement of the input inside the output (black bars if needed).
+    fn place(&self) -> RECT {
+        // whole monitor: always fill the picture. A game that switches the screen to a stretched mode
+        // (Fortnite / CS2 "stretched res", e.g. 1440x1080 on a 1920x1080 screen) is shown stretched on the
+        // monitor, so the clip looks the same. One window: keep its shape (black bars)
+        if matches!(self.src, Source::Dup { .. }) {
+            return RECT { left: 0, top: 0, right: self.out_w as i32, bottom: self.out_h as i32 };
+        }
+        let (iw, ih, ow, oh) = (self.width as f64, self.height as f64, self.out_w as f64, self.out_h as f64);
+        let s = (ow / iw).min(oh / ih);
+        let (w, h) = (iw * s, ih * s);
+        let l = ((ow - w) / 2.0).round() as i32 & !1;
+        let t = ((oh - h) / 2.0).round() as i32 & !1;
+        RECT { left: l, top: t, right: (l + w.round() as i32).min(self.out_w as i32), bottom: (t + h.round() as i32).min(self.out_h as i32) }
+    }
+
     fn fit(&self) {
         unsafe { // SAFETY: video processor calls on this struct's own D3D11 objects.
-            let (iw, ih, ow, oh) = (self.width as f64, self.height as f64, self.out_w as f64, self.out_h as f64);
-            // whole monitor: always fill the picture. A game that switches the screen to a stretched mode
-            // (Fortnite / CS2 "stretched res", e.g. 1440x1080 on a 1920x1080 screen) is shown stretched on the
-            // monitor, so the clip looks the same. One window: keep its shape (black bars)
-            let s = (ow / iw).min(oh / ih);
-            if matches!(self.src, Source::Dup { .. }) {
-                let dst = RECT { left: 0, top: 0, right: self.out_w as i32, bottom: self.out_h as i32 };
-                let src = RECT { left: 0, top: 0, right: self.width as i32, bottom: self.height as i32 };
-                self.vctx.VideoProcessorSetStreamSourceRect(&self.vproc, 0, TRUE, Some(&src));
-                self.vctx.VideoProcessorSetStreamDestRect(&self.vproc, 0, TRUE, Some(&dst));
-                return;
-            }
-            let (w, h) = (iw * s, ih * s);
-            let l = ((ow - w) / 2.0).round() as i32 & !1;
-            let t = ((oh - h) / 2.0).round() as i32 & !1;
-            let dst = RECT { left: l, top: t, right: (l + w.round() as i32).min(self.out_w as i32), bottom: (t + h.round() as i32).min(self.out_h as i32) };
+            let dst = self.place();
             let src = RECT { left: 0, top: 0, right: self.width as i32, bottom: self.height as i32 };
             self.vctx.VideoProcessorSetStreamSourceRect(&self.vproc, 0, TRUE, Some(&src));
             self.vctx.VideoProcessorSetStreamDestRect(&self.vproc, 0, TRUE, Some(&dst));
@@ -1277,6 +1281,9 @@ impl Capture {
             let [mut s] = streams;
             ManuallyDrop::drop(&mut s.pInputSurface);
             r.map_err(e("VideoProcessorBlt"))?;
+            if let Some(own) = &self.colours {
+                own.draw(&self.ctx, self.cursor.as_ref().filter(|c| c.showing()).map_or(&self.bgra, |c| &c.comp), tex, self.place(), self.log);
+            }
             Ok(tex)
         }
     }

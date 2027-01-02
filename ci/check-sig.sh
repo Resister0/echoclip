@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Checks a release file's update signature (<file>.sig) with Echo's updater public key, the same check Echo makes
-# before it installs an update (prototype-native/src/setup.rs verify). The .sig is base64 of a minisign signature,
+# before it installs an update (prototype-native/src/setup/setup.rs verify). The .sig is base64 of a minisign signature,
 # the key base64 of a minisign public key file. Exit 1 = missing or wrong signature.
 set -euo pipefail
 f="$1"
 [ -s "$f.sig" ] || { echo "::error::$f.sig is missing"; exit 1; }
 here="$(cd "$(dirname "$0")/.." && pwd)"
-key=$(grep -o 'UPDATER_PUBKEY: &str = "[^"]*"' "$here/prototype-native/src/setup.rs" | cut -d'"' -f2)
+key=$(grep -o 'UPDATER_PUBKEY: &str = "[^"]*"' "$here/prototype-native/src/setup/setup.rs" | cut -d'"' -f2)
 [ -n "$key" ] || { echo "::error::updater key not found in setup.rs"; exit 1; }
 t=$(mktemp -d)
 echo "$key" | base64 -d > "$t/key.pub"

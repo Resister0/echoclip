@@ -7,6 +7,8 @@ use serde_json::{json, Value};
 
 pub const KEY: &str = "update_back";
 const FRESH_MS: u64 = 15 * 60 * 1000;
+/// native_ui.json: recording was paused by hand (the Privacy key, Pause recording) when Echo went for an update, since when
+const PAUSED: &str = "update_paused";
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Back {
@@ -61,9 +63,45 @@ pub fn community(page: &str) -> Option<(&'static str, String)> {
     }
 }
 
+/// right before the old Echo ends for an update
+pub fn keep_pause(paused: bool) {
+    if paused || !crate::lib_fx::ui_get(PAUSED).is_null() {
+        crate::lib_fx::ui_set(PAUSED, if paused { json!(now()) } else { Value::Null });
+    }
+}
+
+/// the pause was switched in the last seconds of an Echo that an update ends
+pub fn pause_changed(paused: bool) {
+    if echo_core::recorder::lastlook::closed() {
+        keep_pause(paused);
+    }
+}
+
+/// Is this the start after an update, and recording was paused by hand before it? (once)
+pub fn paused() -> bool {
+    let at = crate::lib_fx::ui_get(PAUSED);
+    if at.is_null() {
+        return false;
+    }
+    crate::lib_fx::ui_set(PAUSED, Value::Null);
+    still(&at, now())
+}
+
+/// an Echo that comes much later is an ordinary start, and that one records
+fn still(at: &Value, now: u64) -> bool {
+    at.as_u64().is_some_and(|t| now.saturating_sub(t) < FRESH_MS)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_pause_by_hand_lasts_over_the_update_only() {
+        assert!(still(&json!(5_000_000), 5_003_000));
+        assert!(!still(&json!(5_000_000), 5_000_000 + FRESH_MS), "Echo was opened hours later");
+        assert!(!still(&Value::Null, 5_003_000) && !still(&json!("x"), 5_003_000));
+    }
 
     #[test]
     fn page_and_window_come_back_once() {

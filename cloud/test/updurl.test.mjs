@@ -40,8 +40,10 @@ test("a release without the file gives no address (the caller's old behaviour)",
 // 23 Dec 2026: an old test build was called 2.0.72, and the server, the admin page, the app and the release files each made an
 // exception for exactly that text. The real 2.0.72 would have had paused downloads and been offered to itself for ever.
 test("no version number is an exception: the real 2.0.72 is a release like the others", () => {
-  for (const f of ["../src/index.js", "../site/admin.js", "../../prototype-native/src/setup.rs", "../../ci/metainfo-release.py", "../../ci/build.yml", "../../.github/workflows/build.yml"]) {
+  for (const f of ["../src/index.js", "../site/admin.js", "../../prototype-native/src/setup/setup.rs", "../../ci/metainfo-release.py", "../../ci/build.yml", "../../.github/workflows/build.yml"]) {
     const at = new URL(f, import.meta.url);
+    // the public copy may lack a file; here a missing one means that it moved, and nobody would look at it any more
+    if (existsSync(new URL("../../discord-bot", import.meta.url))) assert.ok(existsSync(at), `${f} moved: change its place here`);
     if (existsSync(at)) assert.equal(readFileSync(at, "utf8").includes("2.0.72"), false, f);
   }
 });

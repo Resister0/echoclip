@@ -25,6 +25,15 @@ fn records_for(now: u64, started: u64, wiped: u64, answered: Option<u64>) -> u64
     answered.map_or(since, |a| a.min(since))
 }
 
+/// A recorder that runs this long without one piece writes nothing any more. A piece takes about 2 s; the rest is for a slow PC
+const NEVER: u64 = 30;
+
+/// The health check goes by the age of the newest piece and saw nothing wrong when there was none at all: such a recorder ran on for
+/// good, and every save found an empty buffer (1 Jan 2027).
+fn wrote_nothing(pieces: bool, records: u64) -> Option<u64> {
+    (!pieces && records >= NEVER).then_some(records)
+}
+
 /// in the Flatpak the usual cause is the screen-share dialog, often hidden behind Echo (17 Nov 2026)
 const SHARE: &str = "Buffer is empty - recording hasn't started. Look for the \"share your screen\" dialog (it can be behind Echo's window), pick a screen and press Share.";
 
@@ -90,6 +99,14 @@ impl Recorder {
         self.start_err.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
+    /// It runs and there's no piece at all: for how many seconds. None = all is well, or it's too early to say
+    pub(super) fn never_wrote(&self) -> Option<u64> {
+        let started = REC_STARTED_MS.load(Ordering::Relaxed);
+        if started == 0 || self.busy() { return None; }
+        let secs = records_for(now_ms(), started, WIPED_MS.load(Ordering::Relaxed), crate::gsrwatch::answered());
+        wrote_nothing(self.buffer_age().is_some(), secs).filter(|_| !super::drivewait::holds())
+    }
+
     pub(super) fn keep_start_error(&self, r: &Result<(), String>) {
         *self.start_err.lock().unwrap_or_else(|e| e.into_inner()) = r.as_ref().err().cloned();
     }
@@ -152,6 +169,14 @@ mod tests {
         assert_eq!(state(true, false, Some(16), None), state(true, false, Some(110), None), "one report for the same fault");
         assert_eq!(state(true, true, Some(9000), None), "recorder: a start or stop runs, started longer ago");
         assert_eq!(state(false, false, Some(300), Some("no")), "recorder: it's off, started longer ago, last start: no");
+    }
+
+    #[test]
+    fn a_recorder_without_one_piece_is_noticed() {
+        assert_eq!(wrote_nothing(false, 40), Some(40));
+        assert_eq!(wrote_nothing(true, 400), None, "there are pieces: their age says the rest");
+        assert_eq!(wrote_nothing(false, NEVER - 1), None, "a slow PC");
+        assert_eq!(wrote_nothing(false, records_for(500_000, 380_000, 497_000, None)), None, "emptied a moment ago");
     }
 
     #[test]

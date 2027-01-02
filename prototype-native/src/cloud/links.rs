@@ -120,7 +120,7 @@ mod tests {
     fn nothing_else_reads_the_list_to_ask_whether_a_clip_is_shared() {
         // the still that goes to a share page and the history of Manage space need the raw entries, the others only look
         // whether the file changed; anybody else asks here
-        let may = ["cloud/links.rs", "pl_actions.rs", "cleanup.rs", "bgwork.rs", "library.rs", "lib_thumbs.rs"];
+        let may = ["cloud/links.rs", "player/pl_actions.rs", "storage/cleanup.rs", "library/bgwork.rs", "library/library.rs", "library/lib_thumbs.rs"];
         let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
         let mut left = vec![src.clone()];
         while let Some(d) = left.pop() {

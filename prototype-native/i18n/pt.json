@@ -1527,6 +1527,9 @@
   "Mouse": "Mouse",
   "Mouse on a clip: ": "Mouse num clipe: ",
   "Mouse pointer": "Ponteiro do mouse",
+  "nothing was written since it started {} s ago": "nada foi gravado desde o início há {} s",
+  "Stretched resolutions": "Resoluções esticadas",
+  "Show a stretched game as wide as on your screen, without black bars. Only when Echo records the whole screen.": "Mostrar um jogo esticado tão largo quanto na sua tela, sem barras pretas. Só quando o Echo grava a tela inteira.",
   "Move": "Mover",
   "Move down": "Mover para baixo",
   "Move or delete the clips in it first": "Mova ou apague os clipes dela primeiro",
@@ -4811,5 +4814,5 @@
   "Vertical 1080×1920, cut from the middle": "Vertical 1080×1920, cortado do centro",
   "Only what's inside the frame": "Só o que está dentro do quadro"
  },
- "version": 96
+ "version": 97
 }

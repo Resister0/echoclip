@@ -12,7 +12,7 @@ fn ff() -> String {
 fn probe(f: &Path, args: &[&str]) -> String {
     let o = Command::new(ff().replace("ffmpeg", "ffprobe")).args(["-v", "error"]).args(args).args(["-of", "csv=p=0"]).arg(f).output().unwrap();
     assert!(o.stderr.is_empty(), "{}: {}", f.display(), String::from_utf8_lossy(&o.stderr));
-    String::from_utf8_lossy(&o.stdout).trim().to_string()
+    String::from_utf8_lossy(&o.stdout).replace("\r\n", "\n").trim().to_string()
 }
 /// every packet (or, decoded, every picture) of one stream with its time and a checksum
 fn all_of(f: &Path, stream: &str, decoded: bool) -> Vec<String> {

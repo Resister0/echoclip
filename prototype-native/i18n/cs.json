@@ -1671,6 +1671,9 @@
   "Mouse buttons need Echo to read your input devices: add yourself to the input group, then sign out and in again": "Tlačítka myši vyžadují, aby Echo četlo vaše vstupní zařízení: přidejte se do skupiny input, pak se odhlaste a znovu přihlaste",
   "Mouse on a clip: ": "Myš na klipu: ",
   "Mouse pointer": "Kurzor myši",
+  "nothing was written since it started {} s ago": "od spuštění před {} s se nic nezapsalo",
+  "Stretched resolutions": "Roztažená rozlišení",
+  "Show a stretched game as wide as on your screen, without black bars. Only when Echo records the whole screen.": "Zobrazit roztaženou hru stejně širokou jako na obrazovce, bez černých pruhů. Jen když Echo nahrává celou obrazovku.",
   "Move": "Přesunout",
   "Move down": "Posunout dolů",
   "Move or delete the clips in it first": "Nejdřív z ní přesuň nebo smaž klipy",
@@ -4712,5 +4715,5 @@
   "Vertical 1080×1920, cut from the middle": "Na výšku 1080×1920, oříznuto na střed",
   "Only what's inside the frame": "Jen to, co je v záběru"
  },
- "version": 61
+ "version": 62
 }

@@ -63,7 +63,7 @@ pub fn state(state: &str, more: &str) {
 }
 
 fn icon_rgba(size: u32) -> Option<(Vec<u8>, u32)> {
-    let png = include_bytes!("../../src-tauri/icons/icon.png");
+    let png = include_bytes!("../../../src-tauri/icons/icon.png");
     let img = image::load_from_memory_with_format(png, image::ImageFormat::Png).ok()?;
     let img = img.resize_exact(size, size, image::imageops::FilterType::Triangle).to_rgba8();
     Some((img.into_raw(), size))

@@ -12,6 +12,9 @@ static GSR_MISSING: AtomicBool = AtomicBool::new(false);
 /// the player never sees it (Blade & Sorcery clip had a pointer in the middle)
 #[allow(dead_code)]
 pub static VR_WINDOW: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
+/// The process of the game Echo sees running (0 = none), also while another window is in front. The app's watch loop
+/// keeps it current, the Game sound track asks it (Windows, audio.rs `game_behind`)
+pub static GAME_PID: AtomicU32 = AtomicU32::new(0);
 
 /// Starts the zero-copy capture thread; returns ffmpeg input args + pipe name.
 /// What the Windows capture gets from the settings.
@@ -33,6 +36,7 @@ fn gpu_opts(cfg: &Settings, window: isize) -> crate::gpucap::Opts {
         smart_quality: cfg.smart_quality,
         rc: cfg.rc.clone(),
         cursor: cfg.capture_cursor && !(window != 0 && window == vr),
+        stretch: cfg.stretch_res,
         timed: false,
     }
 }
@@ -388,7 +392,7 @@ fn gpu_input(i: usize, stop: &Arc<AtomicBool>, _failed: &Arc<AtomicBool>, cfg: &
                     } else if let Some(who) = load.as_mut().filter(|_| line.starts_with("speed=")).and_then(|w| w.due()) {
                         log_line(&format!("x11grab: {} s in: {fps_line}, {line}; {who}", began.elapsed().as_secs()));
                     }
-                    if line.starts_with("frame=") {
+                    if crate::gsrwatch::counted(&line) {
                         crate::gsrwatch::pictures(run);
                     } else if !line.is_empty() && !progress_line(&line) {
                         crate::grablp::line(&line);
@@ -437,6 +441,7 @@ fn gpu_input(i: usize, stop: &Arc<AtomicBool>, _failed: &Arc<AtomicBool>, cfg: &
                     if crate::grablp::ended(grab, soft, pictures) {
                         log_line("x11grab: the graphics chip has no normal encoder - once more with its low-power one");
                     }
+                    if grab && !soft { crate::gsrwatch::chip_ended(run, st.code()); }
                     crate::gsrwatch::ended(run, st.to_string());
                 }
                 return;
@@ -777,7 +782,11 @@ impl Recorder {
             // Linux: gpu-screen-recorder says itself that pictures come, or ends (gsrwatch.rs). ffmpeg would go on waiting.
             #[cfg(target_os = "linux")]
             if !sure {
-                crate::gsrwatch::settle(Duration::from_secs(5));
+                let there = crate::gsrwatch::settle(Duration::from_secs(5));
+                let reads = matches!(child.try_wait(), Ok(None)); // the grab also waits when the other ffmpeg is gone: not the chip's fault
+                if !there && reads && mode != SOFTWARE_MODE && crate::linuxutil::x11_grab() && crate::gsrwatch::chip_hangs(Duration::from_secs(10)) {
+                    log_line("x11grab: no picture from the graphics chip after 15 s - the processor is tried");
+                }
                 let hangs = crate::gsrask::grab_instead(&|| super::recstart::has_bytes(&self.buf_dir()));
                 if let Some(end) = crate::gsrwatch::end() {
                     log_line(&format!("{mode}: gpu-screen-recorder ended ({end:?}) - nothing is recorded this way"));
@@ -1011,6 +1020,9 @@ impl Recorder {
             if age > 20.0 && !super::drivewait::holds() { // (looking at the folder can have waited for the drive too)
                 return Some(format!("no new recording data for {age:.0} s"));
             }
+        }
+        if let Some(secs) = self.never_wrote() {
+            return Some(format!("nothing was written since it started {secs} s ago"));
         }
         if let Some(why) = super::askagain::due() {
             return Some(why);

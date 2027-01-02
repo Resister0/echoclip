@@ -1,5 +1,5 @@
 // Colour emoji in a line of text. The text itself leaves a gap for them; this goes inside a Text and lays the picture over each
-// gap. A line that is cut off keeps its gaps past the end. src/pl_sticker/emoji.rs finds them.
+// gap. A line that is cut off keeps its gaps past the end. src/editor/emoji.rs finds them.
 export struct EmoStart { prev: string, thru: string, rest: string }
 export struct EmoAt { before: string, upto: string, pic: image, starts: [EmoStart] }
 export global Emo {

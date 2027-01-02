@@ -83,7 +83,7 @@ pub fn detect_game() -> Option<String> {
         if is_echo_process(pid) {
             return None;
         }
-        return game_name(&stem, &title, crate::winutil::foreground_fullscreen());
+        return game_name(&stem, &title, front_fills(&stem));
     }
     #[cfg(target_os = "linux")]
     return linux_game().map(|g| g.0);
@@ -99,7 +99,7 @@ pub fn game_in_front() -> Option<(String, u32, String)> {
         if is_echo_process(pid) {
             return None;
         }
-        let name = game_name(&stem, &title, crate::winutil::foreground_fullscreen())?;
+        let name = game_name(&stem, &title, front_fills(&stem))?;
         return Some((name, pid, crate::winutil::exe_path(pid).unwrap_or_default()));
     }
     #[cfg(target_os = "linux")]
@@ -266,7 +266,7 @@ pub(super) fn window_game(instance: &str, class: &str, title: &str, fullscreen: 
 
 #[cfg(test)]
 mod one_name_tests {
-    use super::{first_try, game_name_raw, icon_files, is_java, same_game, seen_as, Path};
+    use super::{fills_like_a_game, first_try, game_name_raw, icon_files, is_desktop_entry, is_java, same_game, seen_as, Path};
 
     #[test]
     fn java_s_picture_is_no_game_s_and_each_game_is_tried_once() {
@@ -289,6 +289,22 @@ mod one_name_tests {
             assert_eq!(game_name_raw(exe, title, true), None, "{exe}");
         }
         assert_eq!(game_name_raw("PaintTheTown", "Paint The Town Red", true).as_deref(), Some("Paint The Town Red"), "a game with a name like that");
+    }
+    /// 2 Jan 2027: every folder opened in Arke was a game of its own, Cursor was the game "Grok Build"
+    #[test]
+    fn a_desktop_program_that_fills_the_screen_is_no_game_and_leaves_the_list() {
+        for (exe, title) in [("Arke", "Desktop - Arke"), ("Arke", "Documents - Arke"), ("Cursor", "Grok Build 3.37.9"), ("msrdc", "Remote Desktop")] {
+            assert_eq!(game_name_raw(exe, title, true), None, "{title}");
+        }
+        assert!(is_desktop_entry(r"C:\Users\a\AppData\Local\Arke\Arke.exe") && is_desktop_entry("cursor"));
+        assert!(!is_desktop_entry(r"D:\Games\Cursor Quest\CursorQuest.exe") && !is_desktop_entry("") && !is_desktop_entry("code"));
+    }
+    #[test]
+    fn a_maximised_window_counts_only_for_a_game_seen_before() {
+        let s = seen(&[("SmallGame", "Small Game")]);
+        assert!(!fills_like_a_game(true, "SomeEditor", &s), "a desktop program on a screen without a taskbar");
+        assert!(fills_like_a_game(true, "smallgame", &s), "a game Echo had on its list stays one");
+        assert!(fills_like_a_game(false, "NewGame", &s), "full screen or without a title bar");
     }
     #[test]
     fn a_program_name_never_beats_the_name_seen_before() {
@@ -450,21 +466,21 @@ pub fn stream_is_game(binary: &str, app_name: &str, game: &str, game_exe: &str, 
         || (!binary.is_empty() && !game_exe.is_empty() && stem(binary) == stem(game_exe))
 }
 
-/// games.json (game name -> exe) without entries that are Echo itself. 11 Nov 2026: a maximised test copy of
+/// games.json (game name -> exe) without entries that are Echo itself or a desktop program (`DESKTOP_APPS`). 11 Nov 2026: a maximised test copy of
 /// Echo was remembered as the game "Echo" (Settings > Games, the sidebar's game icons, Home's game shelves). Such
 /// entries are dropped from the file, with their icon, the first time it is read - so it cleans itself after an update.
 pub(super) fn games_seen() -> std::collections::BTreeMap<String, String> {
     let p = app_dir().join("games.json");
     let mut m: std::collections::BTreeMap<String, String> =
         fs::read_to_string(&p).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
-    let bad: Vec<String> = m.iter().filter(|(k, v)| is_echo_entry(k, v)).map(|(k, _)| k.clone()).collect();
+    let bad: Vec<String> = m.iter().filter(|(k, v)| is_echo_entry(k, v) || is_desktop_entry(v)).map(|(k, _)| k.clone()).collect();
     if !bad.is_empty() {
         for k in &bad {
             m.remove(k);
             let _ = fs::remove_file(app_dir().join("icons").join(format!("{}.png", safe_name(k))));
         }
         let _ = fs::write(&p, serde_json::to_string_pretty(&m).unwrap_or_default());
-        log_line(&format!("games: dropped {} from the game list (copies of Echo, not games)", bad.join(", ")));
+        log_line(&format!("games: dropped {} from the game list (Echo itself or a desktop program, not games)", bad.join(", ")));
     }
     keep_seen(&m);
     m
@@ -599,13 +615,43 @@ pub fn backfill_game_icons() {
 }
 
 #[allow(dead_code)]
-/// `fullscreen`: the window covers its whole monitor. Unknown apps only count as games when they do
+/// `fullscreen`: the window covers its whole monitor (on Windows `front_fills`). Unknown apps only count as games when they do
 /// (so Bitwarden, Lightshot, Echo itself… in a normal window aren't "games").
 pub(super) fn game_name(stem: &str, title: &str, fullscreen: bool) -> Option<String> {
     let name = game_name_raw(stem, title, fullscreen)?;
     let not = NOT_GAMES.lock().unwrap();
     let (n, s) = (name.to_lowercase(), stem.to_lowercase());
     if not.iter().any(|x| *x == n || *x == s) { None } else { Some(name) }
+}
+
+/// Desktop programs that were taken for games because their window filled the screen. Their entries in games.json are
+/// dropped (`games_seen`), unless you added the program as a game yourself.
+const DESKTOP_APPS: &[&str] = &[
+    // drawing, video and 3D programs (26 Dec 2026: "Clipping paintdotnet" in Discord)
+    "paintdotnet", "photoshop", "illustrator", "gimp", "gimp-3", "gimp-3.0", "krita", "inkscape", "clipstudiopaint", "affinity",
+    "adobe premiere pro", "afterfx", "resolve", "capcut", "shotcut", "kdenlive", "blender", "figma", // English for everybody
+    // 2 Jan 2027: a code editor, remote desktops, a screenshot tool, and a file manager whose every folder became a game
+    "cursor", "msrdc", "mstsc", "screen-snap", "screen-snap-gui", "arke",
+];
+
+/// a games.json entry of one of those programs
+fn is_desktop_entry(exe: &str) -> bool {
+    let stem = exe_stem(exe).to_lowercase();
+    DESKTOP_APPS.contains(&stem.as_str()) && super::mygames::my_game(&stem).is_none()
+}
+
+/// Does the window in front fill its screen like a game does?
+#[cfg(windows)]
+pub(super) fn front_fills(stem: &str) -> bool {
+    use crate::winutil::{foreground_fullscreen, foreground_maximised};
+    foreground_fullscreen() && fills_like_a_game(foreground_maximised(), stem, &SEEN.lock().unwrap())
+}
+
+/// A maximised window with a title bar covers the whole monitor where there is no taskbar (a second screen, a taskbar
+/// that hides), so for an unknown program it says nothing. One that was a game before stays one: small games are played like that too.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn fills_like_a_game(maximised: bool, stem: &str, seen: &[(String, String)]) -> bool {
+    !maximised || seen.iter().any(|(s, _)| s.eq_ignore_ascii_case(stem))
 }
 
 pub(super) fn game_name_raw(stem: &str, title: &str, fullscreen: bool) -> Option<String> {
@@ -630,11 +676,8 @@ pub(super) fn game_name_raw(stem: &str, title: &str, fullscreen: bool) -> Option
         "xalia", "plasmashell", "kwin_wayland", "kwin_x11", "krunner", "konsole", "dolphin", "kate", "gwenview", "okular",
         "systemsettings5", "gnome-shell", "nautilus", "gnome-terminal-server", "kitty", "alacritty", "wezterm", "foot",
         "vesktop", "webcord", "legcord", "lutris", "heroic", "bottles", "steam_webhelper", "xdg-desktop-portal-kde",
-        // drawing, video and 3D programs: maximised they fill the screen like a game (26 Dec 2026: "Clipping paintdotnet" in Discord)
-        "paintdotnet", "photoshop", "illustrator", "gimp", "gimp-3", "gimp-3.0", "krita", "inkscape", "clipstudiopaint", "affinity",
-        "adobe premiere pro", "afterfx", "resolve", "capcut", "shotcut", "kdenlive", "blender", "figma", // English for everybody
     ];
-    if IGNORE.contains(&s.as_str()) || is_call_app(&s) || VOICE_OTHER.contains(&s.as_str()) || super::myapps::my_app(&s).is_some() {
+    if IGNORE.contains(&s.as_str()) || DESKTOP_APPS.contains(&s.as_str()) || is_call_app(&s) || VOICE_OTHER.contains(&s.as_str()) || super::myapps::my_app(&s).is_some() {
         return None;
     }
     const KNOWN: &[(&str, &str)] = &[

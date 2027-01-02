@@ -1,5 +1,5 @@
 Slint draws letters with grey edges only, also with Skia. Skia can smooth them in colour like other Windows programs (ClearType);
-it has to be told the order of a screen's colours, once per window, and per font. Echo decides when (prototype-native/src/engine.rs).
+it has to be told the order of a screen's colours, once per window, and per font. Echo decides when (prototype-native/src/window/engine.rs).
 no-compile: a Skia file that doesn't fit stops the build; without it the whole of Skia would be fetched, unchecked, and compiled.
 26 Dec 2026: Skia is told that mpv used OpenGL too (reset), asks Windows for OpenGL in the order the other engine does (WGL first),
 and keeps at most 96 MB of pictures. ECHO_TEST_SKIA is for engback.rs.

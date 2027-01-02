@@ -366,7 +366,7 @@ mod tests {
     /// the encoder is held by its Ender before anything can fail, and the Ender goes before the rest of the encoder
     #[test]
     fn the_recorder_holds_it_from_the_start() {
-        let src = include_str!("gpucap.rs");
+        let src = &include_str!("gpucap.rs").replace("\r\n", "\n"); // as git puts it on a Windows PC
         let (made, first) = (src.find("let mft = picked.ok_or").unwrap(), src.find("let attrs = mft.GetAttributes()").unwrap());
         assert!(src[made..first].contains("encshut::Ender::new(mft.clone(), nvidia, log)"));
         assert!(src.contains("struct Encoder {\n    /// goes first"));

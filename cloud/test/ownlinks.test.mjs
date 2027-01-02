@@ -16,7 +16,7 @@ test("a visit from one of our links is counted by its word, anything else isn't"
 });
 
 test("every ?via= in our pages is on the list", () => {
-  const all = [["../src/", /\.js$/], ["../site/", /\.(js|html)$/]].flatMap(([d, re]) => readdirSync(new URL(d, import.meta.url)).filter((f) => re.test(f)).map((f) => readFileSync(new URL(d + f, import.meta.url), "utf8")));
+  const all = [["../src/", /\.js$/], ["../site/", /\.(js|html)$/]].flatMap(([d, re]) => readdirSync(new URL(d, import.meta.url), { recursive: d.endsWith("src/") }).filter((f) => re.test(f)).map((f) => readFileSync(new URL(d + f, import.meta.url), "utf8")));
   const used = new Set(all.flatMap((t) => [...t.matchAll(/\/download\?via=([a-z]+)/g)].map((m) => m[1])));
   assert.ok(used.size >= 5);
   for (const w of used) assert.ok(VIA.has(w), w);

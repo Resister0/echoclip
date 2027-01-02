@@ -75,6 +75,30 @@ fn undone_when_the_new_echo_does_not_start() {
     assert!(whole(&stage).is_ok(), "the new files are in their folder again");
 }
 
+/// a Record began while the new Echo started: that one goes again, and the new files lie ready for the next quiet moment
+#[test]
+#[cfg(target_os = "linux")]
+fn a_recording_that_starts_meanwhile_keeps_this_echo() {
+    use crate::updrun::{start_new, No};
+    use std::os::unix::fs::PermissionsExt;
+    let (d, stage) = installed("record", "");
+    let exe = stage.join(EXE);
+    put(&exe, &format!("#!/bin/sh\necho $$ > ../pid\ncp ../pid '{}'\nexec sleep 30\n", stage.join(HERE).display()).replace("../", &format!("{}/", d.0.display())));
+    std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let r = start_new(swap(&d.0, &stage, 77).unwrap(), &stage, || Some("a recording started"));
+    assert!(matches!(r, Err(No::NotNow("a recording started"))));
+    let pid = std::fs::read_to_string(d.0.join("pid")).unwrap();
+    assert!(!Path::new("/proc").join(pid.trim()).exists(), "only one Echo is left");
+    assert_eq!(std::fs::read_to_string(d.0.join(EXE)).unwrap(), "old EchoClip.exe");
+    assert_eq!(is(&d.0, ""), "old");
+    assert!(whole(&stage).is_ok() && !open(&d.0), "no second download");
+    // the next time nothing is in the way
+    let mut new = start_new(swap(&d.0, &stage, 77).unwrap(), &stage, || None).ok().unwrap();
+    assert_eq!(std::fs::read_to_string(d.0.join("libmpv-2.dll")).unwrap(), "the new libmpv-2.dll");
+    let _ = new.kill();
+    let _ = new.wait();
+}
+
 #[test]
 fn one_file_that_cannot_be_exchanged_puts_all_back() {
     let (d, stage) = installed("stuck", "vulkan/vulkan-1.dll");
@@ -194,7 +218,7 @@ fn a_setup_says_what_it_can() {
     assert!(with("EchoSwap1") && !with("EchoSwap") && !with(""));
     assert!(!knows(&d.0.join("none.exe")));
     // the installer's side has the same words
-    let hooks = include_str!("../../src-tauri/windows/hooks.nsh");
+    let hooks = include_str!("../../../src-tauri/windows/hooks.nsh");
     assert!(hooks.contains(&format!("\"Comments\" \"{MARK}\"")) && hooks.contains(READY) && hooks.contains(NOTE));
 }
 
@@ -359,7 +383,7 @@ fn the_c_runtime_stays_when_it_is_the_same() {
 /// the ordinary setup asks for every file before it writes the first one: none may be missing in its list
 #[test]
 fn the_setup_checks_every_file_it_writes() {
-    let hooks = include_str!("../../src-tauri/windows/hooks.nsh");
+    let hooks = include_str!("../../../src-tauri/windows/hooks.nsh");
     let names = NAMES.iter().chain(&RUNTIME).filter(|n| **n != EXE);
     for n in names {
         assert!(hooks.contains(&format!("!insertmacro EchoFile ${{STEP}} \"{}\"", n.replace('/', "\\"))), "{n}");

@@ -1527,6 +1527,9 @@
   "Mouse": "Muis",
   "Mouse on a clip: ": "Muis op een clip: ",
   "Mouse pointer": "Muisaanwijzer",
+  "nothing was written since it started {} s ago": "er is niets geschreven sinds de start {} s geleden",
+  "Stretched resolutions": "Uitgerekte resoluties",
+  "Show a stretched game as wide as on your screen, without black bars. Only when Echo records the whole screen.": "Toon een uitgerekte game net zo breed als op je scherm, zonder zwarte balken. Alleen als Echo het hele scherm opneemt.",
   "Move": "Verplaatsen",
   "Move down": "Omlaag",
   "Move or delete the clips in it first": "Verplaats of verwijder eerst de clips erin",
@@ -4811,5 +4814,5 @@
   "Vertical 1080×1920, cut from the middle": "Staand 1080×1920, uit het midden gesneden",
   "Only what's inside the frame": "Alleen wat in het kader staat"
  },
- "version": 94
+ "version": 95
 }

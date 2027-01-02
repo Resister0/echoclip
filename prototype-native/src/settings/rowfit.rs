@@ -41,7 +41,7 @@ mod tests {
     /// the list has its own copy of these numbers
     #[test]
     fn the_list_counts_the_same_way() {
-        let s = include_str!("../ui/app.slint");
+        let s = include_str!("../../ui/app.slint");
         for x in ["property <length> avail: self.width - 56px - 8px;", "clamp(floor((self.avail + self.gap) / (245px + self.gap)), 1, Lib.cols-max)", "root.list-view ? 8px : 22px", "width: root.width - 264px;"] {
             assert!(s.contains(x), "{x}");
         }

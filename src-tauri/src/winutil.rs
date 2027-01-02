@@ -924,6 +924,16 @@ pub fn foreground_fullscreen() -> bool {
     }
 }
 
+/// Is the window in front an ordinary maximised one: Windows says maximised and it has a title bar? (Borderless games have none.)
+pub fn foreground_maximised() -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::{GetWindowLongPtrW, IsZoomed, GWL_STYLE, WS_CAPTION};
+    // SAFETY: both calls only read from a window handle Windows gave; a window that is gone gives 0.
+    unsafe {
+        let hwnd = GetForegroundWindow();
+        !hwnd.0.is_null() && IsZoomed(hwnd).as_bool() && GetWindowLongPtrW(hwnd, GWL_STYLE) as u32 & WS_CAPTION.0 == WS_CAPTION.0
+    }
+}
+
 /// Second launch -> ask the running Echo to show itself (through Tauri, so its window state stays right).
 /// Returns false if no Echo is listening (older version): then fall back to show_existing().
 pub fn signal_show() -> bool {

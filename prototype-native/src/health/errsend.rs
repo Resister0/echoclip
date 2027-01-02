@@ -477,7 +477,7 @@ mod tests {
     #[test]
     fn a_crash_says_where_without_the_build_folder() {
         assert_eq!(place("C:\\a\\Echo\\src\\edui.rs", 12), "edui.rs line 12");
-        assert_eq!(place("src/edui.rs", 12), "edui.rs line 12");
+        assert_eq!(place("src/editor/edui.rs", 12), "edui.rs line 12");
         assert_eq!(clean("crash at edui.rs line 12: index out of bounds: the len is 3").unwrap(), "crash at edui.rs line 12: index out of bounds: the len is 3");
     }
 

@@ -1527,6 +1527,9 @@
   "Mouse": "Pelė",
   "Mouse on a clip: ": "Pelė ant klipo: ",
   "Mouse pointer": "Pelės žymeklis",
+  "nothing was written since it started {} s ago": "nuo paleidimo prieš {} s nieko neįrašyta",
+  "Stretched resolutions": "Ištemptos raiškos",
+  "Show a stretched game as wide as on your screen, without black bars. Only when Echo records the whole screen.": "Rodyti ištemptą žaidimą tokio pat pločio kaip ekrane, be juodų juostų. Tik kai Echo įrašo visą ekraną.",
   "Move": "Perkelti",
   "Move down": "Žemyn",
   "Move or delete the clips in it first": "Pirmiausia perkelk arba ištrink jame esančius klipus",
@@ -4811,5 +4814,5 @@
   "Vertical 1080×1920, cut from the middle": "Vertikaliai 1080×1920, iškirpta iš vidurio",
   "Only what's inside the frame": "Tik tai, kas rėmelyje"
  },
- "version": 97
+ "version": 98
 }

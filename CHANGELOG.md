@@ -3,6 +3,18 @@
 Everything that changed in Echo, newest first. Each section is one published version (or a group of small
 internal builds). Release builds since the open-source switch come from this repository's GitHub Actions.
 
+## 2.0.73 - 2 Jan 2027
+### New
+- Windows: games at a stretched resolution (1280×1024, 1440×1080) come out stretched in your clips, like on your screen, without black bars. Settings > Quality > Stretched resolutions turns it off (thanks to dhawal-ss)
+### Fixed
+- Windows: thin coloured lines, like red on blue, are smoother on graphics cards that made them jagged
+- An update never ends a recording that started in the seconds before Echo restarts, or one that is still being saved
+- Recording you paused yourself stays paused after an update
+- Linux (X11, for example Linux Mint): a PC whose graphics chip refuses to record uses the processor now, before it recorded nothing. Small Intel chips with only a low-power encoder record with that one
+- A recorder that runs but never writes anything is restarted, every clip was empty until you did it yourself
+- Windows: desktop apps that fill the whole screen, like Cursor, Arke or Remote Desktop, no longer count as games, and the wrong entries leave your games list (thanks to AMDphreak)
+- Windows: the Game sound track works for VR games in a small window, and for a game in the background when the recorder starts again (thanks to FunkyFriz)
+
 ## 2.0.72 - 1 Jan 2027
 ### New
 - Editor: crop a video to any shape. The 9:16 button is called Crop now and has 9:16, 4:5, 1:1, 4:3, 16:9, 21:9 and your own, then you drag the frame to where you want it
@@ -491,9 +503,9 @@ A morning of looking for bugs. Everything in 2.0.61, and these on top.
 - Fullscreen: fling the mouse into the bottom-right corner and click to leave fullscreen, in Echo's player and on share links
 - Editor: M mutes or unmutes the selected sound lane
 - Copy ▾ menu: Resolution (Auto, 1080p, 720p, 480p) and Frame rate (Auto, 30 fps, 60 fps) for copies Echo shrinks for Discord, and for share links. Pick 60 fps to keep smooth motion, a resolution to keep a sharp picture. Auto is what Echo did before, and your pick is remembered
-- Windows: Settings > App > "Restart as administrator when needed" (off until you turn it on). A game that runs as administrator hides your keys from Echo; Echo then restarts itself with admin rights and stays in the tray. It waits while a Record runs, and the minutes before the restart can't be saved
-- Auto-clips: the marks on the seek bar and in the editor are small icons that say what happened (a headshot, an ace, a goal, a death), with its name when you point at one. Headshots in a row count up: double head, triple head. Your own bookmarks stay yellow
-- Echo Clip It: say "Echo clip it" in your mic and Echo saves a clip, like pressing your clip key (Settings > Capture Hotkeys > Voice, off until you turn it on). It runs on your PC with a small speech model it downloads once, and there is a phrase in each of Echo's languages
+- Windows: Settings > App > "Restart as administrator when needed" (off until you turn it on). A game that runs as administrator hides your keys from Echo; Echo then restarts itself with admin rights and stays in the tray. It waits while a Record runs, and the minutes before the restart can't be saved (thanks to pepitopro123123)
+- Auto-clips: the marks on the seek bar and in the editor are small icons that say what happened (a headshot, an ace, a goal, a death), with its name when you point at one. Headshots in a row count up: double head, triple head. Your own bookmarks stay yellow (thanks to pepitopro123123)
+- Echo Clip It: say "Echo clip it" in your mic and Echo saves a clip, like pressing your clip key (Settings > Capture Hotkeys > Voice, off until you turn it on). It runs on your PC with a small speech model it downloads once, and there is a phrase in each of Echo's languages (thanks to pepitopro123123)
 - Settings > Echo Profile > "Open my page" shows your whole page inside Echo, as on the website: background, banner, frame, badges, song, clips per game, boxes and wall. From there you can open the pages of people who follow you or wrote on your wall, follow them, and write on their wall
 - Community inside Echo, if you want it (off until you turn it on in the setup or in Settings > Community; Echo asks you once): while Home is open the sidebar has This week, New, Most watched, Following and Games, with clips other players posted. A clip opens and plays in Echo, with its comments: like, answer and follow right there. Names and pictures have the colours and moving frames their owners picked, and a click on one opens that person's page. Your own picture sits in the top bar, with your page, Activity, your links and your account behind it. "Post a clip" (or "Post" next to a clip on Home) picks one from your PC, gives it a title, a description and a game, and uploads it if it has no link yet; "Edit" changes all of that later. Who finds your page, who may comment and who you blocked are in Settings > Community. Off, Echo looks as before
 - Record whole games: "Wait before recording" (30 s to 5 min) in Settings > Quality > Recording. A game you close before that isn't recorded
@@ -615,7 +627,7 @@ A morning of looking for bugs. Everything in 2.0.61, and these on top.
 ## 2.0.60 - 21 Dec
 Everything in 2.0.59, and one fix on top (the last line).
 ### New
-- Auto-clips for Rob Run: Echo marks when you're knocked out, die or are arrested, from the game's own log file (marks only, no clip saved by itself)
+- Auto-clips for Rob Run: Echo marks when you're knocked out, die or are arrested, from the game's own log file (marks only, no clip saved by itself) (thanks to pepitopro123123)
 - Auto-clips mark where you died in Counter-Strike 2 and Dota 2: a red marker on the clip's seek bar and in the editor, next to the yellow bookmarks
 - Keys on clips: turn it on under Settings > Capture Hotkeys and your clips show W A S D, Space, Shift, Ctrl and your mouse clicks as you played. Pick the look: a little keyboard and mouse, only what's pressed, or with a trail. Only those keys, only in a game, never while its chat is open, and it stays on your PC
 - The cloud menu of a clip with a share link has "Post to the Community page". Echo asks first, and nothing is public by itself
@@ -634,7 +646,7 @@ Everything in 2.0.59, and one fix on top (the last line).
 ### Changed
 - The top bar says Echo next to the logo instead of repeating the page's name
 - Settings > Quality says "up to" for the size per minute and per clip on Windows: with smart bitrate a calm screen takes much less than a busy game
-- Saved clips play at an exact 60 (or 30, 120, 144) pictures a second when the recording only wobbled by a millisecond here and there, so video editors see an even frame rate
+- Saved clips play at an exact 60 (or 30, 120, 144) pictures a second when the recording only wobbled by a millisecond here and there, so video editors see an even frame rate (thanks to pepitopro123123)
 - Home: a clip that is only in the cloud loads when you play it, not already when it's next. Clips on your PC start as fast as before
 - Settings > Echo Profile: Delete account sits at the bottom of the page next to Delete profile, away from Upgrade and Sign out
 ### Fixed
@@ -693,7 +705,7 @@ Everything in 2.0.59, and one fix on top (the last line).
 
 ## 2.0.59 - 21 Dec
 ### New
-- Auto-clips for Rob Run: Echo marks when you're knocked out, die or are arrested, from the game's own log file (marks only, no clip saved by itself)
+- Auto-clips for Rob Run: Echo marks when you're knocked out, die or are arrested, from the game's own log file (marks only, no clip saved by itself) (thanks to pepitopro123123)
 - Auto-clips mark where you died in Counter-Strike 2 and Dota 2: a red marker on the clip's seek bar and in the editor, next to the yellow bookmarks
 - Keys on clips: turn it on under Settings > Capture Hotkeys and your clips show W A S D, Space, Shift, Ctrl and your mouse clicks as you played. Pick the look: a little keyboard and mouse, only what's pressed, or with a trail. Only those keys, only in a game, never while its chat is open, and it stays on your PC
 - The cloud menu of a clip with a share link has "Post to the Community page". Echo asks first, and nothing is public by itself
@@ -712,7 +724,7 @@ Everything in 2.0.59, and one fix on top (the last line).
 ### Changed
 - The top bar says Echo next to the logo instead of repeating the page's name
 - Settings > Quality says "up to" for the size per minute and per clip on Windows: with smart bitrate a calm screen takes much less than a busy game
-- Saved clips play at an exact 60 (or 30, 120, 144) pictures a second when the recording only wobbled by a millisecond here and there, so video editors see an even frame rate
+- Saved clips play at an exact 60 (or 30, 120, 144) pictures a second when the recording only wobbled by a millisecond here and there, so video editors see an even frame rate (thanks to pepitopro123123)
 - Home: a clip that is only in the cloud loads when you play it, not already when it's next. Clips on your PC start as fast as before
 - Settings > Echo Profile: Delete account sits at the bottom of the page next to Delete profile, away from Upgrade and Sign out
 ### Fixed

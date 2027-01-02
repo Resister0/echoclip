@@ -5,6 +5,7 @@
 //!   3. the icon inside the game's .exe (Wine / Proton games, also non-Steam games added to Steam)
 //!   4. a smaller Steam library icon / a non-Steam game's grid icon
 //!   5. a .desktop file whose Name / StartupWMClass / Exec matches the game -> its Icon= (native games, Minecraft)
+//!
 //! Written as a 64x64 PNG to `<app data>/icons/<safe name>.png` (the file the library and Settings > Games read).
 //! Not in the Flatpak: the sandbox sees neither the game's process nor Steam's / Lutris' folders.
 

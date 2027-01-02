@@ -320,7 +320,7 @@ modules:
         CARGO_NET_OFFLINE: 'true'
         ECHO_VERSION: 0.1.0       # set to the release (1.0.N) for Flathub builds; 0.1.0 = hand-made build
     build-commands:
-      # ECHO_VERSION (above) is compiled into the app (prototype-native/src/lib_set.rs app_version())
+      # ECHO_VERSION (above) is compiled into the app (prototype-native/src/settings/lib_set.rs app_version())
       - cd prototype-native && cargo --offline build --release
       - install -Dm755 prototype-native/target/release/echo-native-proto /app/bin/echo-clips
       # the player library is loaded at runtime - fail the build here instead of shipping an Echo that can't play clips

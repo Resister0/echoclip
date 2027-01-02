@@ -6,7 +6,7 @@ use slint::Model;
 
 /// written by `node cloud/test/pages.mjs`: { empty: {...}, plain: {...}, everything: {...}, longnames: {...}, german: {...} }
 fn page(k: &str) -> Value {
-    let all: Value = serde_json::from_str(include_str!("../testdata/pages.json")).expect("pages.json");
+    let all: Value = serde_json::from_str(include_str!("../../testdata/pages.json")).expect("pages.json");
     all[k].clone()
 }
 fn draw(v: &Value) -> (PgLook, Vec<PgBand>, bool, Pics) {

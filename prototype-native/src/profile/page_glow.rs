@@ -109,7 +109,7 @@ mod tests {
     /// dark dots in a profile's banner on Radeon RX 9000 cards (29 Dec 2026): the graphics card must not colour these
     #[test]
     fn the_lights_come_in_their_colour() {
-        for (name, ui) in [("page_view", include_str!("../ui/page_view.slint")), ("page_parts", include_str!("../ui/page_parts.slint"))] {
+        for (name, ui) in [("page_view", include_str!("../../ui/page_view.slint")), ("page_parts", include_str!("../../ui/page_parts.slint"))] {
             assert!(!ui.contains("colorize:"), "{name}: a light goes through `light` or `spot` with its colour");
         }
         let half = Color::from_argb_u8(128, 40, 200, 90);

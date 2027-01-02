@@ -79,7 +79,7 @@ jobs:
           7z e -y -odl dl/mpv.7z libmpv-2.dll
           echo "c91949577ae9cc2d500208da51f2c4a24cfa7a02d0ce6e130bf67ec738b450bb  dl/libmpv-2.dll" | sha256sum -c -
           cp dl/libmpv-2.dll src-tauri/libmpv-2.dll
-          # 23 Dec 2026: the dev channel gets the second drawing engine with sharper text (prototype-native/src/engine.rs)
+          # 23 Dec 2026: the dev channel gets the second drawing engine with sharper text (prototype-native/src/window/engine.rs)
           FEAT=""
           if [ "$CHANNEL" = dev ] && [ "$DEV_SKIA" = yes ]; then
             S=$(bash ci/skia.sh windows); eval "$S"; FEAT="$SKIA_ARGS"   # S first: eval "$(...)" would go on after an error
@@ -151,7 +151,7 @@ jobs:
           # 19 Dec 2026: the Khronos Vulkan loader (LunarG's Vulkan Runtime 1.4.370.0, MIT / Apache-2.0, signed by LunarG).
           # libmpv-2.dll needs vulkan-1.dll, which only a graphics driver brings: without one (basic display driver, a VM,
           # Windows Server) the player never started. In vulkan\, not next to the exe: Echo loads it only when Windows
-          # has none (prototype-native/src/mpv.rs vulkan_fallback), so it never takes the place of a PC's own.
+          # has none (prototype-native/src/player/mpv.rs vulkan_fallback), so it never takes the place of a PC's own.
           curl -fsSL --retry 3 -o dl/vk.zip "https://sdk.lunarg.com/sdk/download/1.4.370.0/windows/vulkan-runtime-components.zip?u="
           echo "c6da9e9a9cd77302e93fa4d1c5e1bbe7587abad80108d5dbebebe0d9ee9dd82f  dl/vk.zip" | sha256sum -c -
           if command -v unzip >/dev/null; then (cd dl && unzip -q vk.zip); else (cd dl && 7z x -y -bso0 -bsp0 vk.zip); fi
@@ -239,9 +239,11 @@ jobs:
         run: |
           ffmpeg -version | head -1
           cd prototype-native/echo-core
-          cargo test savecases -- --nocapture
-          cargo test brokenpiece -- --nocapture
-          cargo test ownsound -- --nocapture
+          # a step that finds no test by that name is green too: ask for at least one
+          some() { cargo test "$@" 2>&1 | tee ran.txt; grep -qE '^test result: ok\. [1-9]' ran.txt || { echo "::error::no test ran: $*"; exit 1; }; }
+          some savecases -- --nocapture
+          some brokenpiece -- --nocapture
+          some ownsound -- --nocapture
       - name: The recorder's other tests
         # never run on Windows before: what fails here is a list to work through
         if: always()
@@ -289,8 +291,12 @@ jobs:
           CARGO_PROFILE_TEST_DEBUG: "0"
         run: |
           cd prototype-native/echo-core
-          cargo test --lib popupmark -- --nocapture --test-threads 1
-          cargo test --lib discordpipe -- --nocapture
+          # a step that finds no test by that name is green too: ask for at least one
+          some() { cargo test "$@" 2>&1 | tee ran.txt; grep -qE '^test result: ok\. [1-9]' ran.txt || { echo "::error::no test ran: $*"; exit 1; }; }
+          some --lib popupmark -- --nocapture --test-threads 1
+          # Echo's own colours (gpucolour.rs) on Windows' drawing in memory: the colours worked out by hand, in six sizes
+          some --lib own_colours_agree -- --ignored --nocapture
+          some --lib discordpipe -- --nocapture
 
   linux:
     if: (github.repository == 'Resister0/echoclip' || github.repository == 'sonela-app/echoclip')
@@ -350,7 +356,7 @@ jobs:
         id: native
         working-directory: prototype-native
         run: |
-          # 23 Dec 2026: the dev channel gets the second drawing engine with sharper text (src/engine.rs), beta too since 27 Dec 2026.
+          # 23 Dec 2026: the dev channel gets the second drawing engine with sharper text (src/window/engine.rs), beta too since 27 Dec 2026.
           # Linux needs nothing on the PC for it, on Windows it stays with dev (ci/skia.sh)
           FEAT=""; if [ "$CHANNEL" != stable ]; then S=$(bash ../ci/skia.sh linux); eval "$S"; FEAT="$SKIA_ARGS"; fi
           cargo build --release $FEAT
@@ -400,7 +406,7 @@ jobs:
       - name: AppImage (native app)
         # one file that runs on most distros: echo-clips + libmpv (Ubuntu 22.04's mpv 0.34 = libmpv.so.1) and the
         # libraries it needs, gathered by linuxdeploy. The recorder tools (gpu-screen-recorder, ffmpeg) still come from
-        # the system. A system libmpv.so.2 (newer mpv) wins over the bundled .so.1 (prototype-native/src/mpv.rs).
+        # the system. A system libmpv.so.2 (newer mpv) wins over the bundled .so.1 (prototype-native/src/player/mpv.rs).
         # People who auto-update from the old (Tauri) AppImage get this file - it must play clips without mpv installed.
         # Not bundled (the PC's own copies are used): libva (an older libva can't load newer VA-API drivers = no GPU
         # decoding), libwayland-* / libxkbcommon (Slint loads them too - same copies as the plain build), libdbus.
@@ -430,7 +436,7 @@ jobs:
           chmod +x "$T/linuxdeploy" "$T/appimagetool"
           cp prototype-native/target/release/echo-native-proto "$T/stage/echo-clips"
           cp src-tauri/icons/icon.png "$T/stage/echo-clips.png"
-          # StartupWMClass=link.echoclip.Echo: the native window's Wayland app_id / X11 class (prototype-native/src/popup.rs) -
+          # StartupWMClass=link.echoclip.Echo: the native window's Wayland app_id / X11 class (prototype-native/src/recording/popup.rs) -
           # KDE / GNOME find the icon through it (also in the copy AppImageLauncher / Gear Lever install)
           printf '%s\n' '[Desktop Entry]' 'Type=Application' 'Name=Echo' 'GenericName=Game Clip Recorder' \
             'Comment=Save game highlights with one key' 'Exec=echo-clips' 'Icon=echo-clips' 'Terminal=false' \
@@ -489,7 +495,7 @@ jobs:
           rm -f Echo-native.AppImage.zsync
           if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
             # Echo's updater signature: the same minisign key + .sig format the Tauri bundler made (base64 of the
-            # minisign signature) - prototype-native/src/setup.rs verify() and the old Tauri updater both check it
+            # minisign signature) - prototype-native/src/setup/setup.rs verify() and the old Tauri updater both check it
             npx --yes @tauri-apps/cli@2.13.1 signer sign Echo-native.AppImage
             test -s Echo-native.AppImage.sig
           else

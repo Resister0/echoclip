@@ -1527,6 +1527,9 @@
   "Mouse": "Fare",
   "Mouse on a clip: ": "Fare bir klibin üzerindeyken: ",
   "Mouse pointer": "Fare imleci",
+  "nothing was written since it started {} s ago": "{} sn önce başladığından beri hiçbir şey yazılmadı",
+  "Stretched resolutions": "Gerilmiş çözünürlükler",
+  "Show a stretched game as wide as on your screen, without black bars. Only when Echo records the whole screen.": "Gerilmiş bir oyunu siyah çubuklar olmadan ekranındaki kadar geniş göster. Yalnızca Echo tüm ekranı kaydederken.",
   "Move": "Taşı",
   "Move down": "Aşağı taşı",
   "Move or delete the clips in it first": "Önce içindeki klipleri taşı ya da sil",
@@ -4811,5 +4814,5 @@
   "Vertical 1080×1920, cut from the middle": "Dikey 1080×1920, ortadan kırpılır",
   "Only what's inside the frame": "Yalnızca çerçevenin içi"
  },
- "version": 95
+ "version": 96
 }

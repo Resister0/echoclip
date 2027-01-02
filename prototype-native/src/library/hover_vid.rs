@@ -425,7 +425,7 @@ mod lost_tests {
         let lost = me.split("pub fn lost(").nth(1).and_then(|s| s.split("\n    }\n").next()).unwrap();
         assert!(lost.contains("upgrade_in_event_loop(|a| PLACES"), "{lost}");
         // nothing else in the hook's last call touches the window either
-        let main = include_str!("main.rs");
+        let main = include_str!("../main.rs");
         let hook = main.split("RenderingState::RenderingTeardown => {").nth(1).and_then(|s| s.split("_ => {}").next()).unwrap();
         assert!(!hook.contains(".set_") && !hook.contains("request_redraw"), "{hook}");
     }

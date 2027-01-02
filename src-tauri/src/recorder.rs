@@ -169,6 +169,7 @@ mod recfeed;
 mod av1mend;
 #[path = "recorder/recstart.rs"]
 pub mod recstart; // pressing Record: how long a start is watched, a second press calls it off
+#[path = "recorder/lastlook.rs"] pub mod lastlook; // no Record starts while Echo ends for an update, and the other way round
 #[cfg(test)]
 #[path = "recorder/savecases_tests.rs"]
 mod savecases_tests; // hard clips through the real recorder command and the real save
@@ -976,7 +977,7 @@ impl Recorder {
         Some(p)
     }
 
-    /// pub: the native app's editor export (prototype-native/src/edrender.rs) adds the same watermark
+    /// pub: the native app's editor export (prototype-native/src/editor/edrender.rs) adds the same watermark
     pub fn watermark_graph(&self, inl: &str, outl: &str, h: u32) -> Option<String> {
         let p = Self::watermark_file(self.settings().watermark_style.as_str())?;
         let wh = wmark::height(h, self.settings().watermark_size, 20);
@@ -1076,6 +1077,7 @@ impl Recorder {
         if self.session.lock().unwrap().is_some() {
             return Err("already recording".into());
         }
+        let _moment = lastlook::Moment::starts()?;
         let mut start = recstart::Start::begin()?; // waits for one that was called off a moment ago and is on its way back
         let _one = recswitch::one_within(Duration::from_secs(30))?; // and for one that ends
         startsteps::not_hanging(startsteps::RECORD)?;
@@ -1191,6 +1193,8 @@ impl Recorder {
         if let Some((lost, all)) = self.session_lost() {
             log_line(&format!("session: {lost} of {all} frames lost"));
         }
+        let moment = lastlook::Moment::ends(); // until the file has its name and its bookmarks
+        let progress: &dyn Fn(f64, f64) = &|done, all| { moment.alive(); progress(done, all) };
         let one = recswitch::one_at_a_time();
         let mut s = self.session.lock().unwrap().take().ok_or("not recording")?;
         s.stop.store(true, Ordering::Relaxed);

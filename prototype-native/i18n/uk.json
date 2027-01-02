@@ -1527,6 +1527,9 @@
   "Mouse": "Миша",
   "Mouse on a clip: ": "Миша на кліпі: ",
   "Mouse pointer": "Вказівник миші",
+  "nothing was written since it started {} s ago": "від запуску {} с тому нічого не записано",
+  "Stretched resolutions": "Розтягнуті роздільні здатності",
+  "Show a stretched game as wide as on your screen, without black bars. Only when Echo records the whole screen.": "Показувати розтягнуту гру такою ж широкою, як на екрані, без чорних смуг. Лише коли Echo записує весь екран.",
   "Move": "Перемістити",
   "Move down": "Нижче",
   "Move or delete the clips in it first": "Спершу перемісти або видали кліпи з неї",
@@ -4811,5 +4814,5 @@
   "Vertical 1080×1920, cut from the middle": "Вертикально 1080×1920, вирізано з центру",
   "Only what's inside the frame": "Лише те, що в рамці"
  },
- "version": 95
+ "version": 96
 }

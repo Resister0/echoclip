@@ -61,6 +61,15 @@ The files on the website are built from this repository by GitHub Actions. If yo
 
 [Open an issue](https://github.com/Resister0/echoclip/issues), ask in the [Discord](https://discord.gg/JPVewEfUQs) or write to support@echoclip.link. For a bug, a log helps a lot: Settings > Help > Send log.
 
+## Credits
+
+People who wrote a part of Echo:
+
+- [pepitopro123123](https://github.com/pepitopro123123): auto-clips for Rob Run, clips at an exact frame rate, the icons on the seek bar, the restart as administrator, "Echo clip it", and recording that starts again when the picture stops.
+- [AMDphreak](https://github.com/AMDphreak): desktop apps that no longer count as games.
+- [dhawal-ss](https://github.com/dhawal-ss): clips of stretched games that fill the picture on Windows.
+- [FunkyFriz](https://github.com/FunkyFriz): the Game sound track for VR games.
+
 ## Licence
 
 Echo is free software under the [GNU General Public License](LICENSE), version 3 or any later version. Copyright (C) 2026 Resister0.

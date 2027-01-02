@@ -8,7 +8,7 @@ export global Ch {
     in-out property <bool> open;
     in-out property <bool> picked;  // false until a card is clicked: neither is chosen for anybody beforehand (31 Dec 2026)
     in-out property <bool> yes;     // what's picked in the window; nothing is kept before "Done"
-    in-out property <int> take-keys;     // one more = the window gets the keyboard back (src/focus.rs, after a dialog over it)
+    in-out property <int> take-keys;     // one more = the window gets the keyboard back (src/window/focus.rs, after a dialog over it)
     callback done(bool);
 }
 

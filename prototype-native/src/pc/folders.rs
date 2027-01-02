@@ -64,17 +64,22 @@ mod tests {
     #[test]
     fn no_bare_xdg_open_outside_the_helpers() {
         let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-        let mut bad = Vec::new();
-        for e in std::fs::read_dir(&src).unwrap().flatten() {
-            let n = e.file_name().to_string_lossy().into_owned();
-            if !n.ends_with(".rs") || n == "folders.rs" || n == "weblink.rs" {
-                continue;
-            }
-            let t = std::fs::read_to_string(e.path()).unwrap();
-            if t.lines().any(|l| l.contains("Command::new(\"xdg-open\")") && !l.trim_start().starts_with("//")) {
-                bad.push(n);
+        let (mut bad, mut seen, mut dirs) = (Vec::new(), 0, vec![src]);
+        while let Some(d) = dirs.pop() {
+            for f in std::fs::read_dir(d).unwrap().flatten().map(|e| e.path()) {
+                let n = f.file_name().unwrap().to_string_lossy().into_owned();
+                if f.is_dir() {
+                    dirs.push(f);
+                } else if n.ends_with(".rs") && n != "folders.rs" && n != "weblink.rs" {
+                    seen += 1;
+                    let t = std::fs::read_to_string(&f).unwrap();
+                    if t.lines().any(|l| l.contains("Command::new(\"xdg-open\")") && !l.trim_start().starts_with("//")) {
+                        bad.push(n);
+                    }
+                }
             }
         }
+        assert!(seen > 200, "only {seen} files read");
         assert!(bad.is_empty(), "bare xdg-open in {bad:?}");
     }
 }

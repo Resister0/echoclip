@@ -9,6 +9,7 @@
 //!   isn't saved: it would write over the good list;
 //! - one that is damaged is put aside as `<name>.damaged-<time>` and the copy takes its place, or an empty list when there is none. It
 //!   would refuse every change for ever otherwise.
+//!
 //! The copy is made while saving, at most every ten minutes.
 
 use super::wholefile::write_patient;

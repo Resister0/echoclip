@@ -1610,6 +1610,9 @@
   "Mouse": "الفأرة",
   "Mouse on a clip: ": "الفأرة فوق مقطع: ",
   "Mouse pointer": "مؤشر الفأرة",
+  "nothing was written since it started {} s ago": "لم يُكتب أي شيء منذ البدء قبل {} ث",
+  "Stretched resolutions": "دقة ممدودة",
+  "Show a stretched game as wide as on your screen, without black bars. Only when Echo records the whole screen.": "عرض اللعبة الممدودة بالعرض نفسه الذي تراه على شاشتك، من دون أشرطة سوداء. فقط عندما يسجّل Echo الشاشة كاملة.",
   "Move": "نقل",
   "Move or delete the clips in it first": "انقل المقاطع التي فيه أو احذفها أولًا",
   "Move playhead here": "نقل مؤشر التشغيل إلى هنا",
@@ -3936,5 +3939,5 @@
   "Vertical 1080×1920, cut from the middle": "عمودي 1080×1920، مقصوص من الوسط",
   "Only what's inside the frame": "ما بداخل الإطار فقط"
  },
- "version": 15
+ "version": 16
 }

@@ -52,6 +52,7 @@ fn main() {
         smart_bitrate: true,
         smart_quality: 72,
         window: 0,
+        stretch: true,
         cursor: false,
         rc: Default::default(),
         // the bare stream: the file is plain H.264

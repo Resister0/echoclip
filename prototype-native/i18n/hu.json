@@ -1694,6 +1694,9 @@
   "Mouse buttons need Echo to read your input devices: add yourself to the input group, then sign out and in again": "Az egérgombokhoz az Echónak olvasnia kell a beviteli eszközeidet: add hozzá magad az input csoporthoz, majd jelentkezz ki és be újra",
   "Mouse on a clip: ": "Egér egy klipen: ",
   "Mouse pointer": "Egérmutató",
+  "nothing was written since it started {} s ago": "semmi sem íródott ki a {} mp-cel ezelőtti indítás óta",
+  "Stretched resolutions": "Nyújtott felbontások",
+  "Show a stretched game as wide as on your screen, without black bars. Only when Echo records the whole screen.": "A nyújtott játék olyan széles legyen, mint a képernyődön, fekete sávok nélkül. Csak akkor, ha az Echo a teljes képernyőt veszi fel.",
   "Move": "Áthelyezés",
   "Move down": "Lejjebb",
   "Move or delete the clips in it first": "Előbb helyezd át vagy töröld a benne lévő klipeket",
@@ -4771,5 +4774,5 @@
   "Vertical 1080×1920, cut from the middle": "Álló 1080×1920, középről vágva",
   "Only what's inside the frame": "Csak ami a kereten belül van"
  },
- "version": 78
+ "version": 79
 }

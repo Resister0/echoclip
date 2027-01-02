@@ -328,11 +328,14 @@ pub fn wire(app: &AppWindow) {
             let _ = do_save(Some(secs));
         }));
         autostart(cfg.start_with_windows && !admin_task(&cfg));
-        std::thread::spawn(|| {
+        let paused = crate::updback::paused(); // here: the window's other marks of an update are taken out of the same file next to it
+        std::thread::spawn(move || {
             let Some(r) = rec() else { return };
             r.secure_cloud();
             #[cfg(target_os = "linux")]
             crate::linux::flatpak_wait(); // Flatpak: Welcome screen -> shortcut dialog -> screen-share dialog
+            // paused by hand before an update: it stays paused, nobody may be there to see it record again
+            if paused { PRIVACY_ON.store(true, Ordering::Relaxed); r.set_pause("privacy"); }
             start_rec(r);
             // 26 Dec 2026: a start that waits for a game's window doesn't look for ffmpeg, so until the first game trimming, export and
             // the seek pictures had none on Windows ("Only the game window" with "Games only", since 2.0.64). Found already = nothing happens
@@ -1154,6 +1157,8 @@ pub fn do_mic_mute() {
     toast(if muted { "Mic muted" } else { "Mic on" }, if muted { "Your voice isn't recorded" } else { "Your voice is recorded again" }, !muted);
 }
 
+pub fn paused_by_hand() -> bool { PRIVACY_ON.load(Ordering::Relaxed) }
+
 /// Privacy key (29 Nov 2026, from iKoch): pause recording and empty the replay buffer, so nothing from the last minutes
 /// can end up in a clip (a password, a private chat). Pressing it again records again. A running long recording is
 /// saved first.
@@ -1161,6 +1166,7 @@ pub fn do_privacy() {
     let Some(rec) = rec_for_recording() else { return };
     let cfg = rec.settings();
     if PRIVACY_ON.swap(false, Ordering::Relaxed) {
+        crate::updback::pause_changed(false);
         // the watch loop starts the recorder within ~3 s (or keeps it paused if a game rule / idle / "only while a
         // game" says so) - starting it here too could start it twice
         recorder::log_line("privacy mode off");
@@ -1169,6 +1175,7 @@ pub fn do_privacy() {
         return;
     }
     PRIVACY_ON.store(true, Ordering::Relaxed);
+    crate::updback::pause_changed(true);
     if recstart::call_off() { crate::hdr_home::called_off(); }
     if rec.session_secs().is_some() {
         let _ = do_session();
@@ -1388,6 +1395,7 @@ fn watch_loop() {
                 SYNC_SOON.store(true, Ordering::Relaxed);
                 crate::gamecheck::game_closed(&cfg.cloud_upload);
             }
+            recorder::GAME_PID.store(game.as_ref().map_or(0, |g| g.1), Ordering::Relaxed);
             if game.is_none() || (game_hwnd != 0 && !winutil::window_alive(game_hwnd)) {
                 game_hwnd = 0;
             }
@@ -1481,7 +1489,7 @@ fn watch_loop() {
         if SELFTEST_ON.load(Ordering::Relaxed) {
             continue;
         }
-        let ready = reason.is_empty() && rec.pause_reason().is_empty() && rec.is_recording() && !rec.switching();
+        let ready = reason.is_empty() && rec.pause_reason().is_empty() && rec.is_recording() && !rec.switching() && !recorder::lastlook::closed();
         let waited = auto.waited(game.as_ref().map(|g| (g.0.as_str(), g.1)), std::time::Instant::now(), cfg.auto_record_wait);
         crate::autorec::act(auto.step(cfg.auto_record && waited, game.as_ref().map(|g| (g.0.as_str(), g.1)), ready, rec.session_secs().is_some()), game.as_ref().map_or("", |g| g.0.as_str()));
         first.look(game.as_ref().map(|g| (g.0.as_str(), g.1)), ready, cfg.auto_record);

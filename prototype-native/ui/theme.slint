@@ -68,13 +68,13 @@ export global T {
     // Echo uses .15 s for buttons and .18 s for cards; the glow/shadow is NOT animated (it smeared into a trail)
     out property <duration> fade: 150ms;
     out property <duration> lift: 180ms;
-    // 11 Nov (idle CPU): true while RGB mode turns the colours (src/lib_color.rs). The colour fades
+    // 11 Nov (idle CPU): true while RGB mode turns the colours (src/settings/lib_color.rs). The colour fades
     // (`animate background / border-color`) are then off (`enabled: !T.rgb-live`): every hue step restarted them, so
     // the window redrew at the monitor's full rate nonstop (60-165 fps) instead of once per step. A 0 ms duration still
     // cost a 2nd frame per step; enabled: false doesn't. Opacity / movement fades stay.
     in-out property <bool> rgb-live;
     // 8 Dec 2026: Settings > Appearance > Animations (Echo's own, not Windows'): false = fades, slides and grows are
-    // off (`enabled: T.motion`); progress bars and the seek bar still glide. Set from src/motion.rs.
+    // off (`enabled: T.motion`); progress bars and the seek bar still glide. Set from src/window/motion.rs.
     in-out property <bool> motion <=> Moves.on;
     // the Record button's blinking dot: flipped every 0.5 s from Rust (rec_core.rs) while a long recording runs.
     // animation-tick() there redrew the whole window every frame for a dot that changes twice a second.
@@ -283,7 +283,7 @@ export component TipLayer {
 // Echo's #notes: ONE column at the bottom centre, newest at the bottom, gap 8 - messages (.note.msg, at most 3,
 // the same text again only restarts its timer) and progress boxes (.note.prog: spinner, title, text, bar, optional
 // button). Everything goes through this stack, so two jobs (e.g. shrinking for Discord + making a share link) can
-// never cover each other. Rust owns the list (src/notes.rs).
+// never cover each other. Rust owns the list (src/window/notes.rs).
 // 2.0.2: messages have a kind (icon + colour), an optional button (Undo, Show in folder, Open, Play); a finished
 // box turns into a message in place; hovering a message holds its timer, a click puts it away.
 export struct Note {

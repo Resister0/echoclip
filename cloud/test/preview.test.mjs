@@ -52,7 +52,7 @@ test("the words of the preview's Editor page are the app's too", () => {
 });
 
 test("the list at the left has the app's pages in the app's order, and each one opens something", () => {
-  const nav = [...read("../prototype-native/src/settings_order.rs").matchAll(/^    \("(\w+)", "([^"]+)", "([^"]*)", "[^"]+"\),/gm)].map((m) => [m[1], m[2]]);
+  const nav = [...read("../prototype-native/src/settings/settings_order.rs").matchAll(/^    \("(\w+)", "([^"]+)", "([^"]*)", "[^"]+"\),/gm)].map((m) => [m[1], m[2]]);
   const here = [...read("site/index.html").matchAll(/<span class="aset[^"]*" data-s="(\w+)">.*?<\/span>([^<]+)<\/span>/g)].map((m) => [m[1], m[2]]);
   assert.ok(nav.length > 10);
   assert.deepEqual(here, nav);

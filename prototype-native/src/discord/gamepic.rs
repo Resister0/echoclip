@@ -166,7 +166,7 @@ mod tests {
     /// the list as it is on the website
     #[test]
     fn games_find_their_picture() {
-        let icons = read(&serde_json::from_str(include_str!("../../cloud/site/game-icons/list.json")).unwrap());
+        let icons = read(&serde_json::from_str(include_str!("../../../cloud/site/game-icons/list.json")).unwrap());
         for g in ["Minecraft", "Roblox", "FiveM", "Valorant", "Counter-Strike 2", "SCP: Secret Laboratory", "SCP Secret Laboratory", "Resident Evil 4 on GeForce NOW"] {
             let at = find(&icons, g).unwrap_or_else(|| panic!("{g} has no picture"));
             assert!(at.starts_with("https://echoclip.link/game-icons/") && at.len() < 128, "{at}");

@@ -1,5 +1,5 @@
 {
- "version": 47,
+ "version": 48,
  "texts": {
   "not enough space on the clips drive": "nu este destul spațiu pe unitatea cu clipuri",
   "Favourites from Medal weren't marked, because Echo uploads your favourites by itself.": "Favoritele din Medal nu au fost marcate, pentru că Echo îți încarcă singur favoritele.",
@@ -1532,6 +1532,9 @@
   "Mouse": "Mouse",
   "Mouse on a clip: ": "Mouse-ul pe un clip: ",
   "Mouse pointer": "Cursorul mouse-ului",
+  "nothing was written since it started {} s ago": "nu s-a scris nimic de la pornirea de acum {} s",
+  "Stretched resolutions": "Rezoluții întinse",
+  "Show a stretched game as wide as on your screen, without black bars. Only when Echo records the whole screen.": "Arată un joc întins la fel de lat ca pe ecranul tău, fără benzi negre. Doar când Echo înregistrează tot ecranul.",
   "Move": "Mută",
   "Move down": "Mută mai jos",
   "Move or delete the clips in it first": "Mută sau șterge întâi clipurile din el",

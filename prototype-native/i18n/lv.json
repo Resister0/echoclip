@@ -1527,6 +1527,9 @@
   "Mouse": "Pele",
   "Mouse on a clip: ": "Pele uz klipa: ",
   "Mouse pointer": "Peles rādītājs",
+  "nothing was written since it started {} s ago": "kopš palaišanas pirms {} s nekas nav ierakstīts",
+  "Stretched resolutions": "Izstieptas izšķirtspējas",
+  "Show a stretched game as wide as on your screen, without black bars. Only when Echo records the whole screen.": "Rādīt izstieptu spēli tikpat platu kā ekrānā, bez melnām joslām. Tikai tad, kad Echo ieraksta visu ekrānu.",
   "Move": "Pārvietot",
   "Move down": "Uz leju",
   "Move or delete the clips in it first": "Vispirms pārvieto vai izdzēs tajā esošos klipus",
@@ -4811,5 +4814,5 @@
   "Vertical 1080×1920, cut from the middle": "Vertikāli 1080×1920, izgriezts no vidus",
   "Only what's inside the frame": "Tikai tas, kas ir rāmī"
  },
- "version": 95
+ "version": 96
 }

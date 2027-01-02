@@ -50,6 +50,7 @@ fn list() -> Vec<(&'static str, &'static AtomicBool)> {
         ("second_monitor", &r::second::OFF),            // no second file with another monitor
         ("game_first", &r::gamenow::OFF),               // copies, trims and exports run behind a game
         ("grab_lp", &echo_core::grablp::OFF),           // the X11 grab's low-power encoder
+        ("own_colours", &echo_core::gpucolour::OFF),    // Windows: the driver's colours stay as they are (gpucolour.rs)
     ];
     #[cfg(target_os = "linux")]
     l.extend([
